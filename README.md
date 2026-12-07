@@ -1,0 +1,1 @@
+# WarkaStocks_Group12
