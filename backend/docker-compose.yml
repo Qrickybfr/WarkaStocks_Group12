@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: warka_stocks_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: warka
+      POSTGRES_PASSWORD: warka_dev_password
+      POSTGRES_DB: warka_stocks
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U warka -d warka_stocks"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+
