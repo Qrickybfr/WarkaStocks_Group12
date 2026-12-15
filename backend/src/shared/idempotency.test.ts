@@ -15,7 +15,7 @@ vi.mock('./db', () => ({
 }));
 
 import type { RequestContext } from './context';
-import { withIdempotency } from './idempotency';
+import { runIdempotent, withIdempotency } from './idempotency';
 
 const ctx: RequestContext = {
   businessId: 'biz-1',
@@ -60,6 +60,18 @@ describe('withIdempotency', () => {
         responseBody: { id: 'order-2', total: '100.00' },
       },
     });
+  });
+
+  it('runIdempotent returns saved response for a repeated key', async () => {
+    mocks.findUnique.mockResolvedValueOnce({
+      responseBody: { id: 'order-99', total: '500.00' },
+    });
+    const fn = vi.fn();
+
+    const result = await runIdempotent(ctx, 'key-99', 'POST /api/v1/orders', fn);
+
+    expect(result).toEqual({ id: 'order-99', total: '500.00' });
+    expect(fn).not.toHaveBeenCalled();
   });
 });
 

@@ -4,7 +4,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import './context';
 import { errorHandler } from './errors';
-import { requirePermission } from './permissions';
+import { PERMISSIONS, requirePermission } from './permissions';
 
 function createTestApp(role?: Role) {
   const app = express();
@@ -48,6 +48,38 @@ describe('requirePermission', () => {
     const deniedRes = await request(createTestApp('STOREKEEPER')).post('/orders');
     expect(deniedRes.status).toBe(403);
     expect(deniedRes.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('prints the full PERMISSIONS map and verifies SUPER_ADMIN has only admin:businesses', () => {
+    console.log('PERMISSIONS:', PERMISSIONS);
+
+    const expectedPermissions = [
+      'products:read',
+      'products:write',
+      'stock:read',
+      'stock:movements',
+      'stock:adjust',
+      'orders:create',
+      'orders:read',
+      'customers:read',
+      'customers:write',
+      'suppliers:manage',
+      'po:manage',
+      'reports:read',
+      'reports:stock',
+      'users:manage',
+      'locations:read',
+      'locations:write',
+      'admin:businesses',
+    ];
+
+    expect(Object.keys(PERMISSIONS).sort()).toEqual(expectedPermissions.sort());
+
+    const superAdminPermissions = Object.entries(PERMISSIONS)
+      .filter(([, roles]) => (roles as readonly Role[]).includes('SUPER_ADMIN'))
+      .map(([perm]) => perm);
+
+    expect(superAdminPermissions).toEqual(['admin:businesses']);
   });
 });
 

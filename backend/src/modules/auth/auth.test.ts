@@ -76,7 +76,7 @@ describe('auth module', () => {
       .send({ email: 'owner@mida.et', password: 'Password123!' });
 
     expect(res.status).toBe(200);
-    expect(res.headers['set-cookie']?.[0]).toContain('warka_session=');
+    expect(res.headers['set-cookie']?.[0]).toContain('ws_session=');
     expect(res.headers['set-cookie']?.[0]).toContain('HttpOnly');
     expect(res.body.role).toBe('BUSINESS_ADMIN');
     expect(res.body.business).toEqual({

@@ -3,14 +3,14 @@ import type { RequestContext } from './context';
 import { prisma } from './db';
 import { AppError, ERROR_CODES } from './errors';
 
-export async function withIdempotency<T>(
+export async function runIdempotent<T>(
   ctx: RequestContext,
   key: string | undefined,
   endpoint: string,
-  handler: () => Promise<T>
+  fn: () => Promise<T>
 ): Promise<T> {
   if (!key) {
-    return handler();
+    return fn();
   }
 
   if (!ctx.businessId) {
@@ -31,7 +31,7 @@ export async function withIdempotency<T>(
     return existing.responseBody as T;
   }
 
-  const result = await handler();
+  const result = await fn();
 
   try {
     await prisma.idempotencyKey.create({
@@ -56,4 +56,6 @@ export async function withIdempotency<T>(
 
   return result;
 }
+
+export const withIdempotency = runIdempotent;
 

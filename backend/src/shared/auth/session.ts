@@ -3,7 +3,7 @@ import type { CookieOptions } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { env } from '../../config/env';
 
-export const SESSION_COOKIE_NAME = 'warka_session';
+export const SESSION_COOKIE_NAME = 'ws_session';
 export const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60; // 12 hours
 
 export interface SessionPayload {
