@@ -401,6 +401,107 @@ paths:
           description: Product or location not found
         '409':
           description: Insufficient stock (INSUFFICIENT_STOCK)
+  /admin/businesses:
+    get:
+      summary: List businesses with owner name and email (SUPER_ADMIN only)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [PENDING, ACTIVE, SUSPENDED, REJECTED] }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated businesses
+        '403':
+          description: Forbidden (SUPER_ADMIN only)
+  /admin/businesses/{id}/approve:
+    post:
+      summary: Approve a PENDING business (PENDING -> ACTIVE)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Approved business
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /admin/businesses/{id}/reject:
+    post:
+      summary: Reject a PENDING business (PENDING -> REJECTED)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Rejected business
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /admin/businesses/{id}/suspend:
+    post:
+      summary: Suspend an ACTIVE business (ACTIVE -> SUSPENDED)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Suspended business
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /admin/businesses/{id}/reactivate:
+    post:
+      summary: Reactivate a SUSPENDED business (SUSPENDED -> ACTIVE)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Reactivated business
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Invalid status transition (INVALID_STATUS_TRANSITION)
 components:
   securitySchemes:
     cookieAuth:

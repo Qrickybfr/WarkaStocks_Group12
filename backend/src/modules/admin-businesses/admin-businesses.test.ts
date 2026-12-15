@@ -1,0 +1,183 @@
+import request from 'supertest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  process.env.NODE_ENV = 'test';
+  process.env.DATABASE_URL =
+    process.env.TEST_DATABASE_URL ??
+    'postgresql://warka:warka_dev_password@localhost:5433/warka_test?schema=public';
+  process.env.JWT_SECRET = 'test-jwt-secret-value-at-least-32-chars';
+  process.env.COOKIE_SECRET = 'test-cookie-secret-value';
+  process.env.FRONTEND_ORIGIN = 'http://localhost:5173';
+  process.env.PORT = '4000';
+});
+
+import {
+  createTestBusiness,
+  createTestUser,
+  loginAs,
+  truncateAllTables,
+} from '../../../tests/helpers';
+import { app } from '../../app';
+import { pool, prisma } from '../../shared/db';
+
+describe('admin-businesses module (warka_test)', () => {
+  beforeEach(async () => {
+    await truncateAllTables();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+    await pool.end();
+  });
+
+  it('lists businesses with owner name and email and no stock/sales fields', async () => {
+    const superAdmin = await createTestUser({
+      businessId: null,
+      email: 'super@warka.et',
+      role: 'SUPER_ADMIN',
+    });
+    const biz = await createTestBusiness({ name: 'Mida Mobile', status: 'PENDING' });
+    await createTestUser({
+      businessId: biz.id,
+      email: 'owner@mida.et',
+      name: 'Abebe',
+      role: 'BUSINESS_ADMIN',
+    });
+
+    const { cookieHeader } = await loginAs('SUPER_ADMIN', { userId: superAdmin.id });
+
+    const res = await request(app)
+      .get('/api/v1/admin/businesses?status=PENDING')
+      .set('Cookie', cookieHeader);
+
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(1);
+    expect(res.body.items[0]).toEqual({
+      id: biz.id,
+      name: 'Mida Mobile',
+      status: 'PENDING',
+      createdAt: biz.createdAt.toISOString(),
+      ownerName: 'Abebe',
+      ownerEmail: 'owner@mida.et',
+    });
+    expect(res.body.items[0]).not.toHaveProperty('stockLevels');
+    expect(res.body.items[0]).not.toHaveProperty('salesOrders');
+    expect(res.body.items[0]).not.toHaveProperty('customers');
+    expect(Object.keys(res.body.items[0]).sort()).toEqual([
+      'createdAt',
+      'id',
+      'name',
+      'ownerEmail',
+      'ownerName',
+      'status',
+    ]);
+  });
+
+  it('performs approve, suspend, reactivate, and reject transitions and writes audit logs', async () => {
+    const superAdmin = await createTestUser({
+      businessId: null,
+      role: 'SUPER_ADMIN',
+    });
+    const { cookieHeader } = await loginAs('SUPER_ADMIN', { userId: superAdmin.id });
+
+    const biz1 = await createTestBusiness({ name: 'Shop 1', status: 'PENDING' });
+    const biz2 = await createTestBusiness({ name: 'Shop 2', status: 'PENDING' });
+
+    // PENDING -> ACTIVE
+    const approveRes = await request(app)
+      .post(`/api/v1/admin/businesses/${biz1.id}/approve`)
+      .set('Cookie', cookieHeader);
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.status).toBe('ACTIVE');
+
+    // ACTIVE -> SUSPENDED
+    const suspendRes = await request(app)
+      .post(`/api/v1/admin/businesses/${biz1.id}/suspend`)
+      .set('Cookie', cookieHeader);
+    expect(suspendRes.status).toBe(200);
+    expect(suspendRes.body.status).toBe('SUSPENDED');
+
+    // SUSPENDED -> ACTIVE
+    const reactivateRes = await request(app)
+      .post(`/api/v1/admin/businesses/${biz1.id}/reactivate`)
+      .set('Cookie', cookieHeader);
+    expect(reactivateRes.status).toBe(200);
+    expect(reactivateRes.body.status).toBe('ACTIVE');
+
+    // PENDING -> REJECTED
+    const rejectRes = await request(app)
+      .post(`/api/v1/admin/businesses/${biz2.id}/reject`)
+      .set('Cookie', cookieHeader);
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.status).toBe('REJECTED');
+
+    const logs = await prisma.auditLog.findMany({
+      where: { entity: 'Business', entityId: biz1.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(logs.map((l) => l.action)).toEqual([
+      'APPROVE_BUSINESS',
+      'SUSPEND_BUSINESS',
+      'REACTIVATE_BUSINESS',
+    ]);
+    expect(logs.every((l) => l.businessId === biz1.id)).toBe(true);
+  });
+
+  it('returns 409 INVALID_STATUS_TRANSITION for invalid transitions and 404 for unknown id', async () => {
+    const superAdmin = await createTestUser({ businessId: null, role: 'SUPER_ADMIN' });
+    const { cookieHeader } = await loginAs('SUPER_ADMIN', { userId: superAdmin.id });
+    const activeBiz = await createTestBusiness({ status: 'ACTIVE' });
+
+    const invalidRes = await request(app)
+      .post(`/api/v1/admin/businesses/${activeBiz.id}/approve`)
+      .set('Cookie', cookieHeader);
+    expect(invalidRes.status).toBe(409);
+    expect(invalidRes.body.error.code).toBe('INVALID_STATUS_TRANSITION');
+
+    const missingRes = await request(app)
+      .post('/api/v1/admin/businesses/non-existent-id/approve')
+      .set('Cookie', cookieHeader);
+    expect(missingRes.status).toBe(404);
+    expect(missingRes.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('returns 403 FORBIDDEN for BUSINESS_ADMIN and blocks users of suspended businesses from the API', async () => {
+    const superAdmin = await createTestUser({ businessId: null, role: 'SUPER_ADMIN' });
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
+
+    const ownerAuth = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+    const superAuth = await loginAs('SUPER_ADMIN', { userId: superAdmin.id });
+
+    // BUSINESS_ADMIN cannot call admin-businesses
+    const forbiddenRes = await request(app)
+      .get('/api/v1/admin/businesses')
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(forbiddenRes.status).toBe(403);
+    expect(forbiddenRes.body.error.code).toBe('FORBIDDEN');
+
+    // Owner can call /products while ACTIVE
+    const beforeSuspend = await request(app)
+      .get('/api/v1/products')
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(beforeSuspend.status).toBe(200);
+
+    // Super admin suspends the business
+    const suspendRes = await request(app)
+      .post(`/api/v1/admin/businesses/${biz.id}/suspend`)
+      .set('Cookie', superAuth.cookieHeader);
+    expect(suspendRes.status).toBe(200);
+
+    // Owner's existing cookie is now blocked with 403 BUSINESS_NOT_ACTIVE
+    const afterSuspend = await request(app)
+      .get('/api/v1/products')
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(afterSuspend.status).toBe(403);
+    expect(afterSuspend.body.error.code).toBe('BUSINESS_NOT_ACTIVE');
+  });
+});
+
