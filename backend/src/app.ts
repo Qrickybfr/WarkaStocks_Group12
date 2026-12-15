@@ -7,8 +7,10 @@ import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { adminBusinessesRouter } from './modules/admin-businesses/routes';
 import { authRouter } from './modules/auth/routes';
+import { locationsRouter } from './modules/locations/routes';
 import { categoriesRouter, productsRouter } from './modules/products/routes';
 import { stockRouter } from './modules/stock/routes';
+import { usersRouter } from './modules/users/routes';
 import { errorHandler, notFoundHandler } from './shared/errors';
 
 const logger = pino({
@@ -38,6 +40,8 @@ export function createApp(): Express {
 
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin/businesses', adminBusinessesRouter);
+  app.use('/api/v1/users', usersRouter);
+  app.use('/api/v1/locations', locationsRouter);
   app.use('/api/v1/products', productsRouter);
   app.use('/api/v1/categories', categoriesRouter);
   app.use('/api/v1/stock', stockRouter);

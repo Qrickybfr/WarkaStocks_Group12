@@ -502,6 +502,134 @@ paths:
           description: Business not found
         '409':
           description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /users:
+    get:
+      summary: List users in the current business (users:manage)
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated users (without passwordHash)
+        '403':
+          description: Forbidden
+    post:
+      summary: Create a STOREKEEPER or SALES_REP user in the current business
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+                role: { type: string, enum: [STOREKEEPER, SALES_REP] }
+      responses:
+        '201':
+          description: Created user
+        '400':
+          description: Validation failed
+        '403':
+          description: Forbidden
+        '409':
+          description: Duplicate email (DUPLICATE_EMAIL)
+  /users/{id}:
+    patch:
+      summary: Update user name and/or role (STOREKEEPER or SALES_REP, not self or owner)
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                role: { type: string, enum: [STOREKEEPER, SALES_REP] }
+      responses:
+        '200':
+          description: Updated user
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+  /users/{id}/deactivate:
+    post:
+      summary: Deactivate a user (not self)
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deactivated user
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+  /locations:
+    get:
+      summary: List locations in the current business
+      tags: [Locations]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated locations
+    post:
+      summary: Create a location and initialize zero stock levels for all products (owner only)
+      tags: [Locations]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type]
+              properties:
+                name: { type: string }
+                type: { type: string, enum: [DEPOT, SHOWROOM] }
+                address: { type: string }
+      responses:
+        '201':
+          description: Created location
+        '403':
+          description: Forbidden
+        '409':
+          description: Duplicate location name (VALIDATION_FAILED)
 components:
   securitySchemes:
     cookieAuth:
