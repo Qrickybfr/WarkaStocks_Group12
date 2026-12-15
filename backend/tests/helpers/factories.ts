@@ -1,0 +1,108 @@
+import { randomUUID } from 'node:crypto';
+import type { BusinessStatus, Role } from '@prisma/client';
+import { hashPassword } from '../../src/shared/auth/password';
+import { prisma } from '../../src/shared/db';
+
+let seq = 0;
+
+function nextId(prefix: string): string {
+  seq += 1;
+  return `${prefix}-${seq}-${randomUUID().slice(0, 8)}`;
+}
+
+export async function truncateAllTables(): Promise<void> {
+  await prisma.$executeRawUnsafe(`
+    TRUNCATE TABLE
+      "IdempotencyKey",
+      "AuditLog",
+      "PurchaseOrderItem",
+      "PurchaseOrder",
+      "Supplier",
+      "SalesOrderItem",
+      "SalesOrder",
+      "Customer",
+      "StockMovement",
+      "StockLevel",
+      "Product",
+      "Category",
+      "Location",
+      "User",
+      "Business"
+    RESTART IDENTITY CASCADE;
+  `);
+}
+
+export async function createTestBusiness(overrides?: {
+  name?: string;
+  status?: BusinessStatus;
+}) {
+  return prisma.business.create({
+    data: {
+      name: overrides?.name ?? `Test Business ${nextId('biz')}`,
+      status: overrides?.status ?? 'ACTIVE',
+    },
+  });
+}
+
+export async function createTestUser(overrides?: {
+  businessId?: string | null;
+  email?: string;
+  password?: string;
+  name?: string;
+  role?: Role;
+  active?: boolean;
+}) {
+  const passwordHash = await hashPassword(overrides?.password ?? 'Password123!');
+
+  return prisma.user.create({
+    data: {
+      businessId: overrides?.businessId === undefined ? null : overrides.businessId,
+      email: (overrides?.email ?? `${nextId('user')}@test.et`).toLowerCase(),
+      passwordHash,
+      name: overrides?.name ?? 'Test User',
+      role: overrides?.role ?? 'BUSINESS_ADMIN',
+      active: overrides?.active ?? true,
+    },
+  });
+}
+
+export async function createTestCategory(
+  businessId: string,
+  overrides?: { name?: string }
+) {
+  return prisma.category.create({
+    data: {
+      businessId,
+      name: overrides?.name ?? `Category ${nextId('cat')}`,
+    },
+  });
+}
+
+export async function createTestProduct(
+  businessId: string,
+  categoryId: string,
+  overrides?: {
+    sku?: string;
+    name?: string;
+    unit?: string;
+    price?: string;
+    costPrice?: string;
+    reorderPoint?: number;
+    deliveryTimeDays?: number;
+  }
+) {
+  return prisma.product.create({
+    data: {
+      businessId,
+      categoryId,
+      sku: overrides?.sku ?? nextId('SKU').toUpperCase(),
+      name: overrides?.name ?? `Product ${nextId('prod')}`,
+      unit: overrides?.unit ?? 'pcs',
+      price: overrides?.price ?? '100.00',
+      costPrice: overrides?.costPrice ?? '60.00',
+      reorderPoint: overrides?.reorderPoint ?? 5,
+      deliveryTimeDays: overrides?.deliveryTimeDays ?? 3,
+    },
+  });
+}
+

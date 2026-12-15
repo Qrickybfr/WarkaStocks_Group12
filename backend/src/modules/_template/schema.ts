@@ -1,3 +1,7 @@
+/**
+ * schema.ts — Zod validation schemas and explicit DTO types for this module.
+ * Keep all request/query/params validation and response DTO shapes here.
+ */
 import { z } from 'zod';
 
 export const listTemplateQuerySchema = z.object({
@@ -15,3 +19,8 @@ export const createTemplateSchema = z.object({
 
 export type CreateTemplateInput = z.infer<typeof createTemplateSchema>;
 
+export interface TemplateItemDTO {
+  id: string;
+  name: string;
+  createdAt: string;
+}

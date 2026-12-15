@@ -1,0 +1,186 @@
+openapi: 3.0.3
+info:
+  title: Warka Stocks API
+  version: 1.0.0
+  description: Multi-tenant inventory and order management API for small businesses in Ethiopia.
+servers:
+  - url: /api/v1
+paths:
+  /auth/login:
+    post:
+      summary: Sign in with email and password
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Authenticated; sets httpOnly ws_session cookie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '400':
+          description: Validation failed (VALIDATION_FAILED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Wrong email or password (UNAUTHENTICATED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Business is PENDING, SUSPENDED, or REJECTED (BUSINESS_NOT_ACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/logout:
+    post:
+      summary: Clear the ws_session cookie
+      tags: [Auth]
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /auth/me:
+    get:
+      summary: Get current authenticated user, business, and permissions
+      tags: [Auth]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Current session context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          description: Missing or invalid session (UNAUTHENTICATED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Business is not active (BUSINESS_NOT_ACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/register-business:
+    post:
+      summary: Register a new business (PENDING) and owner user (BUSINESS_ADMIN)
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [businessName, ownerName, email, password]
+              properties:
+                businessName:
+                  type: string
+                ownerName:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 10
+      responses:
+        '201':
+          description: Business registered in PENDING status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  business:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      status: { type: string, enum: [PENDING] }
+                      createdAt: { type: string, format: date-time }
+                  user:
+                    $ref: '#/components/schemas/AuthUser'
+        '400':
+          description: Validation failed (VALIDATION_FAILED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email already registered (DUPLICATE_EMAIL)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ws_session
+  schemas:
+    AuthUser:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [SUPER_ADMIN, BUSINESS_ADMIN, STOREKEEPER, SALES_REP] }
+        businessId: { type: string, nullable: true }
+    BusinessSummary:
+      type: object
+      nullable: true
+      properties:
+        id: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [PENDING, ACTIVE, SUSPENDED, REJECTED] }
+    AuthSessionResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        role:
+          type: string
+          enum: [SUPER_ADMIN, BUSINESS_ADMIN, STOREKEEPER, SALES_REP]
+        business:
+          $ref: '#/components/schemas/BusinessSummary'
+        permissions:
+          type: array
+          items:
+            type: string
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+

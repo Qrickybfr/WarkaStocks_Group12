@@ -1,107 +1,110 @@
+/**
+ * _template.test.ts — Supertest integration tests for this module against warka_test.
+ * Every module test suite must cover: success, 403 FORBIDDEN, and cross-business 404 NOT_FOUND.
+ */
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import request from 'supertest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => {
+vi.hoisted(() => {
   process.env.NODE_ENV = 'test';
-  process.env.DATABASE_URL = 'postgresql://warka:warka_dev_password@localhost:5433/warka_stocks?schema=public';
+  process.env.DATABASE_URL =
+    process.env.TEST_DATABASE_URL ??
+    'postgresql://warka:warka_dev_password@localhost:5433/warka_test?schema=public';
   process.env.JWT_SECRET = 'test-jwt-secret-value-at-least-32-chars';
   process.env.COOKIE_SECRET = 'test-cookie-secret-value';
   process.env.FRONTEND_ORIGIN = 'http://localhost:5173';
   process.env.PORT = '4000';
-
-  return {
-    userFindUnique: vi.fn(),
-    categoryFindMany: vi.fn(),
-    categoryCount: vi.fn(),
-    categoryFindFirst: vi.fn(),
-  };
 });
 
-vi.mock('../../shared/db', () => ({
-  prisma: {
-    user: {
-      findUnique: mocks.userFindUnique,
-    },
-    category: {
-      findMany: mocks.categoryFindMany,
-      count: mocks.categoryCount,
-      findFirst: mocks.categoryFindFirst,
-    },
-  },
-}));
-
-import { loginAs } from '../../../tests/helpers/auth';
+import {
+  createTestBusiness,
+  createTestCategory,
+  createTestUser,
+  loginAs,
+  truncateAllTables,
+} from '../../../tests/helpers';
+import { pool, prisma } from '../../shared/db';
 import { errorHandler } from '../../shared/errors';
 import { templateRouter } from './routes';
 
-describe('_template module', () => {
+describe('_template module (warka_test)', () => {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
   app.use('/api/v1/template', templateRouter);
   app.use(errorHandler);
 
-  beforeEach(() => {
-    mocks.userFindUnique.mockReset();
-    mocks.categoryFindMany.mockReset();
-    mocks.categoryCount.mockReset();
-    mocks.categoryFindFirst.mockReset();
+  beforeEach(async () => {
+    await truncateAllTables();
   });
 
-  it('lists paginated items scoped to ctx.businessId', async () => {
-    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
-      businessId: 'biz-1',
-      userId: 'user-1',
-    });
-
-    mocks.userFindUnique.mockResolvedValueOnce({
-      id: 'user-1',
-      businessId: 'biz-1',
-      role: 'BUSINESS_ADMIN',
-      active: true,
-      business: { status: 'ACTIVE' },
-    });
-    mocks.categoryFindMany.mockResolvedValueOnce([
-      { id: 'cat-1', name: 'Phones', createdAt: new Date('2026-12-14T10:00:00.000Z') },
-    ]);
-    mocks.categoryCount.mockResolvedValueOnce(1);
-
-    const res = await request(app)
-      .get('/api/v1/template')
-      .set('Cookie', cookieHeader);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      items: [{ id: 'cat-1', name: 'Phones', createdAt: '2026-12-14T10:00:00.000Z' }],
-      page: 1,
-      pageSize: 20,
-      total: 1,
-    });
+  afterAll(async () => {
+    await prisma.$disconnect();
+    await pool.end();
   });
 
-  it('returns 404 when record belongs to another business', async () => {
+  it('creates and lists paginated items scoped to ctx.businessId and writes audit log', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
     const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
-      businessId: 'biz-1',
-      userId: 'user-1',
+      businessId: biz.id,
+      userId: owner.id,
     });
 
-    mocks.userFindUnique.mockResolvedValueOnce({
-      id: 'user-1',
-      businessId: 'biz-1',
-      role: 'BUSINESS_ADMIN',
-      active: true,
-      business: { status: 'ACTIVE' },
+    const createRes = await request(app)
+      .post('/api/v1/template')
+      .set('Cookie', cookieHeader)
+      .send({ name: 'Phones' });
+
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.name).toBe('Phones');
+
+    const listRes = await request(app).get('/api/v1/template').set('Cookie', cookieHeader);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.items).toHaveLength(1);
+    expect(listRes.body.total).toBe(1);
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { businessId: biz.id, entity: 'Category', entityId: createRes.body.id },
     });
-    mocks.categoryFindFirst.mockResolvedValueOnce(null);
+    expect(audit).not.toBeNull();
+  });
+
+  it('returns 403 FORBIDDEN when SALES_REP calls products:write', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const rep = await createTestUser({ businessId: biz.id, role: 'SALES_REP' });
+    const { cookieHeader } = await loginAs('SALES_REP', {
+      businessId: biz.id,
+      userId: rep.id,
+    });
 
     const res = await request(app)
-      .get('/api/v1/template/other-biz-id')
+      .post('/api/v1/template')
+      .set('Cookie', cookieHeader)
+      .send({ name: 'Blocked' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('returns 404 NOT_FOUND when record belongs to another business', async () => {
+    const bizA = await createTestBusiness({ status: 'ACTIVE' });
+    const bizB = await createTestBusiness({ status: 'ACTIVE' });
+    const ownerA = await createTestUser({ businessId: bizA.id, role: 'BUSINESS_ADMIN' });
+    const catB = await createTestCategory(bizB.id, { name: 'Other Biz Cat' });
+
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: bizA.id,
+      userId: ownerA.id,
+    });
+
+    const res = await request(app)
+      .get(`/api/v1/template/${catB.id}`)
       .set('Cookie', cookieHeader);
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
 });
-

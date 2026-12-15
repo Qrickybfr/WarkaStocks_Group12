@@ -1,9 +1,29 @@
 import 'dotenv/config';
-import { PrismaClient, type Role } from '@prisma/client';
+import type { Role } from '@prisma/client';
 import { hashPassword } from '../src/shared/auth/password';
+import { pool, prisma } from '../src/shared/db';
 
-const prisma = new PrismaClient();
 const DEV_PASSWORD = 'Password123!';
+
+async function clearDevDatabase(): Promise<void> {
+  await prisma.$transaction([
+    prisma.idempotencyKey.deleteMany(),
+    prisma.auditLog.deleteMany(),
+    prisma.stockMovement.deleteMany(),
+    prisma.stockLevel.deleteMany(),
+    prisma.salesOrderItem.deleteMany(),
+    prisma.salesOrder.deleteMany(),
+    prisma.purchaseOrderItem.deleteMany(),
+    prisma.purchaseOrder.deleteMany(),
+    prisma.product.deleteMany(),
+    prisma.category.deleteMany(),
+    prisma.location.deleteMany(),
+    prisma.customer.deleteMany(),
+    prisma.supplier.deleteMany(),
+    prisma.user.deleteMany(),
+    prisma.business.deleteMany(),
+  ]);
+}
 
 async function seedBusiness(
   name: string,
@@ -29,10 +49,8 @@ async function seedBusiness(
   const createdUsers = [];
   for (const r of roles) {
     const email = `${r.prefix}@${domain}`;
-    const user = await prisma.user.upsert({
-      where: { email },
-      update: {},
-      create: {
+    const user = await prisma.user.create({
+      data: {
         businessId: business.id,
         email,
         passwordHash,
@@ -140,14 +158,18 @@ async function seedBusiness(
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run prisma/seed.ts when NODE_ENV is production');
+  }
+
+  await clearDevDatabase();
+
   const passwordHash = await hashPassword(DEV_PASSWORD);
   const seededEmails: string[] = [];
 
   const superAdminEmail = 'superadmin@warka.et';
-  await prisma.user.upsert({
-    where: { email: superAdminEmail },
-    update: {},
-    create: {
+  await prisma.user.create({
+    data: {
       businessId: null,
       email: superAdminEmail,
       passwordHash,
@@ -174,5 +196,5 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    await pool.end();
   });
-
