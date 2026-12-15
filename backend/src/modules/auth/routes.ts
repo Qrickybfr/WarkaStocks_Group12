@@ -26,7 +26,8 @@ authRouter.post('/login', validate({ body: loginSchema }), async (req, res, next
 });
 
 authRouter.post('/logout', (_req, res) => {
-  res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+  const { httpOnly, sameSite, secure, path } = getSessionCookieOptions();
+  res.clearCookie(SESSION_COOKIE_NAME, { httpOnly, sameSite, secure, path });
   res.status(200).json({ ok: true });
 });
 
