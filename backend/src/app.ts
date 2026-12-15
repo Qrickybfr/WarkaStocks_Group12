@@ -6,6 +6,8 @@ import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { authRouter } from './modules/auth/routes';
+import { categoriesRouter, productsRouter } from './modules/products/routes';
+import { stockRouter } from './modules/stock/routes';
 import { errorHandler, notFoundHandler } from './shared/errors';
 
 const logger = pino({
@@ -34,6 +36,9 @@ export function createApp(): Express {
   });
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/products', productsRouter);
+  app.use('/api/v1/categories', categoriesRouter);
+  app.use('/api/v1/stock', stockRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

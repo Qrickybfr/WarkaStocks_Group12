@@ -138,6 +138,269 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /categories:
+    get:
+      summary: List categories for the business
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated categories
+        '401':
+          description: Unauthenticated
+    post:
+      summary: Create a category
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '201':
+          description: Created category
+        '403':
+          description: Forbidden
+        '409':
+          description: Duplicate category name
+  /products:
+    get:
+      summary: List products with category name, total quantity, and per-location stock
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: categoryId
+          schema: { type: string }
+        - in: query
+          name: lowStock
+          schema: { type: string, enum: ['true', 'false'] }
+        - in: query
+          name: active
+          schema: { type: string, enum: ['true', 'false'] }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated products
+    post:
+      summary: Create a product and zero stock levels for all locations
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, name, categoryId, unit, price, costPrice]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                categoryId: { type: string }
+                unit: { type: string }
+                price: { type: string }
+                costPrice: { type: string }
+                reorderPoint: { type: integer, minimum: 0 }
+                deliveryTimeDays: { type: integer, minimum: 0 }
+      responses:
+        '201':
+          description: Created product
+        '403':
+          description: Forbidden
+        '404':
+          description: Category not found
+        '409':
+          description: Duplicate SKU (DUPLICATE_SKU)
+  /products/{id}:
+    patch:
+      summary: Update a product
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Updated product
+        '403':
+          description: Forbidden
+        '404':
+          description: Product or category not found
+        '409':
+          description: Duplicate SKU (DUPLICATE_SKU)
+  /products/{id}/deactivate:
+    post:
+      summary: Deactivate a product
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deactivated product
+        '403':
+          description: Forbidden
+        '404':
+          description: Product not found
+  /stock:
+    get:
+      summary: List products with stock quantities side by side across locations
+      tags: [Stock]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: locationId
+          schema: { type: string }
+        - in: query
+          name: productId
+          schema: { type: string }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated stock levels
+        '404':
+          description: Location not found
+  /stock/movements:
+    get:
+      summary: List stock movements newest first with user name
+      tags: [Stock]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: productId
+          schema: { type: string }
+        - in: query
+          name: locationId
+          schema: { type: string }
+        - in: query
+          name: type
+          schema: { type: string }
+        - in: query
+          name: from
+          schema: { type: string, format: date-time }
+        - in: query
+          name: to
+          schema: { type: string, format: date-time }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated stock movements
+        '403':
+          description: Forbidden (not for SALES_REP)
+  /stock/transfer:
+    post:
+      summary: Transfer stock between two locations in one transaction
+      tags: [Stock]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, fromLocationId, toLocationId, quantity]
+              properties:
+                productId: { type: string }
+                fromLocationId: { type: string }
+                toLocationId: { type: string }
+                quantity: { type: integer, minimum: 1 }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Transfer completed
+        '400':
+          description: Same location (SAME_LOCATION) or validation failed
+        '403':
+          description: Forbidden
+        '404':
+          description: Product or location not found
+        '409':
+          description: Insufficient stock (INSUFFICIENT_STOCK)
+  /stock/adjust:
+    post:
+      summary: Adjust stock count, damage, or correction in one transaction
+      tags: [Stock]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, locationId, mode, value, reason]
+              properties:
+                productId: { type: string }
+                locationId: { type: string }
+                mode: { type: string, enum: [SET_COUNT, DAMAGE, CORRECTION] }
+                value: { type: integer }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Adjustment completed
+        '400':
+          description: Validation failed
+        '403':
+          description: Forbidden
+        '404':
+          description: Product or location not found
+        '409':
+          description: Insufficient stock (INSUFFICIENT_STOCK)
 components:
   securitySchemes:
     cookieAuth:

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BusinessStatus, Role } from '@prisma/client';
+import type { BusinessStatus, LocationType, Role } from '@prisma/client';
 import { hashPassword } from '../../src/shared/auth/password';
 import { prisma } from '../../src/shared/db';
 
@@ -13,6 +13,7 @@ function nextId(prefix: string): string {
 export async function truncateAllTables(): Promise<void> {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      "Counter",
       "IdempotencyKey",
       "AuditLog",
       "PurchaseOrderItem",
@@ -62,6 +63,20 @@ export async function createTestUser(overrides?: {
       name: overrides?.name ?? 'Test User',
       role: overrides?.role ?? 'BUSINESS_ADMIN',
       active: overrides?.active ?? true,
+    },
+  });
+}
+
+export async function createTestLocation(
+  businessId: string,
+  overrides?: { name?: string; type?: LocationType; address?: string }
+) {
+  return prisma.location.create({
+    data: {
+      businessId,
+      name: overrides?.name ?? `Location ${nextId('loc')}`,
+      type: overrides?.type ?? 'DEPOT',
+      address: overrides?.address ?? 'Addis Ababa',
     },
   });
 }
