@@ -186,5 +186,87 @@ describe('products module (warka_test)', () => {
     expect(catRes.status).toBe(403);
     expect(catRes.body.error.code).toBe('FORBIDDEN');
   });
+
+  it('returns 401 UNAUTHENTICATED when calling products or categories without a session cookie', async () => {
+    const prodRes = await request(app).get('/api/v1/products');
+    expect(prodRes.status).toBe(401);
+    expect(prodRes.body.error.code).toBe('UNAUTHENTICATED');
+
+    const catRes = await request(app).get('/api/v1/categories');
+    expect(catRes.status).toBe(401);
+    expect(catRes.body.error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('returns 400 VALIDATION_FAILED on invalid product or category input', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
+    const cat = await createTestCategory(biz.id);
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+
+    const badProdRes = await request(app)
+      .post('/api/v1/products')
+      .set('Cookie', cookieHeader)
+      .send({
+        sku: 'BAD-001',
+        name: 'Invalid Price Product',
+        categoryId: cat.id,
+        unit: 'pcs',
+        price: '-10.00',
+        costPrice: 'not-a-number',
+      });
+    expect(badProdRes.status).toBe(400);
+    expect(badProdRes.body.error.code).toBe('VALIDATION_FAILED');
+
+    const badCatRes = await request(app)
+      .post('/api/v1/categories')
+      .set('Cookie', cookieHeader)
+      .send({ name: '   ' });
+    expect(badCatRes.status).toBe(400);
+    expect(badCatRes.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('lists categories and supports categoryId filter and pagination on GET /api/v1/products', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
+    const catA = await createTestCategory(biz.id, { name: 'Phones' });
+    const catB = await createTestCategory(biz.id, { name: 'Chargers' });
+    await createTestProduct(biz.id, catA.id, { sku: 'CAT-A1', name: 'Phone 1' });
+    await createTestProduct(biz.id, catA.id, { sku: 'CAT-A2', name: 'Phone 2' });
+    await createTestProduct(biz.id, catB.id, { sku: 'CAT-B1', name: 'Charger 1' });
+
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+
+    const catsRes = await request(app)
+      .get('/api/v1/categories')
+      .set('Cookie', cookieHeader);
+    expect(catsRes.status).toBe(200);
+    expect(catsRes.body.total).toBe(2);
+    expect(catsRes.body.items.map((c: { name: string }) => c.name).sort()).toEqual([
+      'Chargers',
+      'Phones',
+    ]);
+
+    const filteredRes = await request(app)
+      .get(`/api/v1/products?categoryId=${catA.id}`)
+      .set('Cookie', cookieHeader);
+    expect(filteredRes.status).toBe(200);
+    expect(filteredRes.body.total).toBe(2);
+    expect(filteredRes.body.items.every((p: { categoryId: string }) => p.categoryId === catA.id)).toBe(true);
+
+    const pagedRes = await request(app)
+      .get('/api/v1/products?page=1&pageSize=2')
+      .set('Cookie', cookieHeader);
+    expect(pagedRes.status).toBe(200);
+    expect(pagedRes.body.page).toBe(1);
+    expect(pagedRes.body.pageSize).toBe(2);
+    expect(pagedRes.body.total).toBe(3);
+    expect(pagedRes.body.items).toHaveLength(2);
+  });
 });
 

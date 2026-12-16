@@ -43,5 +43,11 @@
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "argon2@0.45.3": true,
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true
   }
 }

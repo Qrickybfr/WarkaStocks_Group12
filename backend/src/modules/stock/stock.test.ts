@@ -325,5 +325,48 @@ describe('stock module (warka_test)', () => {
     });
     expect(zeroLevel?.quantity).toBe(0);
   });
+
+  it('returns 401 UNAUTHENTICATED without session cookie and 400 VALIDATION_FAILED on invalid input', async () => {
+    const unauthRes = await request(app).get('/api/v1/stock');
+    expect(unauthRes.status).toBe(401);
+    expect(unauthRes.body.error.code).toBe('UNAUTHENTICATED');
+
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const sk = await createTestUser({ businessId: biz.id, role: 'STOREKEEPER' });
+    const depot = await createTestLocation(biz.id, { type: 'DEPOT' });
+    const showroom = await createTestLocation(biz.id, { type: 'SHOWROOM' });
+    const cat = await createTestCategory(biz.id);
+    const prod = await createTestProduct(biz.id, cat.id);
+
+    const { cookieHeader } = await loginAs('STOREKEEPER', {
+      businessId: biz.id,
+      userId: sk.id,
+    });
+
+    const badTransferRes = await request(app)
+      .post('/api/v1/stock/transfer')
+      .set('Cookie', cookieHeader)
+      .send({
+        productId: prod.id,
+        fromLocationId: depot.id,
+        toLocationId: showroom.id,
+        quantity: 0,
+      });
+    expect(badTransferRes.status).toBe(400);
+    expect(badTransferRes.body.error.code).toBe('VALIDATION_FAILED');
+
+    const badAdjustRes = await request(app)
+      .post('/api/v1/stock/adjust')
+      .set('Cookie', cookieHeader)
+      .send({
+        productId: prod.id,
+        locationId: depot.id,
+        mode: 'DAMAGE',
+        value: 0,
+        reason: '   ',
+      });
+    expect(badAdjustRes.status).toBe(400);
+    expect(badAdjustRes.body.error.code).toBe('VALIDATION_FAILED');
+  });
 });
 
