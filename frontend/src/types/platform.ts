@@ -27,3 +27,37 @@ export interface Location {
   name: string;
   type: LocationType;
 }
+
+export interface TradeLicenseFileMeta {
+  name: string;
+  size: number;
+  type: string;
+}
+
+export interface BusinessRegistrationData {
+  // Step 1: Owner Information
+  firstName: string;
+  lastName: string;
+  workEmail: string;
+  countryCode: string;
+  phoneNumber: string;
+  password: string;
+  corporateRole: string;
+  nationalId: string;
+
+  // Step 2: Business & License
+  legalCompanyName: string;
+  companyWebsite?: string;
+  registeredAddress: string;
+  city: string;
+  postalCode: string;
+  country: string;
+  tradeLicenseNumber?: string;
+  tradeLicenseExpiry?: string;
+  tradeLicenseFile?: TradeLicenseFileMeta | null;
+
+  // Step 3: Review & Attestation
+  certifyAccuracy: boolean;
+  agreePolicies: boolean;
+  digitalSignature: string;
+}

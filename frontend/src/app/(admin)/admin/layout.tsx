@@ -9,5 +9,6 @@ export default async function Layout({
 }) {
   const role = await getRole();
   if (!role) redirect("/login");
+  if (role !== "SUPER_ADMIN") redirect("/forbidden");
   return <AppShell role={role}>{children}</AppShell>;
 }
