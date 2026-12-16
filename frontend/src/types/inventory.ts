@@ -69,3 +69,24 @@ export interface RestockRecommendation {
   status: RecommendationStatus;
   poId?: string;
 }
+
+
+export interface StockTransfer {
+  id: string;
+  productId: string;
+  fromLocationId: string;
+  toLocationId: string;
+  quantity: number;
+  reason?: string;
+  createdAt: string;
+}
+
+export interface StockAdjustment {
+  id: string;
+  productId: string;
+  locationId: string;
+  newQuantity: number;
+  reason: string;
+  type: "COUNT" | "DAMAGE";
+  createdAt: string;
+}
