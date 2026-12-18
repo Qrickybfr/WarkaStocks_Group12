@@ -143,7 +143,6 @@ export function StaffResetPasswordModal({
                 aria-hidden="true"
               />
               <p>
-                Staff passwords do <strong>not</strong> expire after 1 hour.
                 Because staff cannot change their own passwords, this password
                 stays active until you reset it again.
               </p>
@@ -181,7 +180,7 @@ export function StaffResetPasswordModal({
                   New Staff Password
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-success">
-                  No 1-hour expiry
+                  Active until reset
                 </span>
               </div>
 

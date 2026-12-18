@@ -38,6 +38,7 @@ export function PublicNavbar() {
               priority
             />
           </div>
+
           <span className="text-[17px] font-bold tracking-tight text-[#08472e]">
             Warka Stocks
           </span>
@@ -49,6 +50,7 @@ export function PublicNavbar() {
         >
           {PUBLIC_NAV_LINKS.map((item) => {
             const active = pathname === item.href;
+
             return (
               <Link
                 key={item.href}
@@ -62,6 +64,7 @@ export function PublicNavbar() {
                 )}
               >
                 {item.label}
+
                 {active && (
                   <span
                     aria-hidden="true"
@@ -75,11 +78,12 @@ export function PublicNavbar() {
 
         <div className="hidden items-center gap-5 md:flex">
           <Link
-            href="/login"
+            href="/select-role"
             className="text-sm font-medium text-[#101828] transition-colors hover:text-[#08472e]"
           >
             Log In
           </Link>
+
           <Link
             href="/register-business"
             className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#08472e] px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#063824]"
@@ -102,9 +106,13 @@ export function PublicNavbar() {
 
       {mobileOpen && (
         <div className="border-t border-[#eaecf0] bg-card px-4 py-4 md:hidden">
-          <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
+          <nav
+            className="flex flex-col gap-1"
+            aria-label="Mobile navigation"
+          >
             {PUBLIC_NAV_LINKS.map((item) => {
               const active = pathname === item.href;
+
               return (
                 <Link
                   key={item.href}
@@ -118,6 +126,7 @@ export function PublicNavbar() {
                   )}
                 >
                   <span>{item.label}</span>
+
                   {active && (
                     <span className="size-1.5 rounded-full bg-primary" />
                   )}
@@ -125,14 +134,16 @@ export function PublicNavbar() {
               );
             })}
           </nav>
+
           <div className="mt-4 flex flex-col gap-2 border-t border-[#eaecf0] pt-4">
             <Link
-              href="/login"
+              href="/select-role"
               onClick={() => setMobileOpen(false)}
               className="flex h-10 items-center justify-center rounded-lg border border-input bg-card text-sm font-medium text-foreground hover:bg-muted"
             >
               Log In
             </Link>
+
             <Link
               href="/register-business"
               onClick={() => setMobileOpen(false)}

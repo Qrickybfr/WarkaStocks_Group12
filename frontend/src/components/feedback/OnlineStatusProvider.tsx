@@ -33,6 +33,8 @@ export function OnlineStatusProvider({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Register Service Worker for PWA offline shell & asset caching
+  // Register Service Worker only in production.
+  // Remove old registrations and Warka caches during development.
   useEffect(() => {
     if (
       typeof window === "undefined" ||
@@ -41,10 +43,26 @@ export function OnlineStatusProvider({
       return;
     }
 
+    if (process.env.NODE_ENV !== "production") {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        registrations.forEach((registration) => {
+          registration.unregister();
+        });
+      });
+
+      caches.keys().then((keys) => {
+        keys
+          .filter((key) => key.startsWith("warka-stocks-"))
+          .forEach((key) => caches.delete(key));
+      });
+
+      return;
+    }
+
     navigator.serviceWorker
       .register("/sw.js", { scope: "/" })
       .catch(() => {
-        // Ignore registration failures in unsupported/restricted contexts
+        // Ignore registration failures in unsupported contexts.
       });
   }, []);
 

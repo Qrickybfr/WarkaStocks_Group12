@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowLeft,
   ArrowRight,
   Boxes,
   Building2,
@@ -50,6 +51,16 @@ const ROLE_CARDS: {
 export function RoleSelection() {
   return (
     <div className="mx-auto w-full max-w-4xl">
+      <div className="mb-6 flex items-center justify-between gap-2">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#667085] transition-colors hover:text-primary"
+        >
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          <span>Back to Home</span>
+        </Link>
+      </div>
+
       <div className="flex flex-col items-center text-center">
         <WarkaLogoMark />
         <h1 className="mt-4 font-serif text-3xl font-bold tracking-tight text-[#0d3b29] sm:text-4xl">
