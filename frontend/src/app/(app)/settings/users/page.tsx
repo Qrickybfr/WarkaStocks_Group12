@@ -1,18 +1,8 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { StaffManagement } from "@/components/settings/StaffManagement";
+import { requireOwnerSettingsAccess } from "@/components/settings/require-owner-access";
 
 // Owner: Ezbel
-export default function Page() {
-  return (
-    <PlaceholderPage
-      title="Staff and access"
-      description="Manage staff accounts and roles."
-      owner="Ezbel"
-      roles="Owner"
-      items={[
-        "Staff table: name, email, role, status",
-        "Add a staff member (name, email, role, password of at least 10 characters)",
-        "Change a role, deactivate or reactivate",
-      ]}
-    />
-  );
+export default async function StaffSettingsPage() {
+  await requireOwnerSettingsAccess();
+  return <StaffManagement />;
 }

@@ -6,7 +6,6 @@ import {
   CirclePlus,
   ClipboardList,
   LayoutDashboard,
-  MessageSquare,
   Package,
   Settings,
   ShieldCheck,
@@ -30,6 +29,5 @@ export const navIcons: Record<NavIconName, LucideIcon> = {
   restock: TrendingUp,
   import: Camera,
   reports: ChartColumn,
-  chat: MessageSquare,
   settings: Settings,
 };

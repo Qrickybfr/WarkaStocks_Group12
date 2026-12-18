@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
+import { ROLE_HOME } from "@/lib/permissions";
+import { getRole } from "@/lib/session";
 
-export default function ForbiddenPage() {
+export default async function ForbiddenPage() {
+  const role = await getRole();
+  const homeHref = role ? ROLE_HOME[role] : "/login";
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
       <div className="flex size-14 items-center justify-center rounded-full bg-danger-soft text-danger">
@@ -13,10 +18,10 @@ export default function ForbiddenPage() {
         with a different account.
       </p>
       <Link
-        href="/"
+        href={homeHref}
         className="inline-flex h-11 items-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90"
       >
-        Go to my home page
+        {role ? "Go to my home page" : "Go to sign in"}
       </Link>
     </main>
   );

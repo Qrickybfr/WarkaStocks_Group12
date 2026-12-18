@@ -10,7 +10,7 @@ export default function SettingsLayout({
     <div>
       <PageHeader
         title="Settings"
-        description="Manage your business profile, staff and stock rules."
+        description="Manage your workspace profile, team members, inventory rules, and security preferences."
       />
       <SettingsTabs />
       {children}

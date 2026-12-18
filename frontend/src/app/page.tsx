@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { ROLE_HOME } from "@/lib/permissions";
-import { getRole } from "@/lib/session";
+import { getMustChangePassword, getRole } from "@/lib/session";
 
 export default async function Home() {
   const role = await getRole();
-  redirect(role ? ROLE_HOME[role] : "/login");
+  if (!role) redirect("/select-role");
+  if (await getMustChangePassword()) redirect("/change-password");
+  redirect(ROLE_HOME[role]);
 }
