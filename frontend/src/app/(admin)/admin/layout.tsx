@@ -8,8 +8,10 @@ export default async function Layout({
   children: React.ReactNode;
 }) {
   const role = await getRole();
+
   if (!role) redirect("/login");
   if (await getMustChangePassword()) redirect("/change-password");
   if (role !== "SUPER_ADMIN") redirect("/forbidden");
+
   return <AppShell role={role}>{children}</AppShell>;
 }
