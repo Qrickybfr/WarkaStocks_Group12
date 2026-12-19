@@ -114,7 +114,12 @@ WarkaStocks_Group12/
 |   |   |   |-- orders/
 |   |   |   |   `-- .gitkeep
 |   |   |   |-- products/
-|   |   |   |   `-- .gitkeep
+|   |   |   |   |-- .gitkeep
+|   |   |   |   |-- ProductDrawer.tsx
+|   |   |   |   |-- ProductsFilters.tsx
+|   |   |   |   |-- ProductsPage.tsx
+|   |   |   |   |-- ProductsStatusBadge.tsx
+|   |   |   |   `-- ProductsTable.tsx
 |   |   |   |-- purchases/
 |   |   |   |   `-- .gitkeep
 |   |   |   |-- reports/
@@ -142,7 +147,8 @@ WarkaStocks_Group12/
 |   |   |   |   |-- commerce/
 |   |   |   |   |   `-- .gitkeep
 |   |   |   |   |-- inventory/
-|   |   |   |   |   `-- .gitkeep
+|   |   |   |   |   |-- .gitkeep
+|   |   |   |   |   `-- use-products.ts
 |   |   |   |   `-- platform/
 |   |   |   |       `-- .gitkeep
 |   |   |   |-- messages/
