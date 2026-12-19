@@ -57,6 +57,9 @@ export interface ImportItem {
   matchedProductId: string | null;
   confidence: number; // 0 to 1, highlight rows under 0.7
   action: "UPDATE" | "CREATE";
+  sku?: string;
+  price?: string;
+  costPrice?: string;
 }
 
 export type RecommendationStatus = "OPEN" | "APPROVED" | "DISMISSED";
