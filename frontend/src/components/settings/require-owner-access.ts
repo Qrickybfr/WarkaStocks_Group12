@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
-import { getBusinessStatus, getRole } from "@/lib/session";
+import { getSession } from "@/lib/session";
 
 export async function requireOwnerSettingsAccess() {
-  const role = await getRole();
-  if (!role) redirect("/login");
-  if (role !== "BUSINESS_ADMIN") redirect("/forbidden");
+  const session = await getSession();
+  if (!session) redirect("/select-role");
+  if (session.role !== "BUSINESS_ADMIN") redirect("/forbidden");
 
-  const status = await getBusinessStatus();
+  const status = session.business?.status;
   if (status !== "ACTIVE") {
     redirect(
       status === "SUSPENDED"

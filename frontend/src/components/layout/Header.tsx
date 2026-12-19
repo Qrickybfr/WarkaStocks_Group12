@@ -1,33 +1,33 @@
 "use client";
 
-import { Bell, Menu, Search } from "lucide-react";
+import { Bell, LogOut, Menu, Search } from "lucide-react";
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
-import {
-  getServerResetRequestsSnapshot,
-  loadResetRequests,
-  subscribeMockAuthStore,
-} from "@/lib/mock-auth-store";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { logoutSession } from "@/components/auth/auth-api";
 import { ROLE_LABEL } from "@/lib/permissions";
 import type { Role } from "@/types/platform";
-import { RoleSwitcher } from "./RoleSwitcher";
 
 export function Header({
   role,
+  businessName,
   onMenuClick,
 }: {
   role: Role;
+  businessName?: string | null;
   onMenuClick: () => void;
 }) {
-  const resetRequests = useSyncExternalStore(
-    subscribeMockAuthStore,
-    loadResetRequests,
-    getServerResetRequestsSnapshot,
-  );
-  const pendingResets =
-    role === "SUPER_ADMIN"
-      ? resetRequests.filter((r) => r.status === "PENDING").length
-      : 0;
+  const router = useRouter();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    setAccountMenuOpen(false);
+    await logoutSession();
+    router.push("/select-role");
+    router.refresh();
+  }
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur sm:gap-3 sm:px-6">
@@ -51,34 +51,19 @@ export function Header({
       </div>
 
       <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-3">
-        {role !== "SUPER_ADMIN" && (
+        {role !== "SUPER_ADMIN" && businessName && (
           <span className="hidden items-center rounded-full bg-success-soft px-3 py-1 text-xs font-medium text-success md:inline-flex">
-            Workspace: Mida Mobile
+            {businessName}
           </span>
         )}
-        <RoleSwitcher role={role} />
 
         {role === "SUPER_ADMIN" ? (
           <Link
             href="/admin/businesses?tab=password-resets"
-            aria-label={
-              pendingResets > 0
-                ? `${pendingResets} pending password reset requests`
-                : "Notifications"
-            }
-            title={
-              pendingResets > 0
-                ? `${pendingResets} pending owner password reset request(s)`
-                : "No pending password reset requests"
-            }
+            aria-label="Notifications"
             className="relative flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent sm:size-11"
           >
             <Bell className="size-5" />
-            {pendingResets > 0 && (
-              <span className="absolute right-1.5 top-1.5 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white">
-                {pendingResets > 9 ? "9+" : pendingResets}
-              </span>
-            )}
           </Link>
         ) : (
           <button
@@ -90,15 +75,50 @@ export function Header({
           </button>
         )}
 
-        <div
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground sm:size-9"
-          title={ROLE_LABEL[role]}
-        >
-          {ROLE_LABEL[role]
-            .split(" ")
-            .map((w) => w[0])
-            .slice(0, 2)
-            .join("")}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setAccountMenuOpen((prev) => !prev)}
+            aria-expanded={accountMenuOpen}
+            aria-haspopup="menu"
+            aria-label="Account menu"
+            title={ROLE_LABEL[role]}
+            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 sm:size-9"
+          >
+            {ROLE_LABEL[role]
+              .split(" ")
+              .map((w) => w[0])
+              .slice(0, 2)
+              .join("")}
+          </button>
+
+          {accountMenuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 mt-2 w-48 rounded-xl border border-border bg-card p-1.5 shadow-lg"
+            >
+              <div className="border-b border-border px-2.5 py-2">
+                <p className="truncate text-xs font-semibold text-foreground">
+                  {ROLE_LABEL[role]}
+                </p>
+                {role !== "SUPER_ADMIN" && businessName && (
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {businessName}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={signingOut}
+                onClick={handleSignOut}
+                className="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-danger transition-colors hover:bg-danger-soft"
+              >
+                <LogOut className="size-3.5" aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>

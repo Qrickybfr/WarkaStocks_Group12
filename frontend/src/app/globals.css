@@ -3,7 +3,7 @@
 @import "shadcn/tailwind.css";
 
 :root {
-  --background: #f3f7f4;
+  --background: #f8f9fc;
   --foreground: #10231a;
   --card: #ffffff;
   --card-foreground: #10231a;

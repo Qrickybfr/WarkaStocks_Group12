@@ -1,58 +1,30 @@
-// Runs before every page request: sends signed-out users to /select-role or /login,
-// users requiring password change to /change-password, unapproved businesses to
-// /pending-approval, and users without access to /forbidden.
-// NOTE: on Next.js 15 or older, name this file middleware.ts and rename the
-// function to `middleware`.
+// Runs before every page request: sends signed-out users to /select-role
+// and forwards the current pathname for server-side role authorization.
 
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  BUSINESS_STATUS_COOKIE,
-  FORCE_PASSWORD_CHANGE_COOKIE,
-  ROLE_COOKIE,
-  canAccess,
-  isBusinessStatus,
-  isPublicPath,
-  isRole,
-} from "@/lib/permissions";
+import { isPublicPath } from "@/lib/permissions";
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (isPublicPath(pathname)) return NextResponse.next();
 
-  const role = request.cookies.get(ROLE_COOKIE)?.value;
-  if (!isRole(role)) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  const cookieName = process.env.SESSION_COOKIE_NAME?.trim();
+  const hasSessionCookie = cookieName
+    ? Boolean(request.cookies.get(cookieName)?.value)
+    : request.cookies.getAll().some((cookie) => Boolean(cookie.value));
+
+  if (!hasSessionCookie) {
+    return NextResponse.redirect(new URL("/select-role", request.url));
   }
 
-  // Enforce mandatory password change before accessing any protected route
-  const mustChangePassword =
-    request.cookies.get(FORCE_PASSWORD_CHANGE_COOKIE)?.value === "1";
-  if (mustChangePassword) {
-    return NextResponse.redirect(new URL("/change-password", request.url));
-  }
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", pathname);
 
-  if (!canAccess(role, pathname)) {
-    return NextResponse.redirect(new URL("/forbidden", request.url));
-  }
-
-  if (role !== "SUPER_ADMIN" && !pathname.startsWith("/admin")) {
-    const businessStatus = request.cookies.get(BUSINESS_STATUS_COOKIE)?.value;
-    if (businessStatus === "PENDING") {
-      return NextResponse.redirect(new URL("/pending-approval", request.url));
-    }
-    if (businessStatus === "SUSPENDED") {
-      return NextResponse.redirect(
-        new URL("/pending-approval?status=suspended", request.url),
-      );
-    }
-    if (!isBusinessStatus(businessStatus)) {
-      return NextResponse.redirect(
-        new URL("/login?reason=session", request.url),
-      );
-    }
-  }
-
-  return NextResponse.next();
+  return NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
 }
 
 export const config = {

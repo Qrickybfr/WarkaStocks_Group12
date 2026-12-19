@@ -1,12 +1,7 @@
 // Who may open which page, and what each role sees in the menu.
 // This file has no React or icon imports so that proxy.ts can use it too.
-// Later it is replaced by (or synced with) the backend's permissions file.
 
 import type { BusinessStatus, Role } from "@/types/platform";
-
-export const ROLE_COOKIE = "warka_role"; // TEMPORARY: replaced by the real session
-export const BUSINESS_STATUS_COOKIE = "warka_business_status"; // TEMPORARY: tracks approval until backend session
-export const FORCE_PASSWORD_CHANGE_COOKIE = "warka_force_pw_change"; // TEMPORARY: enforces change-password after temp credential login
 
 export const BUSINESS_STATUSES: BusinessStatus[] = [
   "PENDING",
@@ -49,29 +44,25 @@ export function isRole(value: string | undefined | null): value is Role {
 // ---- page access -------------------------------------------------------
 // The longest matching prefix wins, so /stock/transfer can be stricter
 // than /stock.
-const ALL_STAFF: Role[] = ["BUSINESS_ADMIN", "STOREKEEPER", "SALES_REP"];
-
 export const ROUTE_RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/admin", roles: ["SUPER_ADMIN"] },
   { prefix: "/dashboard", roles: ["BUSINESS_ADMIN"] },
   { prefix: "/settings", roles: ["BUSINESS_ADMIN"] },
-  { prefix: "/reports", roles: ["BUSINESS_ADMIN"] },
-  { prefix: "/ai/import", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
-  { prefix: "/ai/restock", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
-  { prefix: "/products", roles: ALL_STAFF },
-  { prefix: "/stock", roles: ALL_STAFF },
-  { prefix: "/stock/transfer", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
-  { prefix: "/stock/adjust", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
-  { prefix: "/orders", roles: ["BUSINESS_ADMIN", "SALES_REP"] },
+  { prefix: "/products", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
   { prefix: "/customers", roles: ["BUSINESS_ADMIN", "SALES_REP"] },
-  { prefix: "/purchases", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
+  { prefix: "/stock", roles: ["STOREKEEPER"] },
+  { prefix: "/stock/transfer", roles: ["STOREKEEPER"] },
+  { prefix: "/stock/adjust", roles: ["STOREKEEPER"] },
+  { prefix: "/purchases", roles: ["STOREKEEPER"] },
+  { prefix: "/ai/import", roles: ["STOREKEEPER"] },
+  { prefix: "/ai/restock", roles: ["STOREKEEPER"] },
+  { prefix: "/orders", roles: ["BUSINESS_ADMIN", "SALES_REP"] },
+  { prefix: "/orders/new", roles: ["SALES_REP"] },
+  { prefix: "/reports", roles: ["STOREKEEPER", "SALES_REP"] },
 ];
 
 const PUBLIC_PATHS = [
   "/",
-  "/features",
-  "/how-it-works",
-  "/about",
   "/contact",
   "/select-role",
   "/login",
@@ -103,6 +94,8 @@ export type NavIconName =
   | "approvals"
   | "products"
   | "stock"
+  | "transfer"
+  | "adjust"
   | "orders"
   | "newSale"
   | "customers"
@@ -129,20 +122,26 @@ export const NAV_ITEMS: NavItem[] = [
 
   // Business Owner
   { label: "Dashboard", href: "/dashboard", icon: "dashboard", roles: ["BUSINESS_ADMIN"] },
+  { label: "Products", href: "/products", icon: "products", roles: ["BUSINESS_ADMIN"] },
+  { label: "Customers", href: "/customers", icon: "customers", roles: ["BUSINESS_ADMIN"] },
+  { label: "Orders", href: "/orders", icon: "orders", roles: ["BUSINESS_ADMIN"] },
+  { label: "Settings", href: "/settings/business", match: "/settings", icon: "settings", roles: ["BUSINESS_ADMIN"], bottom: true },
+
+  // Storekeeper
+  { label: "Products", href: "/products", icon: "products", roles: ["STOREKEEPER"] },
+  { label: "Stock", href: "/stock", icon: "stock", roles: ["STOREKEEPER"] },
+  { label: "Transfer", href: "/stock/transfer", icon: "transfer", roles: ["STOREKEEPER"] },
+  { label: "Adjust", href: "/stock/adjust", icon: "adjust", roles: ["STOREKEEPER"] },
+  { label: "Purchasing", href: "/purchases", icon: "purchases", roles: ["STOREKEEPER"] },
+  { label: "Import from Photo", href: "/ai/import", icon: "import", roles: ["STOREKEEPER"] },
+  { label: "Restock", href: "/ai/restock", icon: "restock", roles: ["STOREKEEPER"] },
+  { label: "Stock Report", href: "/reports?view=stock", icon: "reports", roles: ["STOREKEEPER"] },
 
   // Sales Representative
   { label: "New Sale", href: "/orders/new", icon: "newSale", roles: ["SALES_REP"] },
-
-  { label: "Products", href: "/products", icon: "products", roles: ALL_STAFF },
-  { label: "Stock", href: "/stock", icon: "stock", roles: ALL_STAFF },
-  { label: "Orders", href: "/orders", icon: "orders", roles: ["BUSINESS_ADMIN", "SALES_REP"] },
-  { label: "Customers", href: "/customers", icon: "customers", roles: ["BUSINESS_ADMIN", "SALES_REP"] },
-  { label: "Purchasing", href: "/purchases", icon: "purchases", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
-  { label: "Import from Photo", href: "/ai/import", icon: "import", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
-  { label: "Restock", href: "/ai/restock", icon: "restock", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
-  { label: "Reports", href: "/reports", icon: "reports", roles: ["BUSINESS_ADMIN"] },
-
-  { label: "Settings", href: "/settings/business", match: "/settings", icon: "settings", roles: ["BUSINESS_ADMIN"], bottom: true },
+  { label: "Orders", href: "/orders", icon: "orders", roles: ["SALES_REP"] },
+  { label: "Customers", href: "/customers", icon: "customers", roles: ["SALES_REP"] },
+  { label: "Sales Report", href: "/reports?view=sales", icon: "reports", roles: ["SALES_REP"] },
 ];
 
 export function getNav(role: Role) {

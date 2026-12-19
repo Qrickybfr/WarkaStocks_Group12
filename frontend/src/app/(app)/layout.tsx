@@ -1,22 +1,20 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
-import {
-  getBusinessStatus,
-  getMustChangePassword,
-  getRole,
-} from "@/lib/session";
+import { canAccess } from "@/lib/permissions";
+import { getSession } from "@/lib/session";
 
 export default async function Layout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const role = await getRole();
-  if (!role) redirect("/login");
-  if (await getMustChangePassword()) redirect("/change-password");
-  if (role === "SUPER_ADMIN") redirect("/forbidden");
+  const session = await getSession();
+  if (!session) redirect("/select-role");
+  if (session.mustChangePassword) redirect("/change-password");
+  if (session.role === "SUPER_ADMIN") redirect("/forbidden");
 
-  const businessStatus = await getBusinessStatus();
+  const businessStatus = session.business?.status;
   if (businessStatus === "PENDING") {
     redirect("/pending-approval");
   }
@@ -24,8 +22,20 @@ export default async function Layout({
     redirect("/pending-approval?status=suspended");
   }
   if (businessStatus !== "ACTIVE") {
-    redirect("/login?reason=session");
+    redirect("/select-role");
   }
 
-  return <AppShell role={role}>{children}</AppShell>;
+  const pathname = (await headers()).get("x-pathname");
+  if (pathname && !canAccess(session.role, pathname)) {
+    redirect("/forbidden");
+  }
+
+  return (
+    <AppShell
+      role={session.role}
+      businessName={session.business?.name ?? null}
+    >
+      {children}
+    </AppShell>
+  );
 }

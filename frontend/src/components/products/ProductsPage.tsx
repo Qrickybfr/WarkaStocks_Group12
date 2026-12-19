@@ -45,9 +45,7 @@ export function ProductsPage({ role }: ProductsPageProps) {
 
   const [successMessage, setSuccessMessage] = useState("");
 
-  const canManage =
-    role === "BUSINESS_ADMIN" ||
-    role === "STOREKEEPER";
+  const canManage = role === "STOREKEEPER";
 
   const productRows = useMemo(() => {
     return products.map((product) => {

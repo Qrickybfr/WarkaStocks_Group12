@@ -11,7 +11,9 @@ import {
   WEEKLY_THROUGHPUT,
 } from "@/components/dashboard/dashboard-data";
 
-export function ExecutiveDashboard() {
+import type { Role } from "@/types/platform";
+
+export function ExecutiveDashboard({ role }: { role: Role }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -42,6 +44,7 @@ export function ExecutiveDashboard() {
           stockGrowth={EXECUTIVE_SUMMARY.stockGrowth}
         />
         <AttentionNeededCard
+          role={role}
           items={ATTENTION_ITEMS}
           categories={CATEGORY_MIX}
         />

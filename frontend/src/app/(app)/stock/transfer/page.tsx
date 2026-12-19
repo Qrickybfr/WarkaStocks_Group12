@@ -7,8 +7,8 @@ import { TransferPageClient } from "@/components/stock/TransferPageClient";
 export default async function Page() {
   const role = await getRole();
 
-  if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
-    redirect("/stock");
+  if (role !== "STOREKEEPER") {
+    redirect("/forbidden");
   }
 
   return <TransferPageClient />;

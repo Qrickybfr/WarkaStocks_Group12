@@ -4,10 +4,10 @@ import Link from "next/link";
 import logo from "@/assets/Warks_stocks_logo.png";
 
 const QUICK_LINKS = [
-  { label: "Home", href: "/" },
-  { label: "Features", href: "/features" },
-  { label: "How It Works", href: "/how-it-works" },
-  { label: "About Us", href: "/about" },
+  { label: "Home", href: "/#home" },
+  { label: "Features", href: "/#features" },
+  { label: "How It Works", href: "/#how-it-works" },
+  { label: "About Us", href: "/#about" },
   { label: "Contact", href: "/contact" },
 ] as const;
 

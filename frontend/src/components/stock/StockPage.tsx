@@ -107,8 +107,7 @@ export function StockPage({ role }: StockPageProps) {
   const [activeTab, setActiveTab] = useState<Tab>("levels");
   const [selectedLocation, setSelectedLocation] = useState("all");
 
-  const canManageStock =
-    role === "BUSINESS_ADMIN" || role === "STOREKEEPER";
+  const canManageStock = role === "STOREKEEPER";
 
   const canViewMovements = canManageStock;
 

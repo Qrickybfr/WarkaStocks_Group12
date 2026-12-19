@@ -115,7 +115,7 @@ export function RestockPage({ role }: RestockPageProps) {
   const [message, setMessage] = useState("");
   const [actionError, setActionError] = useState("");
 
-  const canApprove = role === "BUSINESS_ADMIN";
+  const canApprove = role === "STOREKEEPER";
   const openCards = cards.filter(
     (card) => card.recommendation.status === "OPEN"
   );

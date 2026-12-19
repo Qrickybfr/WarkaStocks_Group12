@@ -1,7 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { DevRoleAccess } from "@/components/auth/DevRoleAccess";
 import { LoginForm } from "@/components/auth/LoginForm";
 
 // Owner: Ezbel
@@ -20,9 +19,6 @@ export default function LoginPage() {
         </div>
         <Suspense fallback={null}>
           <LoginForm />
-        </Suspense>
-        <Suspense fallback={null}>
-          <DevRoleAccess />
         </Suspense>
       </div>
     </div>

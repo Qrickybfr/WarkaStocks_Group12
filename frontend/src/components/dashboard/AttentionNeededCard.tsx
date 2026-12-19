@@ -3,12 +3,16 @@ import type {
   AttentionItem,
   CategoryMixItem,
 } from "@/components/dashboard/dashboard-data";
+import { canAccess } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import type { Role } from "@/types/platform";
 
 export function AttentionNeededCard({
+  role,
   items,
   categories,
 }: {
+  role: Role;
   items: AttentionItem[];
   categories: CategoryMixItem[];
 }) {
@@ -19,12 +23,14 @@ export function AttentionNeededCard({
           <h2 className="text-sm font-semibold text-[#101828]">
             Attention Needed
           </h2>
-          <Link
-            href="/ai/restock"
-            className="text-xs font-semibold text-[#101828] hover:text-primary hover:underline"
-          >
-            See all
-          </Link>
+          {canAccess(role, "/ai/restock") && (
+            <Link
+              href="/ai/restock"
+              className="text-xs font-semibold text-[#101828] hover:text-primary hover:underline"
+            >
+              See all
+            </Link>
+          )}
         </div>
 
         <ul className="mt-4 divide-y divide-[#f2f4f7]">

@@ -40,14 +40,16 @@ function formatBytes(bytes: number) {
 
 export function StepReviewSubmit({
   data,
+  submitError,
   onEditStep,
   onBack,
   onSubmitApplication,
 }: {
   data: BusinessRegistrationData;
+  submitError?: string | null;
   onEditStep: (step: 1 | 2) => void;
   onBack: (values: ReviewAttestationValues) => void;
-  onSubmitApplication: (values: ReviewAttestationValues) => void;
+  onSubmitApplication: (values: ReviewAttestationValues) => void | Promise<void>;
 }) {
   const [helpNotice, setHelpNotice] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
@@ -426,6 +428,15 @@ export function StepReviewSubmit({
                 )}
               </div>
             </div>
+
+            {submitError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger"
+              >
+                {submitError}
+              </div>
+            )}
 
             <div className="mt-6 flex flex-col-reverse gap-3 border-t border-[#f2f4f7] pt-5 sm:flex-row sm:items-center sm:justify-between">
               <Button

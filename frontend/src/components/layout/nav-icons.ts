@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Boxes,
   Building2,
   Camera,
@@ -10,6 +11,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
+  SlidersHorizontal,
   TrendingUp,
   Users,
   type LucideIcon,
@@ -22,6 +24,8 @@ export const navIcons: Record<NavIconName, LucideIcon> = {
   approvals: ShieldCheck,
   products: Package,
   stock: Boxes,
+  transfer: ArrowLeftRight,
+  adjust: SlidersHorizontal,
   orders: ShoppingCart,
   newSale: CirclePlus,
   customers: Users,

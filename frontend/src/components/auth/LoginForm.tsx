@@ -15,15 +15,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { WarkaLogoMark } from "@/components/auth/AuthIcons";
+import {
+  AuthApiError,
+  fetchCurrentSession,
+  loginWithCredentials,
+  logoutSession,
+} from "@/components/auth/auth-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  setPendingTempEmail,
-  verifyMockTempPasswordLogin,
-} from "@/lib/mock-auth-store";
+import { getErrorMessage } from "@/lib/errors";
 import { ROLE_HOME, ROLE_LABEL, isRole } from "@/lib/permissions";
-import { setRoleCookie } from "@/lib/role-cookie";
 import { loginSchema, type LoginFormValues } from "@/lib/validations/auth";
 import { cn } from "@/lib/utils";
 
@@ -87,91 +89,89 @@ export function LoginForm() {
     },
   });
 
-  function onSubmit(values: LoginFormValues) {
+  async function onSubmit(values: LoginFormValues) {
+    setStatusNotice(null);
     const email = values.email.trim().toLowerCase();
 
-    // 1. Check if the user is logging in with a mock temporary password (from Owner or Staff reset)
-    const tempCheck = verifyMockTempPasswordLogin(email, values.password);
-    if (tempCheck.kind === "invalid") {
-      setStatusNotice({
-        tone: "danger",
-        message: "The email or temporary password you entered is incorrect.",
+    try {
+      await loginWithCredentials({
+        email,
+        password: values.password,
+        rememberDevice: values.rememberDevice,
+        role: selectedRole,
       });
-      return;
-    }
 
-    if (tempCheck.kind === "expired") {
-      setStatusNotice({
-        tone: "danger",
-        message:
-          "Your temporary password has expired (1-hour limit). Please request a new password reset before signing in.",
-      });
-      return;
-    }
-
-    if (tempCheck.kind === "valid") {
-      // Security check: selected role MUST match the authenticated account's real role
-      if (selectedRole && tempCheck.role !== selectedRole) {
+      const session = await fetchCurrentSession();
+      if (!session) {
         setStatusNotice({
           tone: "danger",
-          message: `Role mismatch: this account is registered as ${ROLE_LABEL[tempCheck.role]}, not ${ROLE_LABEL[selectedRole]}. Please select the correct role to sign in.`,
+          message: getErrorMessage({ error: { code: "UNAUTHENTICATED" } }),
         });
         return;
       }
 
-      if (tempCheck.mustChangePassword) {
-        // Owner reset: grant ONLY temporary forced-change session (never normal dashboard access)
-        setRoleCookie(tempCheck.role, "ACTIVE", true);
-        setPendingTempEmail(tempCheck.email);
+      if (selectedRole && session.role !== selectedRole) {
+        await logoutSession();
+        setStatusNotice({
+          tone: "danger",
+          message: `Role mismatch: this account is registered as ${ROLE_LABEL[session.role]}, not ${ROLE_LABEL[selectedRole]}. Please select the correct role to sign in.`,
+        });
+        return;
+      }
+
+      if (session.mustChangePassword) {
         router.push("/change-password");
-      } else {
-        // Staff reset: staff cannot change their own password, so sign directly into dashboard
-        setRoleCookie(tempCheck.role, "ACTIVE", false);
-        setPendingTempEmail(null);
-        router.push(ROLE_HOME[tempCheck.role]);
+        router.refresh();
+        return;
       }
-      router.refresh();
-      return;
-    }
 
-    // 2. Check pending/suspended mock business registrations
-    try {
-      const raw = localStorage.getItem("warka_pending_registration");
-      if (raw) {
-        const pending = JSON.parse(raw) as {
-          email?: string;
-          companyName?: string;
-          status?: string;
-        };
-        if (
-          pending.email &&
-          pending.email === email &&
-          pending.status === "PENDING"
-        ) {
-          if (selectedRole && selectedRole !== "BUSINESS_ADMIN") {
-            setStatusNotice({
-              tone: "danger",
-              message: `Role mismatch: this email belongs to a Business Owner account, not ${ROLE_LABEL[selectedRole]}.`,
-            });
-            return;
-          }
-          setRoleCookie("BUSINESS_ADMIN", "PENDING");
-          setStatusNotice({
-            tone: "warning",
-            message: `Your business "${pending.companyName ?? email}" is waiting for Super Admin approval. Executive Dashboard access will unlock once approved.`,
-          });
-          return;
-        }
+      if (session.role === "SUPER_ADMIN") {
+        router.push(ROLE_HOME.SUPER_ADMIN);
+        router.refresh();
+        return;
       }
-    } catch {
-      // ignore storage access issues
-    }
 
-    setStatusNotice({
-      tone: "info",
-      message:
-        "Backend authentication is not connected yet. Use the Dev Role Access panel below to sign in, or test using a generated temporary password.",
-    });
+      const businessStatus = session.business?.status;
+      if (businessStatus === "ACTIVE") {
+        router.push(ROLE_HOME[session.role]);
+        router.refresh();
+        return;
+      }
+
+      if (businessStatus === "PENDING") {
+        router.push("/pending-approval");
+        router.refresh();
+        return;
+      }
+
+      if (businessStatus === "SUSPENDED") {
+        router.push("/pending-approval?status=suspended");
+        router.refresh();
+        return;
+      }
+
+      setStatusNotice({
+        tone: "danger",
+        message: getErrorMessage({ error: { code: "SESSION_EXPIRED" } }),
+      });
+    } catch (error) {
+      if (
+        error instanceof AuthApiError &&
+        error.code === "BUSINESS_NOT_ACTIVE"
+      ) {
+        router.push("/pending-approval?status=suspended");
+        router.refresh();
+        return;
+      }
+
+      setStatusNotice({
+        tone: "danger",
+        message:
+          error instanceof AuthApiError
+            ? error.message
+            : getErrorMessage(error),
+      });
+    }
   }
 
   return (

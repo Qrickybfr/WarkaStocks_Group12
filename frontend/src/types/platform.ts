@@ -2,6 +2,16 @@ export type Role = "SUPER_ADMIN" | "BUSINESS_ADMIN" | "STOREKEEPER" | "SALES_REP
 
 export type BusinessStatus = "PENDING" | "ACTIVE" | "SUSPENDED";
 
+export interface AuthSession {
+  role: Role;
+  mustChangePassword?: boolean;
+  business: {
+    id?: string;
+    name: string;
+    status: BusinessStatus;
+  } | null;
+}
+
 export type LocationType = "SHOWROOM" | "DEPOT";
 
 export interface Business {

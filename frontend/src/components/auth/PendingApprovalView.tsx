@@ -1,21 +1,24 @@
 "use client";
 
-import { ArrowLeft, Ban, Clock, Home, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Ban, Clock, Home } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { WarkaBoxMark } from "@/components/auth/AuthIcons";
+import { logoutSession } from "@/components/auth/auth-api";
 import { Button } from "@/components/ui/button";
-import { clearAuthCookies } from "@/lib/role-cookie";
 import { cn } from "@/lib/utils";
 
 export function PendingApprovalView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isSuspended = searchParams.get("status") === "suspended";
+  const [leaving, setLeaving] = useState(false);
 
-  function handleBackToLogin() {
-    clearAuthCookies();
-    router.push("/login");
+  async function handleBackToRoleSelection() {
+    setLeaving(true);
+    await logoutSession();
+    router.push("/select-role");
     router.refresh();
   }
 
@@ -24,7 +27,7 @@ export function PendingApprovalView() {
       <div className="flex flex-col items-center text-center">
         <WarkaBoxMark />
         <h1 className="mt-3 font-serif text-[26px] font-bold tracking-tight text-[#0d3b29]">
-          Warka Inventory
+          Warka Stocks
         </h1>
       </div>
 
@@ -57,29 +60,25 @@ export function PendingApprovalView() {
 
         <h2 className="mt-3 font-serif text-2xl font-bold text-[#0d3b29]">
           {isSuspended
-            ? "Your business access is suspended"
-            : "Your business is waiting for approval"}
+            ? "Your Business Account is Suspended"
+            : "Your Application is Under Review"}
         </h2>
 
         <p className="mt-2 text-sm leading-relaxed text-[#667085]">
           {isSuspended
-            ? "Your workspace is currently suspended and the Executive Dashboard cannot be accessed. Please contact the platform administrator to reactivate your account."
-            : "Your business registration is under review by a Super Admin. The Executive Dashboard and inventory tools remain locked until your business status is approved."}
+            ? "Your business account has been suspended and cannot access the workspace. Please contact the platform administrator for assistance."
+            : "Our platform team is checking your business details. Once your application is approved, you can sign in to access your dashboard."}
         </p>
 
-        <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-primary/15 bg-secondary/50 p-3.5 text-left text-xs text-secondary-foreground">
-          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-          <p>
-            Protected route guard active: unapproved or suspended businesses are
-            automatically blocked from <code>/dashboard</code> and workspace
-            routes.
-          </p>
-        </div>
-
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <Button type="button" onClick={handleBackToLogin} className="px-5">
+          <Button
+            type="button"
+            disabled={leaving}
+            onClick={handleBackToRoleSelection}
+            className="px-5"
+          >
             <ArrowLeft className="size-4" />
-            <span>Back to Sign in</span>
+            <span>Back to Role Selection</span>
           </Button>
           <Link
             href="/"

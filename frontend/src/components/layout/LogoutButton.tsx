@@ -3,9 +3,8 @@
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { logoutSession } from "@/components/auth/auth-api";
 import { LogoutConfirmModal } from "@/components/layout/LogoutConfirmModal";
-import { setPendingTempEmail } from "@/lib/mock-auth-store";
-import { clearAuthCookies } from "@/lib/role-cookie";
 import type { Role } from "@/types/platform";
 
 export function LogoutButton({
@@ -18,9 +17,8 @@ export function LogoutButton({
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  function performLogout() {
-    clearAuthCookies();
-    setPendingTempEmail(null);
+  async function performLogout() {
+    await logoutSession();
     setConfirmOpen(false);
     onAfterClick?.();
     router.push("/select-role");
@@ -30,7 +28,7 @@ export function LogoutButton({
   function handleClick() {
     // Special condition: Super Admin logs out immediately without confirmation popup
     if (role === "SUPER_ADMIN") {
-      performLogout();
+      void performLogout();
       return;
     }
     setConfirmOpen(true);
@@ -44,13 +42,13 @@ export function LogoutButton({
         className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
       >
         <LogOut className="size-4 shrink-0" aria-hidden="true" />
-        <span className="truncate">Log Out</span>
+        <span className="truncate">Sign out</span>
       </button>
 
       {confirmOpen && (
         <LogoutConfirmModal
           onCancel={() => setConfirmOpen(false)}
-          onConfirm={performLogout}
+          onConfirm={() => void performLogout()}
         />
       )}
     </>

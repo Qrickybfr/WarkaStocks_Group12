@@ -1,12 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { RegistrationSubmittedCard } from "@/components/auth/RegistrationSubmittedCard";
+import {
+  AuthApiError,
+  registerBusinessAccount,
+} from "@/components/auth/auth-api";
 import { StepBusinessLicense } from "@/components/auth/StepBusinessLicense";
 import { StepOwnerInfo } from "@/components/auth/StepOwnerInfo";
 import { StepReviewSubmit } from "@/components/auth/StepReviewSubmit";
-import { addBusinessApplication } from "@/lib/business-applications-store";
-import { setRoleCookie } from "@/lib/role-cookie";
+import { getErrorMessage } from "@/lib/errors";
 import type {
   BusinessLicenseValues,
   OwnerInfoValues,
@@ -41,10 +44,11 @@ const INITIAL_DATA: BusinessRegistrationData = {
 };
 
 export function BusinessRegistrationWizard() {
-  const [step, setStep] = useState<1 | 2 | 3 | "submitted">(1);
+  const router = useRouter();
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [formData, setFormData] =
     useState<BusinessRegistrationData>(INITIAL_DATA);
-  const [referenceId, setReferenceId] = useState("APP-2025-1042");
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   function handleOwnerNext(values: OwnerInfoValues) {
     setFormData((prev) => ({ ...prev, ...values }));
@@ -72,44 +76,36 @@ export function BusinessRegistrationWizard() {
 
   function handleReviewBack(values: ReviewAttestationValues) {
     setFormData((prev) => ({ ...prev, ...values }));
+    setSubmitError(null);
     setStep(2);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function handleSubmitApplication(values: ReviewAttestationValues) {
+  async function handleSubmitApplication(values: ReviewAttestationValues) {
+    setSubmitError(null);
     const updated = { ...formData, ...values };
-    const code = `APP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
     setFormData(updated);
-    setRoleCookie("BUSINESS_ADMIN", "PENDING");
-    addBusinessApplication(updated, code);
-    try {
-      localStorage.setItem(
-        "warka_pending_registration",
-        JSON.stringify({
-          email: updated.workEmail.toLowerCase(),
-          companyName: updated.legalCompanyName,
-          status: "PENDING",
-        }),
-      );
-    } catch {
-      // ignore storage errors in restricted contexts
-    }
-    setReferenceId(code);
-    setStep("submitted");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
 
-  function handleReset() {
-    setFormData(INITIAL_DATA);
-    setStep(1);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    try {
+      await registerBusinessAccount(updated);
+      router.push("/pending-approval");
+      router.refresh();
+    } catch (error) {
+      setSubmitError(
+        error instanceof AuthApiError
+          ? error.message
+          : getErrorMessage(error),
+      );
+    }
   }
 
   if (step === 3) {
     return (
       <StepReviewSubmit
         data={formData}
+        submitError={submitError}
         onEditStep={(targetStep) => {
+          setSubmitError(null);
           setStep(targetStep);
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
@@ -152,14 +148,6 @@ export function BusinessRegistrationWizard() {
           initialFile={formData.tradeLicenseFile ?? null}
           onBack={handleBusinessBack}
           onNext={handleBusinessNext}
-        />
-      )}
-
-      {step === "submitted" && (
-        <RegistrationSubmittedCard
-          data={formData}
-          referenceId={referenceId}
-          onStartNew={handleReset}
         />
       )}
     </div>

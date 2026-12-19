@@ -24,7 +24,6 @@ import {
   getPendingTempEmail,
 } from "@/lib/mock-auth-store";
 import { ROLE_HOME } from "@/lib/permissions";
-import { setForcePasswordChangeCookie, setRoleCookie } from "@/lib/role-cookie";
 import {
   changePasswordSchema,
   type ChangePasswordFormValues,
@@ -72,9 +71,6 @@ export function ChangePasswordForm() {
       return;
     }
 
-    // Clear forced password-change flag and establish normal role session
-    setForcePasswordChangeCookie(false);
-    setRoleCookie(result.role, "ACTIVE", false);
     setSuccessRole(result.role);
 
     setTimeout(() => {

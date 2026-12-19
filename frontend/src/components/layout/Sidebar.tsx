@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import logo from "@/assets/Warks_stocks_logo.png";
 import { ROLE_LABEL, getNav } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -18,15 +18,24 @@ export function Sidebar({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const items = getNav(role);
   const main = items.filter((i) => !i.bottom);
   const bottom = items.filter((i) => i.bottom);
 
-  // the item with the longest matching path is the active one
+  // the item with the longest matching path (and matching query if present) is the active one
   const active = items
     .filter((i) => {
-      const base = i.match ?? i.href;
-      return pathname === base || pathname.startsWith(base + "/");
+      const [rawBase, rawQuery] = (i.match ?? i.href).split("?");
+      const pathMatches =
+        pathname === rawBase || pathname.startsWith(rawBase + "/");
+      if (!pathMatches) return false;
+      if (!rawQuery) return true;
+      const expected = new URLSearchParams(rawQuery);
+      for (const [key, val] of expected.entries()) {
+        if (searchParams.get(key) !== val) return false;
+      }
+      return true;
     })
     .sort((a, b) => (b.match ?? b.href).length - (a.match ?? a.href).length)[0];
 

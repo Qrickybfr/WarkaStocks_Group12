@@ -8,9 +8,11 @@ import { Sidebar } from "./Sidebar";
 
 export function AppShell({
   role,
+  businessName,
   children,
 }: {
   role: Role;
+  businessName?: string | null;
   children: React.ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -36,7 +38,11 @@ export function AppShell({
       )}
 
       <div className="min-w-0 lg:pl-60">
-        <Header role={role} onMenuClick={() => setMenuOpen(true)} />
+        <Header
+          role={role}
+          businessName={businessName}
+          onMenuClick={() => setMenuOpen(true)}
+        />
         <main className="mx-auto w-full min-w-0 max-w-7xl p-3 sm:p-6">
           <OfflineTransactionGuard>{children}</OfflineTransactionGuard>
         </main>

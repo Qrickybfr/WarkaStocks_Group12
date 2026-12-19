@@ -5,7 +5,7 @@ import { getBusinessStatus, getRole } from "@/lib/session";
 // Owner: Ezbel
 export default async function DashboardPage() {
   const role = await getRole();
-  if (!role) redirect("/login");
+  if (!role) redirect("/select-role");
   if (role !== "BUSINESS_ADMIN") redirect("/forbidden");
 
   const status = await getBusinessStatus();
@@ -17,5 +17,5 @@ export default async function DashboardPage() {
     );
   }
 
-  return <ExecutiveDashboard />;
+  return <ExecutiveDashboard role={role} />;
 }

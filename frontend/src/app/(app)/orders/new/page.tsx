@@ -1,19 +1,23 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { NewSaleForm } from "@/components/orders/NewSaleForm";
 
 // Owner: Lensa
 export default function Page() {
+  async function handleConfirm() {
+    "use server";
+    // TODO: connect to POST /orders API
+  }
+
   return (
-    <PlaceholderPage
-      title="New sale"
-      description="Record a sale in under two minutes."
-      owner="Lensa"
-      roles="Owner, Sales Rep"
-      items={[
-        "Product search (finds by name or SKU) and one tap to add a line",
-        "Quantity stepper on each line and a live total in ETB",
-        "Optional customer picker with quick add (name and phone)",
-        "One Confirm sale button; a line over stock turns red and shows the available quantity",
-      ]}
-    />
+    <div>
+      <PageHeader title="New sale" />
+      <NewSaleForm
+        products={[]}
+        customers={[]}
+        locations={[]}
+        stock={[]}
+        onConfirm={handleConfirm}
+      />
+    </div>
   );
 }

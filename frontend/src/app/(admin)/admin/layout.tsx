@@ -1,17 +1,17 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
-import { getMustChangePassword, getRole } from "@/lib/session";
+import { getSession } from "@/lib/session";
 
 export default async function Layout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const role = await getRole();
+  const session = await getSession();
 
-  if (!role) redirect("/login");
-  if (await getMustChangePassword()) redirect("/change-password");
-  if (role !== "SUPER_ADMIN") redirect("/forbidden");
+  if (!session) redirect("/select-role");
+  if (session.mustChangePassword) redirect("/change-password");
+  if (session.role !== "SUPER_ADMIN") redirect("/forbidden");
 
-  return <AppShell role={role}>{children}</AppShell>;
+  return <AppShell role={session.role}>{children}</AppShell>;
 }

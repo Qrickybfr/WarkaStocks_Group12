@@ -351,7 +351,7 @@ export function StepOwnerInfo({
 
         <div className="mt-7 flex flex-col-reverse gap-3 border-t border-[#f2f4f7] pt-5 sm:flex-row sm:items-center sm:justify-between">
           <Link
-            href="/login"
+            href="/login?role=BUSINESS_ADMIN"
             className="inline-flex items-center justify-center gap-1.5 py-2 text-xs font-medium text-[#475467] hover:text-foreground sm:justify-start sm:py-0"
           >
             <ArrowLeft className="size-3.5" />

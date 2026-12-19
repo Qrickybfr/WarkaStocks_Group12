@@ -6,8 +6,8 @@ import { getRole } from "@/lib/session";
 export default async function Page() {
   const role = await getRole();
 
-  if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
-    redirect("/dashboard");
+  if (role !== "STOREKEEPER") {
+    redirect("/forbidden");
   }
 
   return <PhotoImportClient />;
