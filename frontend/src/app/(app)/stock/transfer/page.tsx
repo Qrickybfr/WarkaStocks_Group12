@@ -1,19 +1,15 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
 
-// Owner: Kebron
-export default function Page() {
-  return (
-    <PlaceholderPage
-      title="Transfer stock"
-      description="Move stock between your depot and showroom."
-      owner="Kebron"
-      roles="Owner, Storekeeper"
-      items={[
-        "Form: from location, to location, product, quantity",
-        "The same location cannot be chosen twice",
-        "Show the available quantity at the source",
-        "Confirm button, with a success message",
-      ]}
-    />
-  );
+import { redirect } from "next/navigation";
+
+import { getRole } from "@/lib/session";
+import { TransferPageClient } from "@/components/stock/TransferPageClient";
+
+export default async function Page() {
+  const role = await getRole();
+
+  if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
+    redirect("/stock");
+  }
+
+  return <TransferPageClient />;
 }

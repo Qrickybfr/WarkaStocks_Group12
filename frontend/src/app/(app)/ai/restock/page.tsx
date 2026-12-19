@@ -1,20 +1,14 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { redirect } from "next/navigation";
 
-// Owner: Kebron
-export default function Page() {
-  return (
-    <PlaceholderPage
-      title="Restock"
-      description="Products to reorder and how many."
-      owner="Kebron"
-      roles="Owner (approve), Storekeeper (view)"
-      items={[
-        "Cards: product, suggested quantity and a reason (for example: sells 3.2 a day, lead time 7 days, 4 on hand)",
-        "Approve (choose a supplier, creates a draft purchase order) and Dismiss (reason) buttons, Owner only",
-        "Weekly history and forecast chart",
-        "Not enough history state for new products",
-        "Optional second tab: Prepare for events with an Assumed or Historical badge",
-      ]}
-    />
-  );
+import { RestockPage } from "@/components/restock/RestockPage";
+import { getRole } from "@/lib/session";
+
+export default async function Page() {
+  const role = await getRole();
+
+  if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
+    redirect("/dashboard");
+  }
+
+  return <RestockPage role={role} />;
 }

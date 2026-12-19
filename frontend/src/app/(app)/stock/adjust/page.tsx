@@ -1,18 +1,14 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
 
-// Owner: Kebron
-export default function Page() {
-  return (
-    <PlaceholderPage
-      title="Adjust stock"
-      description="Correct a count or record damaged stock."
-      owner="Kebron"
-      roles="Owner, Storekeeper"
-      items={[
-        "Form: product, location, type (count correction or damage), quantity",
-        "A reason is required",
-        "Stock cannot go below zero",
-      ]}
-    />
-  );
+import { redirect } from "next/navigation";
+import { getRole } from "@/lib/session";
+import { AdjustmentPageClient } from "@/components/stock/AdjustmentPageClient";
+
+export default async function Page() {
+  const role = await getRole();
+
+  if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
+    redirect("/stock");
+  }
+
+  return <AdjustmentPageClient />;
 }

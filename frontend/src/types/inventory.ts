@@ -57,6 +57,9 @@ export interface ImportItem {
   matchedProductId: string | null;
   confidence: number; // 0 to 1, highlight rows under 0.7
   action: "UPDATE" | "CREATE";
+  sku?: string;
+  price?: string;
+  costPrice?: string;
 }
 
 export type RecommendationStatus = "OPEN" | "APPROVED" | "DISMISSED";
@@ -68,4 +71,25 @@ export interface RestockRecommendation {
   reason: string;
   status: RecommendationStatus;
   poId?: string;
+}
+
+
+export interface StockTransfer {
+  id: string;
+  productId: string;
+  fromLocationId: string;
+  toLocationId: string;
+  quantity: number;
+  reason?: string;
+  createdAt: string;
+}
+
+export interface StockAdjustment {
+  id: string;
+  productId: string;
+  locationId: string;
+  newQuantity: number;
+  reason: string;
+  type: "COUNT" | "DAMAGE";
+  createdAt: string;
 }

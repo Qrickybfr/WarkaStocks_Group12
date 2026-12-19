@@ -1,20 +1,19 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { redirect } from "next/navigation";
 
-// Owner: Kebron
-export default function Page() {
-  return (
-    <PlaceholderPage
-      title="Review imported rows"
-      description="Check and fix the rows before anything is saved."
-      owner="Kebron"
-      roles="Owner, Storekeeper"
-      items={[
-        "Editable table: name, quantity, unit, match, confidence",
-        "Rows under 0.7 confidence get a red badge; quantity must be filled",
-        "New products need SKU, price and cost",
-        "Add and delete rows; flag duplicates",
-        "Sticky Confirm N rows button, plus Reject",
-      ]}
-    />
-  );
+import { ReviewImportClient } from "@/components/import/ReviewImportClient";
+import { getRole } from "@/lib/session";
+
+interface PageProps {
+  params: Promise<{ jobId: string }>;
+}
+
+export default async function Page({ params }: PageProps) {
+  const role = await getRole();
+  const { jobId } = await params;
+
+  if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
+    redirect("/dashboard");
+  }
+
+  return <ReviewImportClient jobId={jobId} />;
 }
