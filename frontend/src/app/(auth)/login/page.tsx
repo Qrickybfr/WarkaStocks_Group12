@@ -1,26 +1,30 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { DemoLogin } from "@/components/auth/DemoLogin";
+import { Suspense } from "react";
+import { DevRoleAccess } from "@/components/auth/DevRoleAccess";
+import { LoginForm } from "@/components/auth/LoginForm";
 
 // Owner: Ezbel
-// Build the real form here: email and password, an error message for wrong
-// credentials, and messages for an inactive business and an expired session.
-// Until the backend is connected, the buttons below let everyone enter as a role.
 export default function LoginPage() {
   return (
-    <div>
-      <h1 className="text-xl font-semibold">Sign in</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Temporary sign-in: choose a role to look around.
-      </p>
-      <div className="mt-5">
-        <DemoLogin />
+    <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6">
+      <div className="w-full max-w-[420px]">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <Link
+            href="/select-role"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#667085] hover:text-primary"
+          >
+            <ArrowLeft className="size-3.5" />
+            <span>Change role</span>
+          </Link>
+        </div>
+        <Suspense fallback={null}>
+          <LoginForm />
+        </Suspense>
+        <Suspense fallback={null}>
+          <DevRoleAccess />
+        </Suspense>
       </div>
-      <p className="mt-5 text-center text-sm text-muted-foreground">
-        New business?{" "}
-        <Link href="/register-business" className="font-medium text-primary hover:underline">
-          Register
-        </Link>
-      </p>
     </div>
   );
 }

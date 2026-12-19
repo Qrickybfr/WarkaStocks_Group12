@@ -1,0 +1,313 @@
+import {
+  ArrowRight,
+  Boxes,
+  CheckCircle2,
+  ClipboardCheck,
+  History,
+  Mail,
+  MapPin,
+  Package,
+  Phone,
+  ShieldCheck,
+  ShoppingCart,
+  TrendingUp,
+  UserPlus,
+  Warehouse,
+} from "lucide-react";
+import Link from "next/link";
+import { ShelfInventoryVisual } from "@/components/public/PublicIllustrations";
+import { cn } from "@/lib/utils";
+
+const FEATURES = [
+  {
+    title: "Product Management",
+    description:
+      "Add, update, and organize all your products with clear prices and details.",
+    Icon: Package,
+  },
+  {
+    title: "Stock Tracking",
+    description:
+      "Know exactly how much stock you have and when you need to restock it.",
+    Icon: Boxes,
+  },
+  {
+    title: "Stock History",
+    description:
+      "See what came in, what went out, and understand every stock movement.",
+    Icon: History,
+  },
+  {
+    title: "Sales and Orders",
+    description:
+      "Organize customer orders and keep your business moving smoothly.",
+    Icon: ShoppingCart,
+  },
+  {
+    title: "Warehouse Management",
+    description:
+      "Organize your storage locations and know where your products are.",
+    Icon: Warehouse,
+  },
+] as const;
+
+const STEPS = [
+  {
+    step: 1,
+    title: "Create Your Account",
+    description: "Sign up and enter your basic information.",
+    Icon: UserPlus,
+  },
+  {
+    step: 2,
+    title: "Register Your Business",
+    description:
+      "Enter your business details and submit your registration details.",
+    Icon: ClipboardCheck,
+  },
+  {
+    step: 3,
+    title: "Get Verified",
+    description:
+      "Our team reviews and approves your business registration.",
+    Icon: ShieldCheck,
+  },
+  {
+    step: 4,
+    title: "Start Managing Your Stock",
+    description:
+      "Add your products, track stock, and manage your business easily.",
+    Icon: TrendingUp,
+  },
+] as const;
+
+const CONTACT_ITEMS = [
+  {
+    title: "Email",
+    value: "warkastocks@gmail.com",
+    Icon: Mail,
+  },
+  {
+    title: "Phone",
+    value: "0912345678",
+    Icon: Phone,
+  },
+  {
+    title: "Location",
+    value: "Location to be confirmed",
+    Icon: MapPin,
+  },
+] as const;
+
+function SectionBanner({
+  eyebrow,
+  title,
+  description,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="border-y border-[#eaecf0] bg-[#f4f7f6] px-5 py-12 text-center sm:px-8 sm:py-14 lg:px-12">
+      <div className="mx-auto max-w-3xl">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-[#08472e]">
+          {eyebrow}
+        </p>
+        <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#08472e] sm:text-4xl">
+          {title}
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-[#52606d] sm:text-base">
+          {description}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function FeaturesSection({ id }: { id?: string }) {
+  return (
+    <section id={id} className="bg-card">
+      <SectionBanner
+        eyebrow="Everything Together"
+        title="A clearer picture of your business."
+        description="From your first product to your next warehouse, keep every part of your inventory organized in one simple place."
+      />
+      <div className="w-full px-6 py-14 sm:py-16 lg:px-10">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-primary">
+            Less Busywork, More Growth
+          </p>
+          <h3 className="mt-2 text-2xl font-bold tracking-tight text-[#101828]">
+            Everything Your Business Needs in One Place
+          </h3>
+          <p className="mt-2 text-sm text-[#667085]">
+            Spend less time managing spreadsheets and more time growing your
+            business.
+          </p>
+        </div>
+
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(({ title, description, Icon }) => (
+            <div
+              key={title}
+              className="rounded-xl border border-[#eaecf0] bg-card p-6 shadow-xs transition-shadow hover:shadow-md"
+            >
+              <div className="flex size-10 items-center justify-center rounded-lg bg-secondary text-primary">
+                <Icon className="size-5" />
+              </div>
+              <h4 className="mt-4 text-base font-semibold text-[#101828]">
+                {title}
+              </h4>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#667085]">
+                {description}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function HowItWorksSection({ id }: { id?: string }) {
+  return (
+    <section id={id} className="bg-card">
+      <SectionBanner
+        eyebrow="A Simple 4-Step Process"
+        title="From getting started to staying organized."
+        description="A few straightforward steps bring you closer to a business with better stock control and less daily busywork."
+      />
+      <div className="w-full px-6 py-14 sm:py-16 lg:px-10">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-[#08472e]">
+            Simple From The Start
+          </p>
+          <h3 className="mt-2 text-2xl font-bold tracking-tight text-[#101828]">
+            Get Started in Four Simple Steps
+          </h3>
+          <p className="mt-2 text-sm text-[#667085]">
+            Getting started with Warka Stocks is easy. Follow these four steps
+            to organize your business.
+          </p>
+        </div>
+
+        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {STEPS.map(({ step, title, description, Icon }) => (
+            <div key={step} className="flex flex-col items-center text-center">
+              <div className="relative flex size-14 items-center justify-center rounded-2xl border border-[#e3ece7] bg-secondary/60 text-primary">
+                <Icon className="size-6" />
+                <span className="absolute -right-2 -top-2 flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground shadow-xs">
+                  {step}
+                </span>
+              </div>
+              <h4 className="mt-4 text-sm font-semibold text-[#101828]">
+                {title}
+              </h4>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#667085]">
+                {description}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function AboutSection({ id }: { id?: string }) {
+  return (
+    <section id={id} className="bg-card">
+      <SectionBanner
+        eyebrow="Why Warka Stocks"
+        title="Behind every product is a growing business."
+        description="We believe better stock management should be within reach of every business, not just those with complicated software."
+      />
+      <div className="w-full px-6 py-14 sm:py-16 lg:px-10">
+        <div className="grid items-center gap-10 lg:grid-cols-[1.08fr_1fr] lg:gap-16">
+          <ShelfInventoryVisual />
+
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#08472e]">
+              Made For Real Businesses
+            </p>
+            <h3 className="mt-2.5 text-3xl font-extrabold leading-tight tracking-tight text-[#08472e] sm:text-4xl">
+              Big ambitions. Simpler stock management.
+            </h3>
+            <p className="mt-4 text-sm leading-relaxed text-[#52606d] sm:text-[15px]">
+              Running a business takes enough work. Keeping track of your
+              products shouldn&apos;t make it harder.
+            </p>
+            <p className="mt-3 text-sm leading-relaxed text-[#52606d] sm:text-[15px]">
+              Warka Stocks brings products, purchases, sales, and storage
+              together in one simple place &mdash; so business owners and their
+              teams can spend less time sorting things out and more time moving
+              forward.
+            </p>
+
+            <div className="mt-5 flex items-center gap-2 text-xs font-semibold text-[#101828]">
+              <CheckCircle2 className="size-4 text-[#08472e]" />
+              <span>Simple to understand. Easy to stay organized.</span>
+            </div>
+
+            <Link
+              href="/features"
+              className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg border border-[#d0d5dd] bg-card px-5 text-sm font-semibold text-[#101828] shadow-xs transition-colors hover:bg-[#f8f9fc]"
+            >
+              <span>Discover our features</span>
+              <ArrowRight className="size-4" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function ContactSection({
+  id,
+  layout = "grid",
+}: {
+  id?: string;
+  layout?: "grid" | "stack";
+}) {
+  return (
+    <section id={id} className="bg-card">
+      <SectionBanner
+        eyebrow="Let's Talk Business"
+        title="A little help goes a long way."
+        description="Have a question about Warka Stocks or getting your business started? We'd love to hear from you."
+      />
+      <div className="w-full px-6 py-14 sm:py-16 lg:px-10">
+        <div
+          className={cn(
+            layout === "stack"
+              ? "mx-auto flex max-w-md flex-col gap-4"
+              : "grid gap-5 sm:grid-cols-3",
+          )}
+        >
+          {CONTACT_ITEMS.map(({ title, value, Icon }) => (
+            <div
+              key={title}
+              className="flex flex-col items-center rounded-xl border border-[#eaecf0] bg-card px-6 py-7 text-center shadow-xs"
+            >
+              <div className="flex size-10 items-center justify-center rounded-lg bg-secondary text-primary">
+                <Icon className="size-4" />
+              </div>
+              <h3 className="mt-4 text-sm font-semibold text-[#101828]">
+                {title}
+              </h3>
+              <p className="mt-1 text-xs font-medium text-primary">{value}</p>
+            </div>
+          ))}
+        </div>
+
+        <p className="mt-8 text-center text-xs leading-relaxed text-[#667085]">
+          Reach out with your questions about Warka Stocks.
+          <br />
+          We look forward to helping you get your business organized.
+        </p>
+      </div>
+    </section>
+  );
+}

@@ -5,14 +5,20 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const TABS = [
-  { label: "Business", href: "/settings/business" },
+  { label: "Profile", href: "/settings/business" },
   { label: "Staff & Access", href: "/settings/users" },
-];
+  { label: "Inventory", href: "/settings/inventory" },
+  { label: "Notifications", href: "/settings/notifications" },
+  { label: "Security", href: "/settings/security" },
+] as const;
 
 export function SettingsTabs() {
   const pathname = usePathname();
   return (
-    <div className="mb-6 flex gap-6 border-b border-border" role="tablist">
+    <div
+      className="mb-6 flex gap-6 overflow-x-auto border-b border-border"
+      role="tablist"
+    >
       {TABS.map((tab) => {
         const active = pathname === tab.href;
         return (
@@ -22,9 +28,9 @@ export function SettingsTabs() {
             role="tab"
             aria-selected={active}
             className={cn(
-              "-mb-px border-b-2 px-1 py-3 text-sm font-medium",
+              "-mb-px shrink-0 border-b-2 px-1 py-3 text-sm font-medium transition-colors",
               active
-                ? "border-primary text-primary"
+                ? "border-primary font-semibold text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >

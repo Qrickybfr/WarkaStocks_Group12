@@ -2,9 +2,23 @@
 // This file has no React or icon imports so that proxy.ts can use it too.
 // Later it is replaced by (or synced with) the backend's permissions file.
 
-import type { Role } from "@/types/platform";
+import type { BusinessStatus, Role } from "@/types/platform";
 
 export const ROLE_COOKIE = "warka_role"; // TEMPORARY: replaced by the real session
+export const BUSINESS_STATUS_COOKIE = "warka_business_status"; // TEMPORARY: tracks approval until backend session
+export const FORCE_PASSWORD_CHANGE_COOKIE = "warka_force_pw_change"; // TEMPORARY: enforces change-password after temp credential login
+
+export const BUSINESS_STATUSES: BusinessStatus[] = [
+  "PENDING",
+  "ACTIVE",
+  "SUSPENDED",
+];
+
+export function isBusinessStatus(
+  value: string | undefined | null,
+): value is BusinessStatus {
+  return !!value && (BUSINESS_STATUSES as string[]).includes(value);
+}
 
 export const ROLES: Role[] = [
   "SUPER_ADMIN",
@@ -42,7 +56,6 @@ export const ROUTE_RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/dashboard", roles: ["BUSINESS_ADMIN"] },
   { prefix: "/settings", roles: ["BUSINESS_ADMIN"] },
   { prefix: "/reports", roles: ["BUSINESS_ADMIN"] },
-  { prefix: "/ai/chat", roles: ["BUSINESS_ADMIN"] },
   { prefix: "/ai/import", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
   { prefix: "/ai/restock", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
   { prefix: "/products", roles: ALL_STAFF },
@@ -54,7 +67,21 @@ export const ROUTE_RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/purchases", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
 ];
 
-const PUBLIC_PATHS = ["/", "/login", "/register-business", "/forbidden"];
+const PUBLIC_PATHS = [
+  "/",
+  "/features",
+  "/how-it-works",
+  "/about",
+  "/contact",
+  "/select-role",
+  "/login",
+  "/forgot-password",
+  "/change-password",
+  "/register-business",
+  "/pending-approval",
+  "/offline",
+  "/forbidden",
+];
 
 export function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.includes(pathname);
@@ -83,7 +110,6 @@ export type NavIconName =
   | "restock"
   | "import"
   | "reports"
-  | "chat"
   | "settings";
 
 export interface NavItem {
@@ -115,7 +141,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Import from Photo", href: "/ai/import", icon: "import", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
   { label: "Restock", href: "/ai/restock", icon: "restock", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
   { label: "Reports", href: "/reports", icon: "reports", roles: ["BUSINESS_ADMIN"] },
-  { label: "Ask Your Stock", href: "/ai/chat", icon: "chat", roles: ["BUSINESS_ADMIN"] },
 
   { label: "Settings", href: "/settings/business", match: "/settings", icon: "settings", roles: ["BUSINESS_ADMIN"], bottom: true },
 ];

@@ -4,6 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { StockProvider } from "@/lib/hooks/inventory/use-stocks";
+import { OnlineStatusProvider } from "@/components/feedback/OnlineStatusProvider";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(

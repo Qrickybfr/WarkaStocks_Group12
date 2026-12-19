@@ -1,19 +1,17 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { BusinessesManagement } from "@/components/admin/BusinessesManagement";
+import { getRole } from "@/lib/session";
 
-// Owner: Ezbel
-export default function Page() {
+export default async function AdminBusinessesPage() {
+  const role = await getRole();
+
+  if (!role) redirect("/login");
+  if (role !== "SUPER_ADMIN") redirect("/forbidden");
+
   return (
-    <PlaceholderPage
-      title="Businesses"
-      description="Approve, suspend or reactivate business accounts."
-      owner="Ezbel"
-      roles="Super Admin"
-      items={[
-        "List of businesses with name, status (Pending, Active, Suspended) and registration date",
-        "Search and a status filter",
-        "Approve, Suspend and Reactivate buttons with a confirmation",
-        "Show status only: never any sales or stock figures",
-      ]}
-    />
+    <Suspense fallback={null}>
+      <BusinessesManagement />
+    </Suspense>
   );
 }
