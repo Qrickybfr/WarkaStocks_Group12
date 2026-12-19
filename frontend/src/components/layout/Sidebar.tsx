@@ -7,6 +7,7 @@ import logo from "@/assets/Warks_stocks_logo.png";
 import { ROLE_LABEL, getNav } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/types/platform";
+import { LogoutButton } from "./LogoutButton";
 import { navIcons } from "./nav-icons";
 
 export function Sidebar({
@@ -52,7 +53,7 @@ export function Sidebar({
   }
 
   return (
-    <div className="flex h-full flex-col px-3 py-4">
+    <div className="flex h-full flex-col overflow-y-auto px-3 py-4">
       <div className="mb-6 flex items-center gap-3 px-2">
         <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg">
           <Image
@@ -78,6 +79,7 @@ export function Sidebar({
 
       <div className="flex flex-col gap-1 border-t border-border pt-3">
         {bottom.map(renderItem)}
+        <LogoutButton role={role} onAfterClick={onNavigate} />
         <div className="mt-2 flex items-center gap-3 rounded-lg bg-muted px-3 py-2">
           <div className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
             {ROLE_LABEL[role]

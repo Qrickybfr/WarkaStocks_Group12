@@ -1,19 +1,21 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { redirect } from "next/navigation";
+import { ExecutiveDashboard } from "@/components/dashboard/ExecutiveDashboard";
+import { getBusinessStatus, getRole } from "@/lib/session";
 
 // Owner: Ezbel
-export default function Page() {
-  return (
-    <PlaceholderPage
-      title="Dashboard"
-      description="Key numbers for your business at a glance."
-      owner="Ezbel"
-      roles="Owner"
-      items={[
-        "Cards: product count, low stock, orders not yet complete, sales today",
-        "Sales chart (line or bar) with a date range switch",
-        "Low-stock list with a link to the Restock page",
-        "Recent orders list",
-      ]}
-    />
-  );
+export default async function DashboardPage() {
+  const role = await getRole();
+  if (!role) redirect("/login");
+  if (role !== "BUSINESS_ADMIN") redirect("/forbidden");
+
+  const status = await getBusinessStatus();
+  if (status !== "ACTIVE") {
+    redirect(
+      status === "SUSPENDED"
+        ? "/pending-approval?status=suspended"
+        : "/pending-approval",
+    );
+  }
+
+  return <ExecutiveDashboard />;
 }

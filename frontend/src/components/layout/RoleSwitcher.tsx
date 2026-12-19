@@ -19,7 +19,7 @@ export function RoleSwitcher({ role }: { role: Role }) {
   }
 
   return (
-    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+    <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
       <span className="hidden rounded bg-warning-soft px-1.5 py-0.5 font-medium text-warning sm:inline">
         Dev only
       </span>
@@ -27,7 +27,7 @@ export function RoleSwitcher({ role }: { role: Role }) {
       <select
         value={role}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground"
+        className="h-9 max-w-[132px] truncate rounded-lg border border-input bg-card px-2 text-xs text-foreground sm:max-w-none sm:text-sm"
         aria-label="View the app as another role"
       >
         {ROLES.map((r) => (

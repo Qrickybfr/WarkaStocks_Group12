@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OfflineTransactionGuard } from "@/components/feedback/OfflineTransactionGuard";
 import type { Role } from "@/types/platform";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
@@ -28,15 +29,17 @@ export function AppShell({
             className="absolute inset-0 bg-black/40"
             onClick={() => setMenuOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 w-64 bg-card shadow-xl">
+          <aside className="absolute inset-y-0 left-0 w-64 max-w-[85vw] overflow-y-auto bg-card shadow-xl">
             <Sidebar role={role} onNavigate={() => setMenuOpen(false)} />
           </aside>
         </div>
       )}
 
-      <div className="lg:pl-60">
+      <div className="min-w-0 lg:pl-60">
         <Header role={role} onMenuClick={() => setMenuOpen(true)} />
-        <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-7xl p-3 sm:p-6">
+          <OfflineTransactionGuard>{children}</OfflineTransactionGuard>
+        </main>
       </div>
     </div>
   );
