@@ -1,0 +1,356 @@
+import { OrderStatus, Prisma } from '@prisma/client';
+import { writeAudit } from '../../shared/audit';
+import type { TenantCtx } from '../../shared/context';
+import { prisma } from '../../shared/db';
+import { AppError, ERROR_CODES } from '../../shared/errors';
+import { nextNumber } from '../../shared/numbering';
+import { paginatedResponse, parsePagination } from '../../shared/pagination';
+import type { CreateOrderInput, OrderDTO } from './schema';
+
+const ORDER_TRANSITIONS: Record<'complete' | 'cancel', readonly OrderStatus[]> = {
+  complete: ['CONFIRMED'],
+  cancel: ['PENDING', 'CONFIRMED'],
+};
+
+const orderSelect = {
+  id: true,
+  orderNumber: true,
+  status: true,
+  total: true,
+  customerId: true,
+  createdBy: true,
+  createdAt: true,
+  updatedAt: true,
+  customer: {
+    select: { id: true, name: true, phone: true },
+  },
+  items: {
+    orderBy: { productId: 'asc' as const },
+    select: {
+      id: true,
+      productId: true,
+      quantity: true,
+      unitPrice: true,
+      lineTotal: true,
+      product: {
+        select: { sku: true, name: true },
+      },
+    },
+  },
+};
+
+type SelectedOrder = Prisma.SalesOrderGetPayload<{ select: typeof orderSelect }>;
+
+function toDTO(order: SelectedOrder): OrderDTO {
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    status: order.status,
+    total: order.total.toFixed(2),
+    customerId: order.customerId,
+    customer: order.customer,
+    createdBy: order.createdBy,
+    createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
+    items: order.items.map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      productSku: item.product.sku,
+      productName: item.product.name,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice.toFixed(2),
+      lineTotal: item.lineTotal.toFixed(2),
+    })),
+  };
+}
+
+export async function createOrder(
+  ctx: TenantCtx,
+  input: CreateOrderInput
+): Promise<OrderDTO> {
+  const sortedItems = [...input.items].sort((a, b) =>
+    a.productId.localeCompare(b.productId)
+  );
+  const productIds = sortedItems.map((i) => i.productId);
+
+  const [location, customer, products] = await Promise.all([
+    prisma.location.findFirst({
+      where: { id: input.locationId, businessId: ctx.businessId },
+      select: { id: true },
+    }),
+    input.customerId
+      ? prisma.customer.findFirst({
+          where: { id: input.customerId, businessId: ctx.businessId },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
+    prisma.product.findMany({
+      where: { id: { in: productIds }, businessId: ctx.businessId },
+      select: { id: true, price: true },
+    }),
+  ]);
+
+  if (!location) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
+  }
+
+  if (input.customerId && !customer) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Customer not found');
+  }
+
+  if (products.length !== productIds.length) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Product not found');
+  }
+
+  const priceMap = new Map<string, Prisma.Decimal>(
+    products.map((p) => [p.id, p.price])
+  );
+
+  let total = new Prisma.Decimal(0);
+  const preparedItems = sortedItems.map((item) => {
+    const unitPrice = priceMap.get(item.productId)!;
+    const lineTotal = unitPrice.mul(item.quantity);
+    total = total.add(lineTotal);
+    return {
+      productId: item.productId,
+      quantity: item.quantity,
+      unitPrice,
+      lineTotal,
+    };
+  });
+
+  const created = await prisma.$transaction(async (tx) => {
+    for (const item of preparedItems) {
+      const updated = await tx.$queryRaw<Array<{ quantity: number }>>`
+        UPDATE "StockLevel"
+        SET "quantity" = "quantity" - ${item.quantity}, "updatedAt" = NOW()
+        WHERE "businessId" = ${ctx.businessId}
+          AND "productId" = ${item.productId}
+          AND "locationId" = ${input.locationId}
+          AND "quantity" >= ${item.quantity}
+        RETURNING "quantity"
+      `;
+
+      if (updated.length === 0) {
+        throw new AppError(
+          ERROR_CODES.INSUFFICIENT_STOCK,
+          409,
+          'Insufficient stock for one or more items'
+        );
+      }
+    }
+
+    const orderNumber = await nextNumber(tx, ctx.businessId, 'sales_order', 'SO', 6);
+    const movementReason = `Order ${orderNumber}`;
+
+    const order = await tx.salesOrder.create({
+      data: {
+        businessId: ctx.businessId,
+        orderNumber,
+        customerId: input.customerId ?? null,
+        total,
+        status: 'CONFIRMED',
+        createdBy: ctx.userId,
+        items: {
+          create: preparedItems.map((item) => ({
+            businessId: ctx.businessId,
+            productId: item.productId,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            lineTotal: item.lineTotal,
+          })),
+        },
+      },
+      select: orderSelect,
+    });
+
+    await tx.stockMovement.createMany({
+      data: preparedItems.map((item) => ({
+        businessId: ctx.businessId,
+        productId: item.productId,
+        locationId: input.locationId,
+        type: 'SALE',
+        amount: -item.quantity,
+        reason: movementReason,
+        userId: ctx.userId,
+      })),
+    });
+
+    await writeAudit(ctx, 'CREATE_ORDER', 'SalesOrder', order.id, tx);
+    return order;
+  });
+
+  return toDTO(created);
+}
+
+export async function listOrders(ctx: TenantCtx, query: Record<string, unknown>) {
+  const { page, pageSize, skip, take } = parsePagination(query);
+
+  const status =
+    typeof query.status === 'string' && query.status
+      ? (query.status as OrderStatus)
+      : undefined;
+  const customerId =
+    typeof query.customerId === 'string' && query.customerId.trim()
+      ? query.customerId.trim()
+      : undefined;
+  const from = typeof query.from === 'string' && query.from ? new Date(query.from) : undefined;
+  const to = typeof query.to === 'string' && query.to ? new Date(query.to) : undefined;
+
+  const where: Prisma.SalesOrderWhereInput = {
+    businessId: ctx.businessId,
+    ...(status ? { status } : {}),
+    ...(customerId ? { customerId } : {}),
+    ...(from || to
+      ? {
+          createdAt: {
+            ...(from ? { gte: from } : {}),
+            ...(to ? { lte: to } : {}),
+          },
+        }
+      : {}),
+  };
+
+  const [orders, total] = await Promise.all([
+    prisma.salesOrder.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip,
+      take,
+      select: orderSelect,
+    }),
+    prisma.salesOrder.count({ where }),
+  ]);
+
+  return paginatedResponse(orders.map(toDTO), page, pageSize, total);
+}
+
+export async function getOrderById(ctx: TenantCtx, id: string): Promise<OrderDTO> {
+  const order = await prisma.salesOrder.findFirst({
+    where: { id, businessId: ctx.businessId },
+    select: orderSelect,
+  });
+
+  if (!order) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Order not found');
+  }
+
+  return toDTO(order);
+}
+
+export async function completeOrder(ctx: TenantCtx, id: string): Promise<OrderDTO> {
+  const completed = await prisma.$transaction(async (tx) => {
+    const updated = await tx.salesOrder.updateMany({
+      where: {
+        id,
+        businessId: ctx.businessId,
+        status: { in: [...ORDER_TRANSITIONS.complete] },
+      },
+      data: { status: 'COMPLETED' },
+    });
+
+    if (updated.count === 0) {
+      const exists = await tx.salesOrder.findFirst({
+        where: { id, businessId: ctx.businessId },
+        select: { id: true },
+      });
+
+      if (!exists) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Order not found');
+      }
+
+      throw new AppError(
+        ERROR_CODES.INVALID_STATUS_TRANSITION,
+        409,
+        'Only CONFIRMED orders can be completed'
+      );
+    }
+
+    await writeAudit(ctx, 'COMPLETE_ORDER', 'SalesOrder', id, tx);
+
+    return tx.salesOrder.findFirstOrThrow({
+      where: { id, businessId: ctx.businessId },
+      select: orderSelect,
+    });
+  });
+
+  return toDTO(completed);
+}
+
+export async function cancelOrder(ctx: TenantCtx, id: string): Promise<OrderDTO> {
+  const cancelled = await prisma.$transaction(async (tx) => {
+    const updated = await tx.salesOrder.updateMany({
+      where: {
+        id,
+        businessId: ctx.businessId,
+        status: { in: [...ORDER_TRANSITIONS.cancel] },
+      },
+      data: { status: 'CANCELLED' },
+    });
+
+    if (updated.count === 0) {
+      const exists = await tx.salesOrder.findFirst({
+        where: { id, businessId: ctx.businessId },
+        select: { id: true },
+      });
+
+      if (!exists) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Order not found');
+      }
+
+      throw new AppError(
+        ERROR_CODES.ORDER_NOT_CANCELLABLE,
+        409,
+        'Order cannot be cancelled in its current status'
+      );
+    }
+
+    const order = await tx.salesOrder.findFirstOrThrow({
+      where: { id, businessId: ctx.businessId },
+      select: orderSelect,
+    });
+
+    const saleMovement = await tx.stockMovement.findFirst({
+      where: {
+        businessId: ctx.businessId,
+        type: 'SALE',
+        reason: `Order ${order.orderNumber}`,
+      },
+      select: { locationId: true },
+    });
+
+    if (saleMovement) {
+      const sortedItems = [...order.items].sort((a, b) =>
+        a.productId.localeCompare(b.productId)
+      );
+
+      for (const item of sortedItems) {
+        await tx.$executeRaw`
+          UPDATE "StockLevel"
+          SET "quantity" = "quantity" + ${item.quantity}, "updatedAt" = NOW()
+          WHERE "businessId" = ${ctx.businessId}
+            AND "productId" = ${item.productId}
+            AND "locationId" = ${saleMovement.locationId}
+        `;
+      }
+
+      await tx.stockMovement.createMany({
+        data: sortedItems.map((item) => ({
+          businessId: ctx.businessId,
+          productId: item.productId,
+          locationId: saleMovement.locationId,
+          type: 'SALE_CANCEL',
+          amount: item.quantity,
+          reason: `Cancel order ${order.orderNumber}`,
+          userId: ctx.userId,
+        })),
+      });
+    }
+
+    await writeAudit(ctx, 'CANCEL_ORDER', 'SalesOrder', id, tx);
+    return order;
+  });
+
+  return toDTO(cancelled);
+}
+

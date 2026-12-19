@@ -121,3 +121,23 @@ export async function createTestProduct(
   });
 }
 
+export async function createTestCustomer(
+  businessId: string,
+  overrides?: {
+    name?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+  }
+) {
+  return prisma.customer.create({
+    data: {
+      businessId,
+      name: overrides?.name ?? `Customer ${nextId('cust')}`,
+      phone: overrides?.phone ?? '+251911000000',
+      email: overrides?.email ?? null,
+      address: overrides?.address ?? null,
+    },
+  });
+}
+
