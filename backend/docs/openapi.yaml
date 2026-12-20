@@ -1,0 +1,501 @@
+openapi: 3.0.3
+info:
+  title: Warka Stocks API
+  version: 1.0.0
+  description: Multi-tenant inventory and order management API for small businesses in Ethiopia.
+servers:
+  - url: /api/v1
+paths:
+  # BEGIN M8
+  /dashboard/summary:
+    get:
+      x-frontend-page: /dashboard
+      tags: [Dashboard]
+      summary: Get dashboard summary for the signed-in business
+      description: |
+        Requires permission `reports:stock` (`BUSINESS_ADMIN`, `STOREKEEPER`).
+        `BUSINESS_ADMIN` receives full sales and stock metrics. `STOREKEEPER` receives
+        only stock metrics (`stockUnits`, `stockValue`, `lowStockCount`); sales/order
+        fields are omitted.
+        Revenue statuses counted: `REVENUE_STATUSES = ['COMPLETED']` (single constant in
+        `src/modules/reports/schema.ts`). Active products rule: `ACTIVE_PRODUCTS_ONLY = true`
+        (inactive products and their stock rows are excluded everywhere, including low-stock).
+        Low stock is computed per active product across all locations
+        (`totalQuantity <= reorderPoint`; products with no stock rows count as 0).
+        Date-only `from`/`to` values (`YYYY-MM-DD`) represent Addis Ababa (UTC+3) days;
+        `to` uses an exclusive next-day upper bound so last-second orders are included.
+        The same date range applies to `totalSales`, `completedOrders`, and `pendingOrders`.
+        Responses include `Cache-Control: no-store`.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/M8FromDate'
+        - $ref: '#/components/parameters/M8ToDate'
+      responses:
+        '200':
+          description: Dashboard summary (full for BUSINESS_ADMIN, stock-only for STOREKEEPER)
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/M8OwnerDashboardSummary'
+                  - $ref: '#/components/schemas/M8StockSummary'
+              examples:
+                owner:
+                  summary: Owner full summary
+                  value:
+                    totalSales: '2100.25'
+                    completedOrders: 3
+                    pendingOrders: 2
+                    totalProducts: 5
+                    stockUnits: 114
+                    stockValue: '10202.00'
+                    lowStockCount: 4
+                storekeeper:
+                  summary: Storekeeper stock-only summary
+                  value:
+                    stockUnits: 114
+                    stockValue: '10202.00'
+                    lowStockCount: 4
+        '400':
+          $ref: '#/components/responses/M8ValidationFailed'
+        '401':
+          $ref: '#/components/responses/M8Unauthenticated'
+        '403':
+          $ref: '#/components/responses/M8ForbiddenOrInactive'
+
+  /reports/sales:
+    get:
+      x-frontend-page: /reports
+      tags: [Reports]
+      summary: Paginated sales report with filtered summary
+      description: |
+        Requires permission `reports:read` (`BUSINESS_ADMIN` only).
+        Defaults to `REVENUE_STATUSES = ['COMPLETED']` when `status` is omitted.
+        Paginated in PostgreSQL (`skip`/`take` + `count`) ordered by `createdAt DESC, id ASC`.
+        Responses include `Cache-Control: no-store`.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/M8FromDate'
+        - $ref: '#/components/parameters/M8ToDate'
+        - $ref: '#/components/parameters/M8OrderStatus'
+        - $ref: '#/components/parameters/M8Page'
+        - $ref: '#/components/parameters/M8PageSize'
+      responses:
+        '200':
+          description: Paginated sales report
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/M8SalesReportResponse'
+              example:
+                items:
+                  - id: clx123abc
+                    orderNumber: A-COMP-2
+                    status: COMPLETED
+                    customerName: null
+                    itemCount: 1
+                    total: '749.50'
+                    createdAt: '2026-01-10T21:30:00.000Z'
+                page: 1
+                pageSize: 20
+                total: 1
+                summary:
+                  totalSales: '749.50'
+                  orderCount: 1
+        '400':
+          $ref: '#/components/responses/M8ValidationFailed'
+        '401':
+          $ref: '#/components/responses/M8Unauthenticated'
+        '403':
+          $ref: '#/components/responses/M8ForbiddenOrInactive'
+
+  /reports/stock:
+    get:
+      x-frontend-page: /reports
+      tags: [Reports]
+      summary: Paginated per-location stock report with product-total low-stock flag
+      description: |
+        Requires permission `reports:stock` (`BUSINESS_ADMIN`, `STOREKEEPER`).
+        Respects `ACTIVE_PRODUCTS_ONLY = true` (inactive products are excluded).
+        Each row retains the per-location `quantity`, while `lowStock` is computed
+        from the product's total quantity across all locations (`total <= reorderPoint`).
+        Ordered deterministically by `product.name ASC, productId ASC, location.name ASC, locationId ASC`.
+        Responses include `Cache-Control: no-store`.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/M8FromDate'
+        - $ref: '#/components/parameters/M8ToDate'
+        - $ref: '#/components/parameters/M8Page'
+        - $ref: '#/components/parameters/M8PageSize'
+      responses:
+        '200':
+          description: Paginated stock report
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/M8StockReportResponse'
+              example:
+                items:
+                  - productId: clx456def
+                    sku: A-MULTI-OK
+                    name: Multi Location Sufficient
+                    locationId: clx789ghi
+                    locationName: A Showroom
+                    quantity: 3
+                    reorderPoint: 5
+                    lowStock: false
+                page: 1
+                pageSize: 20
+                total: 6
+        '400':
+          $ref: '#/components/responses/M8ValidationFailed'
+        '401':
+          $ref: '#/components/responses/M8Unauthenticated'
+        '403':
+          $ref: '#/components/responses/M8ForbiddenOrInactive'
+
+  /reports/sales.csv:
+    get:
+      x-frontend-page: /reports
+      tags: [Reports]
+      summary: Export sales report as UTF-8 CSV (BOM + batched streaming)
+      description: |
+        Requires permission `reports:read` (`BUSINESS_ADMIN` only).
+        Executes the first database query before sending headers so initial DB errors
+        return a normal JSON `500 INTERNAL_SERVER_ERROR`.
+        Streams all matching rows in database batches of 1,000 rows without truncation.
+        Prefixed with UTF-8 BOM (`\uFEFF`), RFC 4180 escaped, formula-injection neutralised.
+        Columns: `id,orderNumber,status,customerName,itemCount,total,createdAt`.
+        Attachment filename uses Addis Ababa (UTC+3) date: `sales-YYYY-MM-DD.csv`.
+        Responses include `Cache-Control: no-store`.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/M8FromDate'
+        - $ref: '#/components/parameters/M8ToDate'
+        - $ref: '#/components/parameters/M8OrderStatus'
+      responses:
+        '200':
+          description: CSV attachment stream
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename="sales-2026-12-20.csv"
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/M8ValidationFailed'
+        '401':
+          $ref: '#/components/responses/M8Unauthenticated'
+        '403':
+          $ref: '#/components/responses/M8ForbiddenOrInactive'
+        '500':
+          $ref: '#/components/responses/M8InternalError'
+
+  /reports/stock.csv:
+    get:
+      x-frontend-page: /reports
+      tags: [Reports]
+      summary: Export stock report as UTF-8 CSV (BOM + batched streaming)
+      description: |
+        Requires permission `reports:stock` (`BUSINESS_ADMIN`, `STOREKEEPER`).
+        Respects `ACTIVE_PRODUCTS_ONLY = true` and uses the exact same ordering as
+        `GET /reports/stock` (`product.name ASC, productId ASC, location.name ASC, locationId ASC`).
+        Executes the first database query before sending headers so initial DB errors
+        return a normal JSON `500 INTERNAL_SERVER_ERROR`.
+        Streams all matching rows in database batches of 1,000 rows without truncation.
+        Prefixed with UTF-8 BOM (`\uFEFF`), RFC 4180 escaped, formula-injection neutralised.
+        Columns: `productId,sku,name,locationId,locationName,quantity,reorderPoint,lowStock`.
+        Attachment filename uses Addis Ababa (UTC+3) date: `stock-YYYY-MM-DD.csv`.
+        Responses include `Cache-Control: no-store`.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/M8FromDate'
+        - $ref: '#/components/parameters/M8ToDate'
+      responses:
+        '200':
+          description: CSV attachment stream
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename="stock-2026-12-20.csv"
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/M8ValidationFailed'
+        '401':
+          $ref: '#/components/responses/M8Unauthenticated'
+        '403':
+          $ref: '#/components/responses/M8ForbiddenOrInactive'
+        '500':
+          $ref: '#/components/responses/M8InternalError'
+  # END M8
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ws_session
+  # BEGIN M8
+  parameters:
+    M8FromDate:
+      name: from
+      in: query
+      required: false
+      description: Start bound as YYYY-MM-DD (Addis Ababa 00:00:00+03:00) or ISO 8601 datetime with offset.
+      schema:
+        type: string
+      example: '2026-01-11'
+    M8ToDate:
+      name: to
+      in: query
+      required: false
+      description: End bound as YYYY-MM-DD (exclusive next Addis Ababa day start) or ISO 8601 datetime with offset (inclusive). Must be >= from.
+      schema:
+        type: string
+      example: '2026-01-11'
+    M8OrderStatus:
+      name: status
+      in: query
+      required: false
+      description: Optional order status filter. Defaults to `REVENUE_STATUSES` (`['COMPLETED']`).
+      schema:
+        type: string
+        enum: [PENDING, CONFIRMED, COMPLETED, CANCELLED]
+    M8Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    M8PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    M8StockSummary:
+      type: object
+      required: [stockUnits, stockValue, lowStockCount]
+      properties:
+        stockUnits:
+          type: integer
+        stockValue:
+          type: string
+          pattern: '^\d+\.\d{2}$'
+        lowStockCount:
+          type: integer
+
+    M8OwnerDashboardSummary:
+      allOf:
+        - $ref: '#/components/schemas/M8StockSummary'
+        - type: object
+          required: [totalSales, completedOrders, pendingOrders, totalProducts]
+          properties:
+            totalSales:
+              type: string
+              pattern: '^\d+\.\d{2}$'
+            completedOrders:
+              type: integer
+            pendingOrders:
+              type: integer
+            totalProducts:
+              type: integer
+
+    M8SalesReportRow:
+      type: object
+      required: [id, orderNumber, status, customerName, itemCount, total, createdAt]
+      properties:
+        id:
+          type: string
+        orderNumber:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, COMPLETED, CANCELLED]
+        customerName:
+          type: string
+          nullable: true
+        itemCount:
+          type: integer
+        total:
+          type: string
+          pattern: '^\d+\.\d{2}$'
+        createdAt:
+          type: string
+          format: date-time
+
+    M8SalesReportResponse:
+      type: object
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/M8SalesReportRow'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+        summary:
+          type: object
+          required: [totalSales, orderCount]
+          properties:
+            totalSales:
+              type: string
+              pattern: '^\d+\.\d{2}$'
+            orderCount:
+              type: integer
+
+    M8StockReportRow:
+      type: object
+      required: [productId, sku, name, locationId, locationName, quantity, reorderPoint, lowStock]
+      properties:
+        productId:
+          type: string
+        sku:
+          type: string
+        name:
+          type: string
+        locationId:
+          type: string
+        locationName:
+          type: string
+        quantity:
+          type: integer
+        reorderPoint:
+          type: integer
+        lowStock:
+          type: boolean
+
+    M8StockReportResponse:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/M8StockReportRow'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+
+    M8ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              nullable: true
+
+  responses:
+    M8ValidationFailed:
+      description: Validation failed (`VALIDATION_FAILED`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/M8ErrorResponse'
+          example:
+            error:
+              code: VALIDATION_FAILED
+              message: Validation failed
+              details:
+                query.from:
+                  - from must be before or equal to to
+    M8Unauthenticated:
+      description: Missing or invalid session cookie (`UNAUTHENTICATED`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/M8ErrorResponse'
+          example:
+            error:
+              code: UNAUTHENTICATED
+              message: Authentication required
+              details: null
+    M8ForbiddenOrInactive:
+      description: Insufficient role (`FORBIDDEN`) or inactive business (`BUSINESS_NOT_ACTIVE`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/M8ErrorResponse'
+          examples:
+            forbidden:
+              summary: Role lacks permission
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: You do not have permission to perform this action
+                  details: null
+            inactiveBusiness:
+              summary: Business is pending or suspended
+              value:
+                error:
+                  code: BUSINESS_NOT_ACTIVE
+                  message: Business account is not active
+                  details: null
+    M8InternalError:
+      description: Unexpected server error (`INTERNAL_SERVER_ERROR`) before stream headers are sent
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/M8ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_SERVER_ERROR
+              message: An unexpected error occurred
+              details: null
+  # END M8
