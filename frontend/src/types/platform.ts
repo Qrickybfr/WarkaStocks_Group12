@@ -4,6 +4,8 @@ export type BusinessStatus = "PENDING" | "ACTIVE" | "SUSPENDED";
 
 export interface AuthSession {
   role: Role;
+  userName?: string;
+  locationId?: string | null;
   mustChangePassword?: boolean;
   business: {
     id?: string;
@@ -26,16 +28,21 @@ export interface Business {
 export interface User {
   id: string;
   businessId: string | null; // empty only for Super Admin
+  locationId: string | null;
   name: string;
   email: string;
   role: Role;
   isActive: boolean;
+  createdAt?: string;
 }
 
 export interface Location {
   id: string;
   name: string;
   type: LocationType;
+  address?: string;
+  phone?: string;
+  isActive?: boolean;
 }
 
 export interface TradeLicenseFileMeta {

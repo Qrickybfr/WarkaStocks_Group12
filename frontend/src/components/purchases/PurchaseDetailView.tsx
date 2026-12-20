@@ -28,6 +28,8 @@ export interface PurchaseDetailViewProps {
   supplier?: Supplier | null;
   products?: Product[];
   locations?: Location[];
+  lockedLocationId?: string | null;
+  isMultiBranch?: boolean;
   isLoading?: boolean;
   loadError?: unknown;
   acting?: PurchaseActionKind;
@@ -42,6 +44,8 @@ export function PurchaseDetailView({
   supplier = null,
   products = [],
   locations = [],
+  lockedLocationId = null,
+  isMultiBranch = false,
   isLoading = false,
   loadError = null,
   acting = null,
@@ -411,6 +415,8 @@ export function PurchaseDetailView({
         items={purchaseOrder.items}
         products={products}
         locations={locations}
+        lockedLocationId={lockedLocationId}
+        isMultiBranch={isMultiBranch}
         saving={currentActing === "receive"}
         onReceive={onReceive}
         onSuccess={() => setStockUpdated(true)}

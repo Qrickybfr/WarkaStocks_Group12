@@ -5,11 +5,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  KeyRound,
   Search,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
+import { formatDate } from "@/lib/formatters";
 import { useState } from "react";
 import { AddStaffModal } from "@/components/settings/AddStaffModal";
 import { DeactivateStaffModal } from "@/components/settings/DeactivateStaffModal";
@@ -21,14 +23,20 @@ import {
 } from "@/components/settings/StaffManagementStates";
 import { StaffStats } from "@/components/settings/StaffStats";
 import {
-  INITIAL_STAFF_MEMBERS,
   STAFF_ROLE_META,
   type AssignableStaffRole,
+  type StaffAccountRole,
   type StaffMember,
 } from "@/components/settings/staff-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CURRENT_OWNER_BUSINESS_ID } from "@/lib/mock-auth-store";
+import { getErrorMessage } from "@/lib/errors";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
+import {
+  useCreateStaffUser,
+  useStaffUsers,
+  useUpdateStaffUser,
+} from "@/lib/hooks/platform/use-settings";
 import type { AddStaffFormValues } from "@/lib/validations/staff";
 import { cn } from "@/lib/utils";
 
@@ -51,9 +59,41 @@ function getInitials(name: string) {
 }
 
 export function StaffManagement() {
-  const [members, setMembers] = useState<StaffMember[]>(INITIAL_STAFF_MEMBERS);
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { branches, mode, defaultBranchId } = useBranches();
+  const isMultiBranch = mode === "multi";
+  const staffQuery = useStaffUsers();
+  const createStaffUser = useCreateStaffUser();
+  const updateStaffUser = useUpdateStaffUser();
+
+  const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
+
+  const members: StaffMember[] = (staffQuery.data ?? []).map((u) => {
+    const role: StaffAccountRole =
+      u.role === "STOREKEEPER" || u.role === "SALES_REP"
+        ? u.role
+        : "BUSINESS_ADMIN";
+    return {
+      id: u.id,
+      businessId: u.businessId ?? "",
+      locationId: u.locationId ?? null,
+      fullName: u.name,
+      jobTitle:
+        role === "STOREKEEPER"
+          ? "Warehouse Operations"
+          : role === "SALES_REP"
+            ? "Commercial & Sales"
+            : "Business Owner",
+      email: u.email,
+      role,
+      isActive: u.isActive,
+      location: u.locationId ? (branchNameById.get(u.locationId) ?? "") : "",
+      createdAt: u.createdAt,
+    };
+  });
+  const isLoading = staffQuery.isLoading;
+  const errorMessage = staffQuery.isError
+    ? getErrorMessage(staffQuery.error)
+    : null;
   const [searchQuery, setSearchQuery] = useState("");
   const [filterBy, setFilterBy] = useState<StaffFilter>("ALL");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -68,82 +108,101 @@ export function StaffManagement() {
   } | null>(null);
 
   function handleRetry() {
-    setErrorMessage(null);
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 450);
+    void staffQuery.refetch();
   }
 
-  function handleAddMember(values: AddStaffFormValues) {
-    const created: StaffMember = {
-      id: `staff-${Date.now()}`,
-      businessId: CURRENT_OWNER_BUSINESS_ID,
-      fullName: values.fullName.trim(),
-      jobTitle:
-        values.role === "STOREKEEPER"
-          ? "Warehouse Operations"
-          : "Commercial & Sales",
+  async function handleAddMember(values: AddStaffFormValues) {
+    const result = await createStaffUser.mutateAsync({
+      name: values.fullName.trim(),
       email: values.email.trim().toLowerCase(),
-      phone: values.phone?.trim() || undefined,
       role: values.role,
-      isActive: true,
-      location: values.location?.trim() || "Bole Main Warehouse",
-    };
-
-    setMembers((prev) => [...prev, created]);
-    setShowAddModal(false);
+      locationId: values.locationId ?? defaultBranchId,
+    });
     setFeedback({
       tone: "success",
-      message: `${created.fullName} has been added as ${STAFF_ROLE_META[created.role].label}.`,
+      message: `${result.user.name} has been added as ${STAFF_ROLE_META[values.role].label}.`,
     });
+    return result;
   }
 
-  function handleRoleChange(id: string, nextRole: AssignableStaffRole) {
+  async function handleBranchChange(id: string, nextLocationId: string) {
+    const target = members.find((m) => m.id === id);
+    if (!target || target.role === "BUSINESS_ADMIN") return;
+    try {
+      await updateStaffUser.mutateAsync({
+        id,
+        input: { locationId: nextLocationId },
+      });
+      setFeedback({
+        tone: "success",
+        message: `Updated ${target.fullName}'s branch to ${branchNameById.get(nextLocationId) ?? "selected branch"}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        message: getErrorMessage(err),
+      });
+    }
+  }
+
+  async function handleRoleChange(id: string, nextRole: AssignableStaffRole) {
     const target = members.find((m) => m.id === id);
     if (!target || target.role === "BUSINESS_ADMIN") return;
 
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === id
-          ? {
-              ...m,
-              role: nextRole,
-              jobTitle:
-                nextRole === "STOREKEEPER"
-                  ? "Warehouse Operations"
-                  : "Commercial & Sales",
-            }
-          : m,
-      ),
-    );
-    setFeedback({
-      tone: "success",
-      message: `Updated ${target.fullName}'s role to ${STAFF_ROLE_META[nextRole].label}.`,
-    });
+    try {
+      await updateStaffUser.mutateAsync({
+        id,
+        input: { role: nextRole },
+      });
+      setFeedback({
+        tone: "success",
+        message: `Updated ${target.fullName}'s role to ${STAFF_ROLE_META[nextRole].label}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        message: getErrorMessage(err),
+      });
+    }
   }
 
-  function handleConfirmDeactivate() {
+  async function handleConfirmDeactivate() {
     if (!memberToDeactivate) return;
     const target = memberToDeactivate;
-    setMembers((prev) =>
-      prev.map((m) => (m.id === target.id ? { ...m, isActive: false } : m)),
-    );
-    setMemberToDeactivate(null);
-    setFeedback({
-      tone: "success",
-      message: `${target.fullName}'s account has been deactivated.`,
-    });
+    try {
+      await updateStaffUser.mutateAsync({
+        id: target.id,
+        input: { isActive: false },
+      });
+      setMemberToDeactivate(null);
+      setFeedback({
+        tone: "success",
+        message: `${target.fullName}'s account has been deactivated.`,
+      });
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        message: getErrorMessage(err),
+      });
+    }
   }
 
-  function handleReactivate(member: StaffMember) {
-    setMembers((prev) =>
-      prev.map((m) => (m.id === member.id ? { ...m, isActive: true } : m)),
-    );
-    setFeedback({
-      tone: "success",
-      message: `${member.fullName}'s account has been reactivated.`,
-    });
+  async function handleReactivate(member: StaffMember) {
+    try {
+      await updateStaffUser.mutateAsync({
+        id: member.id,
+        input: { isActive: true },
+      });
+      setFeedback({
+        tone: "success",
+        message: `${member.fullName}'s account has been reactivated.`,
+      });
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        message: getErrorMessage(err),
+      });
+    }
   }
 
   if (isLoading) {
@@ -274,125 +333,222 @@ export function StaffManagement() {
               <Users className="size-5" />
             </div>
             <h3 className="mt-3 text-sm font-semibold text-[#101828]">
-              No team members found
-            </h3>
-            <p className="mt-1 max-w-sm text-xs text-[#667085]">
               {searchQuery || filterBy !== "ALL"
-                ? "No staff accounts match your current search or filter."
-                : "Get started by adding your first Storekeeper or Sales Representative."}
-            </p>
+                ? "No team members found"
+                : "No staff yet. Add a Storekeeper or Sales Representative."}
+            </h3>
+            {(searchQuery || filterBy !== "ALL") && (
+              <p className="mt-1 max-w-sm text-xs text-[#667085]">
+                No staff accounts match your current search or filter.
+              </p>
+            )}
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {(searchQuery || filterBy !== "ALL") && (
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   onClick={() => {
                     setSearchQuery("");
                     setFilterBy("ALL");
                   }}
+                  className="min-h-11"
                 >
                   Clear filters
                 </Button>
               )}
               <Button
                 type="button"
-                size="sm"
                 onClick={() => setShowAddModal(true)}
+                className="min-h-11"
               >
-                <UserPlus className="size-3.5" />
-                <span>Add Member</span>
+                <UserPlus className="size-4" />
+                <span>Add staff</span>
               </Button>
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto border-t border-[#f2f4f7]">
-            <table className="w-full min-w-[700px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[#f2f4f7] text-[10px] font-semibold uppercase tracking-wider text-[#98a2b3]">
-                  <th className="px-5 py-3 sm:px-6">Employee</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Contact</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right sm:px-6">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f2f4f7] text-xs">
-                {filteredMembers.map((member) => (
-                  <tr key={member.id} className="hover:bg-[#f9fafb]/70">
-                    <td className="px-5 py-3.5 sm:px-6">
-                      <div className="flex items-center gap-3">
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#0d3b29] text-[11px] font-bold text-white">
-                          {getInitials(member.fullName)}
-                        </span>
-                        <div>
-                          <p className="font-semibold text-[#101828]">
-                            {member.fullName}
-                          </p>
-                          <p className="text-[11px] text-[#667085]">
-                            {member.jobTitle}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
+          <>
+            <div className="space-y-3 border-t border-[#f2f4f7] p-4 md:hidden">
+              {filteredMembers.map((member) => (
+                <div
+                  key={member.id}
+                  className="space-y-3 rounded-xl border border-border bg-card p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#101828]">
+                        {member.fullName}
+                      </p>
+                      <p className="truncate text-xs text-[#475467]">
+                        {member.email}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                        member.isActive
+                          ? "bg-success-soft text-success"
+                          : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          member.isActive
+                            ? "bg-success"
+                            : "bg-muted-foreground",
+                        )}
+                      />
+                      {member.isActive ? "Active" : "Inactive"}
+                    </span>
+                  </div>
 
-                    <td className="px-4 py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#667085]">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center rounded-md border border-[#e4e7ec] bg-[#f8f9fc] px-2.5 py-1 text-[11px] font-medium text-[#344054]">
                         {STAFF_ROLE_META[member.role].shortLabel}
                       </span>
-                    </td>
+                      {isMultiBranch && member.role !== "BUSINESS_ADMIN" && (
+                        <span className="inline-flex items-center rounded-md border border-[#e4e7ec] bg-card px-2 py-1 text-[11px] text-[#475467]">
+                          {member.location || "-"}
+                        </span>
+                      )}
+                    </div>
+                    <span>
+                      Added:{" "}
+                      {member.createdAt ? formatDate(member.createdAt) : "-"}
+                    </span>
+                  </div>
 
-                    <td className="px-4 py-3.5 text-[#475467]">
-                      {member.email}
-                    </td>
-
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
-                          member.isActive
-                            ? "bg-success-soft text-success"
-                            : "bg-muted text-muted-foreground",
-                        )}
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#f2f4f7] pt-3">
+                    {member.role !== "BUSINESS_ADMIN" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!member.isActive}
+                        onClick={() => setMemberToResetPassword(member)}
+                        className="min-h-11 gap-1.5 rounded-lg border-primary/20 bg-secondary/40 text-xs font-medium text-primary hover:border-primary/40 hover:bg-secondary"
                       >
+                        <KeyRound className="size-3.5" aria-hidden="true" />
+                        <span>Reset password</span>
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setMemberToEdit(member)}
+                      className="min-h-11 text-xs font-semibold"
+                    >
+                      Edit
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto border-t border-[#f2f4f7] md:block">
+              <table className="w-full min-w-[760px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#f2f4f7] text-[10px] font-semibold uppercase tracking-wider text-[#98a2b3]">
+                    <th className="px-5 py-3 sm:px-6">Employee</th>
+                    <th className="px-4 py-3">Role</th>
+                    {isMultiBranch && <th className="px-4 py-3">Branch</th>}
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Date added</th>
+                    <th className="px-5 py-3 text-right sm:px-6">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f2f4f7] text-xs">
+                  {filteredMembers.map((member) => (
+                    <tr key={member.id} className="hover:bg-[#f9fafb]/70">
+                      <td className="px-5 py-3.5 sm:px-6">
+                        <div className="flex items-center gap-3">
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#0d3b29] text-[11px] font-bold text-white">
+                            {getInitials(member.fullName)}
+                          </span>
+                          <div>
+                            <p className="font-semibold text-[#101828]">
+                              {member.fullName}
+                            </p>
+                            <p className="text-[11px] text-[#667085]">
+                              {member.jobTitle}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex items-center rounded-md border border-[#e4e7ec] bg-[#f8f9fc] px-2.5 py-1 text-[11px] font-medium text-[#344054]">
+                          {STAFF_ROLE_META[member.role].shortLabel}
+                        </span>
+                      </td>
+
+                      {isMultiBranch && (
+                        <td className="px-4 py-3.5 text-[#475467]">
+                          {member.role === "BUSINESS_ADMIN"
+                            ? "All branches"
+                            : member.location || "-"}
+                        </td>
+                      )}
+
+                      <td className="px-4 py-3.5 text-[#475467]">
+                        {member.email}
+                      </td>
+
+                      <td className="px-4 py-3.5">
                         <span
                           className={cn(
-                            "size-1.5 rounded-full",
+                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
                             member.isActive
-                              ? "bg-success"
-                              : "bg-muted-foreground",
+                              ? "bg-success-soft text-success"
+                              : "bg-muted text-muted-foreground",
                           )}
-                        />
-                        {member.isActive ? "Active" : "Inactive"}
-                      </span>
-                    </td>
+                        >
+                          <span
+                            className={cn(
+                              "size-1.5 rounded-full",
+                              member.isActive
+                                ? "bg-success"
+                                : "bg-muted-foreground",
+                            )}
+                          />
+                          {member.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </td>
 
-                    <td className="px-5 py-3.5 text-right sm:px-6">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        {member.role !== "BUSINESS_ADMIN" &&
-                          member.businessId === CURRENT_OWNER_BUSINESS_ID && (
+                      <td className="px-4 py-3.5 text-[#475467]">
+                        {member.createdAt ? formatDate(member.createdAt) : "-"}
+                      </td>
+
+                      <td className="px-5 py-3.5 text-right sm:px-6">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {member.role !== "BUSINESS_ADMIN" && (
                             <button
                               type="button"
+                              disabled={!member.isActive}
                               onClick={() => setMemberToResetPassword(member)}
-                              className="cursor-pointer rounded-md border border-input bg-card px-2.5 py-1 text-xs font-medium text-[#344054] transition-colors hover:border-primary/40 hover:bg-secondary/50 hover:text-primary"
+                              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary/20 bg-secondary/45 px-3 py-1.5 text-xs font-medium text-primary shadow-2xs transition-colors hover:border-primary/40 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                              Reset Password
+                              <KeyRound className="size-3.5" aria-hidden="true" />
+                              <span>Reset password</span>
                             </button>
                           )}
-                        <button
-                          type="button"
-                          onClick={() => setMemberToEdit(member)}
-                          className="cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-[#344054] transition-colors hover:bg-muted hover:text-[#101828]"
-                        >
-                          Edit
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                          <button
+                            type="button"
+                            onClick={() => setMemberToEdit(member)}
+                            className="min-h-9 cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-[#344054] transition-colors hover:bg-muted hover:text-[#101828]"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f2f4f7] px-5 py-3 text-[11px] text-[#667085] sm:px-6">
@@ -431,6 +587,9 @@ export function StaffManagement() {
       {showAddModal && (
         <AddStaffModal
           existingEmails={members.map((m) => m.email.toLowerCase())}
+          branches={branches}
+          defaultBranchId={defaultBranchId}
+          isMultiBranch={isMultiBranch}
           onClose={() => setShowAddModal(false)}
           onAddMember={handleAddMember}
         />
@@ -439,8 +598,11 @@ export function StaffManagement() {
       {memberToEdit && (
         <EditStaffModal
           member={memberToEdit}
+          branches={branches}
+          isMultiBranch={isMultiBranch}
           onClose={() => setMemberToEdit(null)}
           onSaveRole={handleRoleChange}
+          onSaveBranch={handleBranchChange}
           onRequestDeactivate={(target) => setMemberToDeactivate(target)}
           onReactivate={handleReactivate}
         />

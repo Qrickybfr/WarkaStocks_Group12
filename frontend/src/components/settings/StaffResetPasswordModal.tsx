@@ -1,23 +1,13 @@
 "use client";
 
-import {
-  Check,
-  CheckCircle2,
-  Copy,
-  Eye,
-  EyeOff,
-  Info,
-  KeyRound,
-  ShieldAlert,
-  X,
-} from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import type { StaffMember } from "@/components/settings/staff-data";
+import { TemporaryPasswordPanel } from "@/components/settings/TemporaryPasswordPanel";
 import { Button } from "@/components/ui/button";
-import {
-  CURRENT_OWNER_BUSINESS_ID,
-  resetStaffPasswordMock,
-} from "@/lib/mock-auth-store";
+import { Dialog } from "@/components/ui/dialog";
+import { getErrorMessage } from "@/lib/errors";
+import { useResetStaffPassword } from "@/lib/hooks/platform/use-settings";
 
 export function StaffResetPasswordModal({
   member,
@@ -28,226 +18,102 @@ export function StaffResetPasswordModal({
   onClose: () => void;
   onResetComplete: (staffName: string) => void;
 }) {
-  const [step, setStep] = useState<"confirm" | "success">("confirm");
-  const [tempPassword, setTempPassword] = useState<string | null>(null);
-  const [showPassword, setShowPassword] = useState(true);
-  const [copied, setCopied] = useState(false);
+  const resetPassword = useResetStaffPassword();
+  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(
+    null,
+  );
+  const [hasCopied, setHasCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function handleConfirmReset() {
-    if (member.role === "BUSINESS_ADMIN") {
-      setError("Owner passwords must be reset via the Forgot Password flow.");
-      return;
-    }
+  function handleExplicitClose() {
+    setTemporaryPassword(null);
+    setHasCopied(false);
+    setError(null);
+    onClose();
+  }
 
-    try {
-      const result = resetStaffPasswordMock({
-        staffId: member.id,
-        staffEmail: member.email,
-        staffRole: member.role,
-        businessId: member.businessId,
-        requesterBusinessId: CURRENT_OWNER_BUSINESS_ID,
-      });
-      setTempPassword(result.tempPassword);
-      setError(null);
-      setStep("success");
-      onResetComplete(member.fullName);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to reset staff password. Please try again.",
-      );
+  function handleDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      if (temporaryPassword && !hasCopied) {
+        return;
+      }
+      handleExplicitClose();
     }
   }
 
-  async function handleCopyPassword() {
-    if (!tempPassword) return;
+  async function handleConfirmReset() {
+    setError(null);
     try {
-      await navigator.clipboard.writeText(tempPassword);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setError("Copy failed. Please select and copy the password manually.");
+      const result = await resetPassword.mutateAsync(member.id);
+      setTemporaryPassword(result.temporaryPassword);
+      onResetComplete(member.fullName);
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="reset-staff-pw-title"
+    <Dialog
+      open
+      onOpenChange={handleDialogOpenChange}
+      title={temporaryPassword ? "New temporary password" : "Reset password"}
+      description={
+        temporaryPassword
+          ? "Share this new temporary password with the employee."
+          : undefined
+      }
     >
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#eaecf0] bg-card p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-[#f2f4f7] pb-4">
-          <div className="flex items-center gap-3">
-            <span
-              className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
-                step === "success"
-                  ? "bg-success-soft text-success"
-                  : "bg-warning-soft text-warning"
-              }`}
+      {temporaryPassword ? (
+        <TemporaryPasswordPanel
+          employeeName={member.fullName}
+          employeeEmail={member.email}
+          temporaryPassword={temporaryPassword}
+          onCopy={() => setHasCopied(true)}
+          onClose={handleExplicitClose}
+        />
+      ) : (
+        <div className="space-y-4">
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger"
             >
-              {step === "success" ? (
-                <CheckCircle2 className="size-5" aria-hidden="true" />
-              ) : (
-                <KeyRound className="size-5" aria-hidden="true" />
-              )}
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/50 p-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning">
+              <KeyRound className="size-5" aria-hidden="true" />
             </span>
-            <div>
-              <h2
-                id="reset-staff-pw-title"
-                className="text-base font-bold text-[#101828]"
-              >
-                {step === "confirm"
-                  ? "Reset Staff Password?"
-                  : "New Password Generated"}
-              </h2>
-              <p className="mt-0.5 text-xs text-[#667085]">
-                {member.fullName} &bull; {member.email}
-              </p>
-            </div>
+            <p className="text-sm text-foreground">
+              Generate a new password for{" "}
+              <span className="font-semibold">{member.fullName}</span>? Their
+              current password will stop working immediately.
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close password reset dialog"
-            className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-[#667085] hover:bg-muted"
-          >
-            <X className="size-4" />
-          </button>
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExplicitClose}
+              disabled={resetPassword.isPending}
+              className="min-h-11"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleConfirmReset()}
+              disabled={resetPassword.isPending}
+              className="min-h-11"
+            >
+              {resetPassword.isPending ? "Generating..." : "Reset password"}
+            </Button>
+          </div>
         </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger"
-          >
-            {error}
-          </div>
-        )}
-
-        {step === "confirm" ? (
-          <div className="mt-5 space-y-4">
-            <p className="text-xs leading-relaxed text-[#475467]">
-              A secure, randomly generated <strong>new password</strong> will be
-              created for <strong>{member.fullName}</strong> ({member.email}).
-              Their previous password cannot be viewed or recovered.
-            </p>
-
-            <div className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-secondary/50 px-3.5 py-3 text-xs text-secondary-foreground">
-              <Info
-                className="mt-0.5 size-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              <p>
-                Because staff cannot change their own passwords, this password
-                stays active until you reset it again.
-              </p>
-            </div>
-
-            <div className="flex flex-col-reverse gap-2.5 border-t border-[#f2f4f7] pt-4 sm:flex-row sm:justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                className="w-full sm:w-auto"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                onClick={handleConfirmReset}
-                className="w-full bg-[#0d3b29] font-semibold hover:bg-primary sm:w-auto"
-              >
-                Confirm Reset
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-5 space-y-4">
-            <p className="text-xs leading-relaxed text-[#475467]">
-              Share this new password securely with{" "}
-              <strong>{member.fullName}</strong>. This dialog is the only time
-              it will be shown.
-            </p>
-
-            <div className="rounded-xl border border-[#eaecf0] bg-[#f8f9fc] p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#98a2b3]">
-                  New Staff Password
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-success">
-                  Active until reset
-                </span>
-              </div>
-
-              <div className="mt-2 flex items-center gap-2">
-                <code className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-input bg-card px-3 py-2 font-mono text-sm font-semibold tracking-wide text-[#101828]">
-                  {showPassword ? tempPassword : "••••••••••••••"}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((p) => !p)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-input bg-card text-[#475467] hover:bg-muted"
-                >
-                  {showPassword ? (
-                    <EyeOff className="size-4" />
-                  ) : (
-                    <Eye className="size-4" />
-                  )}
-                </button>
-              </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleCopyPassword}
-                className="mt-3 w-full gap-1.5 font-semibold"
-              >
-                {copied ? (
-                  <>
-                    <Check className="size-3.5 text-success" />
-                    <span className="text-success">Password Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="size-3.5" />
-                    <span>Copy Password</span>
-                  </>
-                )}
-              </Button>
-            </div>
-
-            <div className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-secondary/50 px-3.5 py-3 text-xs text-secondary-foreground">
-              <ShieldAlert
-                className="mt-0.5 size-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              <p>
-                <strong>Note:</strong> {member.fullName} can sign in directly
-                with this password and does not need to change it. It remains
-                active until you reset it again. (Mock frontend service — real
-                backend must generate, hash, and deliver credentials securely.)
-              </p>
-            </div>
-
-            <div className="flex justify-end border-t border-[#f2f4f7] pt-4">
-              <Button
-                type="button"
-                onClick={onClose}
-                className="w-full bg-[#0d3b29] font-semibold hover:bg-primary sm:w-auto"
-              >
-                Done
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </Dialog>
   );
 }

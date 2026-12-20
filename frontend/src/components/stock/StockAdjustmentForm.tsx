@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 type StockAdjustmentFormProps = {
   products: Product[];
   locations: Location[];
+  lockedLocationId?: string | null;
+  isMultiBranch?: boolean;
   onSubmit: (data: {
     productId: string;
     locationId: string;
@@ -21,6 +23,8 @@ type StockAdjustmentFormProps = {
 export function StockAdjustmentForm({
   products,
   locations,
+  lockedLocationId = null,
+  isMultiBranch = false,
   onSubmit,
 }: StockAdjustmentFormProps) {
   const [productId, setProductId] = useState("");
@@ -31,14 +35,20 @@ export function StockAdjustmentForm({
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const effectiveLocationId =
+    lockedLocationId ??
+    (locationId && locations.some((l) => l.id === locationId)
+      ? locationId
+      : (locations[0]?.id ?? ""));
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
     const parsedQuantity = Number(quantity);
 
-    if (!productId || !locationId) {
-      setError("Please select a product and location.");
+    if (!productId || !effectiveLocationId) {
+      setError("Please select a product and branch.");
       return;
     }
 
@@ -57,7 +67,7 @@ export function StockAdjustmentForm({
     try {
       onSubmit({
         productId,
-        locationId,
+        locationId: effectiveLocationId,
         quantity: parsedQuantity,
         type,
         reason: reason.trim(),
@@ -88,22 +98,25 @@ export function StockAdjustmentForm({
         </select>
       </div>
 
-      <div>
-        <label className="mb-1 block text-sm font-medium">Location</label>
-        <select
-          value={locationId}
-          onChange={(event) => setLocationId(event.target.value)}
-          className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-          required
-        >
-          <option value="">Select location</option>
-          {locations.map((location) => (
-            <option key={location.id} value={location.id}>
-              {location.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {isMultiBranch && (
+        <div>
+          <label className="mb-1 block text-sm font-medium">Branch</label>
+          <select
+            value={effectiveLocationId}
+            disabled={Boolean(lockedLocationId)}
+            onChange={(event) => setLocationId(event.target.value)}
+            className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-75"
+            required
+          >
+            <option value="">Select branch</option>
+            {locations.map((location) => (
+              <option key={location.id} value={location.id}>
+                {location.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div>
         <label className="mb-1 block text-sm font-medium">

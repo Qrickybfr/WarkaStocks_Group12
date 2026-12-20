@@ -4,14 +4,12 @@ export const locationSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(2, "Location name must be at least 2 characters"),
+    .min(2, "Branch name must be at least 2 characters"),
   type: z.enum(["SHOWROOM", "DEPOT"], {
-    message: "Select a location type",
+    message: "Select a branch type",
   }),
-  address: z
-    .string()
-    .trim()
-    .min(4, "Address must be at least 4 characters"),
+  address: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
   isPrimary: z.boolean(),
 });
 

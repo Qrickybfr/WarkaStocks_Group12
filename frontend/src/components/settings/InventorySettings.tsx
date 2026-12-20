@@ -1,339 +1,449 @@
 "use client";
 
-import { Check, CheckCircle2, ChevronDown, ShieldCheck, X } from "lucide-react";
-import { useState } from "react";
+import { CheckCircle2, ChevronDown, ChevronRight, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
+import { HolidayCalendarSection } from "@/components/settings/HolidayCalendarSection";
+import { HolidayModal } from "@/components/settings/HolidayModal";
+import { RestockSettingsSection } from "@/components/settings/RestockSettingsSection";
+import { useSettingsDirty } from "@/components/settings/SettingsDirtyContext";
 import { ToggleSwitch } from "@/components/settings/ToggleSwitch";
+import {
+  INITIAL_RESTOCK_SETTINGS,
+  type HolidayItem,
+} from "@/components/settings/business-settings-data";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getErrorMessage } from "@/lib/errors";
+import {
+  useStockSettings,
+  useUpdateStockSettings,
+} from "@/lib/hooks/platform/use-settings";
+import type {
+  HolidayFormValues,
+  RestockSettingsValues,
+} from "@/lib/validations/business-settings";
 
-const INITIAL_INVENTORY = {
-  lowStockThreshold: "10",
-  reorderLevel: "25",
-  measurementUnit: "Pieces (Pcs)",
-  trackingMethod: "FIFO (First-In, First-Out)",
-  defaultWarehouse: "Bole Main Warehouse - Addis Ababa",
-  lowStockAlerts: true,
-  outOfStockLockout: true,
-  autoNotifyStorekeeper: true,
-  strictNegativeGuard: true,
-};
+const UNIT_OPTIONS = [
+  "Pieces (Pcs)",
+  "Cartons (Ctn)",
+  "Kilograms (Kg)",
+  "Litres (L)",
+] as const;
 
 export function InventorySettings() {
-  const [settings, setSettings] = useState(INITIAL_INVENTORY);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const settingsQuery = useStockSettings();
+  const updateSettings = useUpdateStockSettings();
+  const { setCardDirty } = useSettingsDirty();
 
-  function handleSave(e: React.FormEvent) {
+  const [draftReorder, setDraftReorder] = useState<string | null>(null);
+  const [draftUnit, setDraftUnit] = useState<string | null>(null);
+  const [draftAlerts, setDraftAlerts] = useState<boolean | null>(null);
+
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [holidayModal, setHolidayModal] = useState<{
+    open: boolean;
+    editing: HolidayItem | null;
+  }>({ open: false, editing: null });
+  const [confirmHoliday, setConfirmHoliday] = useState<HolidayItem | null>(
+    null,
+  );
+
+  const [defaultsNotice, setDefaultsNotice] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [alertsNotice, setAlertsNotice] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [advancedNotice, setAdvancedNotice] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  const serverData = settingsQuery.data;
+  const defaultReorderPoint =
+    draftReorder ?? String(serverData?.defaultReorderPoint ?? 10);
+  const defaultUnit = draftUnit ?? serverData?.defaultUnit ?? UNIT_OPTIONS[0];
+  const lowStockAlertsEnabled =
+    draftAlerts ?? serverData?.lowStockAlertsEnabled ?? true;
+
+  const parsedReorder = Number(defaultReorderPoint);
+  const defaultsDirty = Boolean(
+    serverData &&
+      (defaultReorderPoint !== String(serverData.defaultReorderPoint) ||
+        defaultUnit !== serverData.defaultUnit),
+  );
+  const alertsDirty = Boolean(
+    serverData && lowStockAlertsEnabled !== serverData.lowStockAlertsEnabled,
+  );
+
+  useEffect(() => {
+    setCardDirty("stock-defaults", defaultsDirty);
+    return () => setCardDirty("stock-defaults", false);
+  }, [defaultsDirty, setCardDirty]);
+
+  useEffect(() => {
+    setCardDirty("stock-alerts", alertsDirty);
+    return () => setCardDirty("stock-alerts", false);
+  }, [alertsDirty, setCardDirty]);
+
+  async function handleSaveDefaults(e: React.FormEvent) {
     e.preventDefault();
-    setSavedNotice("Inventory rules and alert policies have been saved.");
+    setDefaultsNotice(null);
+    if (!Number.isInteger(parsedReorder) || parsedReorder < 0) {
+      setDefaultsNotice({
+        tone: "error",
+        message: "Default low-stock level must be a non-negative whole number.",
+      });
+      return;
+    }
+
+    try {
+      await updateSettings.mutateAsync({
+        defaultReorderPoint: parsedReorder,
+        defaultUnit,
+      });
+      setDraftReorder(null);
+      setDraftUnit(null);
+      setDefaultsNotice({
+        tone: "success",
+        message: "Defaults for new products saved.",
+      });
+    } catch (err) {
+      setDefaultsNotice({ tone: "error", message: getErrorMessage(err) });
+    }
+  }
+
+  async function handleSaveAlerts(e: React.FormEvent) {
+    e.preventDefault();
+    setAlertsNotice(null);
+    try {
+      await updateSettings.mutateAsync({
+        lowStockAlertsEnabled,
+      });
+      setDraftAlerts(null);
+      setAlertsNotice({ tone: "success", message: "Alert preference saved." });
+    } catch (err) {
+      setAlertsNotice({ tone: "error", message: getErrorMessage(err) });
+    }
+  }
+
+  async function handleSaveRestockSettings(values: RestockSettingsValues) {
+    setAdvancedNotice(null);
+    try {
+      await updateSettings.mutateAsync({ restockSettings: values });
+      setAdvancedNotice({
+        tone: "success",
+        message: "Restock settings saved.",
+      });
+    } catch (err) {
+      setAdvancedNotice({ tone: "error", message: getErrorMessage(err) });
+    }
+  }
+
+  async function handleSaveHoliday(values: HolidayFormValues) {
+    const existingHolidays = serverData?.holidays ?? [];
+    const nextHolidays: HolidayItem[] = holidayModal.editing
+      ? existingHolidays.map((h) =>
+          h.id === holidayModal.editing!.id
+            ? {
+                ...h,
+                name: values.name.trim(),
+                date: values.date,
+                operatingStatus: values.operatingStatus,
+                note: values.note?.trim() || undefined,
+              }
+            : h,
+        )
+      : [
+          ...existingHolidays,
+          {
+            id: crypto.randomUUID(),
+            name: values.name.trim(),
+            date: values.date,
+            operatingStatus: values.operatingStatus,
+            note: values.note?.trim() || undefined,
+          },
+        ];
+
+    try {
+      await updateSettings.mutateAsync({ holidays: nextHolidays });
+      setHolidayModal({ open: false, editing: null });
+      setAdvancedNotice({
+        tone: "success",
+        message: holidayModal.editing ? "Holiday updated." : "Holiday added.",
+      });
+    } catch (err) {
+      setAdvancedNotice({ tone: "error", message: getErrorMessage(err) });
+    }
+  }
+
+  async function handleDeleteHoliday() {
+    if (!confirmHoliday) return;
+    const existingHolidays = serverData?.holidays ?? [];
+    try {
+      await updateSettings.mutateAsync({
+        holidays: existingHolidays.filter((h) => h.id !== confirmHoliday.id),
+      });
+      setAdvancedNotice({
+        tone: "success",
+        message: `Deleted holiday "${confirmHoliday.name}".`,
+      });
+    } catch (err) {
+      setAdvancedNotice({ tone: "error", message: getErrorMessage(err) });
+    } finally {
+      setConfirmHoliday(null);
+    }
+  }
+
+  if (settingsQuery.isLoading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-48 animate-pulse rounded-xl bg-muted" />
+        <div className="h-36 animate-pulse rounded-xl bg-muted" />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex justify-end">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#bce3ce] bg-success-soft px-3 py-1 text-[11px] font-semibold text-success">
-          <span className="size-1.5 rounded-full bg-success" />
-          Policy: Active &amp; Compliant
-        </span>
-      </div>
-
-      {savedNotice && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-success/25 bg-success-soft px-4 py-3 text-xs font-medium text-success"
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0" />
-            <span>{savedNotice}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setSavedNotice(null)}
-            aria-label="Dismiss notice"
-            className="cursor-pointer rounded p-1 hover:bg-black/5"
-          >
-            <X className="size-3.5" />
-          </button>
+    <div className="space-y-6">
+      {/* Card 1: Defaults for new products */}
+      <section className="rounded-xl border border-[#eaecf0] bg-card p-5 shadow-2xs sm:p-6">
+        <div>
+          <h2 className="text-base font-bold text-[#101828]">
+            Defaults for new products
+          </h2>
+          <p className="mt-1 text-xs text-[#667085]">
+            Used as initial values when adding a new product. Each product can
+            override them.
+          </p>
         </div>
-      )}
 
-      <form
-        onSubmit={handleSave}
-        className="grid items-start gap-6 lg:grid-cols-[1.55fr_1fr]"
-      >
-        {/* Left Card: Inventory & Stock Rules */}
-        <section className="rounded-xl border border-[#eaecf0] bg-card p-6 shadow-2xs">
-          <div>
-            <h2 className="text-base font-bold text-[#101828]">
-              Inventory &amp; Stock Rules
-            </h2>
-            <p className="mt-1 text-xs text-[#667085]">
-              Configure default threshold metrics and stock tracking methods
-              across catalog items.
-            </p>
-          </div>
-
-          <div className="mt-5 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="inv-threshold">
-                  Default Low-Stock Alert Threshold
-                </Label>
-                <div className="mt-1.5 flex h-11 items-center overflow-hidden rounded-lg border border-input bg-[#f8f9fc] focus-within:border-primary focus-within:bg-card focus-within:ring-2 focus-within:ring-ring/20">
-                  <input
-                    id="inv-threshold"
-                    type="number"
-                    min={0}
-                    value={settings.lowStockThreshold}
-                    onChange={(e) =>
-                      setSettings((s) => ({
-                        ...s,
-                        lowStockThreshold: e.target.value,
-                      }))
-                    }
-                    className="h-full min-w-0 flex-1 bg-transparent px-3.5 text-sm font-medium text-foreground outline-none"
-                  />
-                  <span className="px-3.5 text-xs text-[#667085]">Units</span>
-                </div>
-                <p className="mt-1 text-[11px] text-[#98a2b3]">
-                  Triggers system-wide low-stock warnings.
-                </p>
-              </div>
-
-              <div>
-                <Label htmlFor="inv-reorder">Default Reorder Level</Label>
-                <div className="mt-1.5 flex h-11 items-center overflow-hidden rounded-lg border border-input bg-[#f8f9fc] focus-within:border-primary focus-within:bg-card focus-within:ring-2 focus-within:ring-ring/20">
-                  <input
-                    id="inv-reorder"
-                    type="number"
-                    min={0}
-                    value={settings.reorderLevel}
-                    onChange={(e) =>
-                      setSettings((s) => ({
-                        ...s,
-                        reorderLevel: e.target.value,
-                      }))
-                    }
-                    className="h-full min-w-0 flex-1 bg-transparent px-3.5 text-sm font-medium text-foreground outline-none"
-                  />
-                  <span className="px-3.5 text-xs text-[#667085]">Units</span>
-                </div>
-                <p className="mt-1 text-[11px] text-[#98a2b3]">
-                  Recommended restock level in purchase drafts.
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <Label htmlFor="inv-unit">Default Measurement Unit</Label>
-              <div className="relative mt-1.5">
-                <select
-                  id="inv-unit"
-                  value={settings.measurementUnit}
-                  onChange={(e) =>
-                    setSettings((s) => ({
-                      ...s,
-                      measurementUnit: e.target.value,
-                    }))
-                  }
-                  className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-[#f8f9fc] pl-3.5 pr-9 text-sm text-foreground outline-none focus:border-primary focus:bg-card focus:ring-2 focus:ring-ring/20"
-                >
-                  <option value="Pieces (Pcs)">Pieces (Pcs)</option>
-                  <option value="Cartons (Ctn)">Cartons (Ctn)</option>
-                  <option value="Kilograms (Kg)">Kilograms (Kg)</option>
-                  <option value="Litres (L)">Litres (L)</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]" />
-              </div>
-              <p className="mt-1 text-[11px] text-[#98a2b3]">
-                Standard base measurement applied to newly registered inventory
-                SKUs.
-              </p>
-            </div>
-
-            <div>
-              <Label htmlFor="inv-method">Stock Tracking Method</Label>
-              <div className="relative mt-1.5">
-                <select
-                  id="inv-method"
-                  value={settings.trackingMethod}
-                  onChange={(e) =>
-                    setSettings((s) => ({
-                      ...s,
-                      trackingMethod: e.target.value,
-                    }))
-                  }
-                  className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-[#f8f9fc] pl-3.5 pr-9 text-sm text-foreground outline-none focus:border-primary focus:bg-card focus:ring-2 focus:ring-ring/20"
-                >
-                  <option value="FIFO (First-In, First-Out)">
-                    FIFO (First-In, First-Out)
-                  </option>
-                  <option value="LIFO (Last-In, First-Out)">
-                    LIFO (Last-In, First-Out)
-                  </option>
-                  <option value="Weighted Average Cost">
-                    Weighted Average Cost
-                  </option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]" />
-              </div>
-              <p className="mt-1 text-[11px] text-[#98a2b3]">
-                Accounting valuation principle used during order fulfillment and
-                cost-of-goods calculation.
-              </p>
-            </div>
-
-            <div>
-              <Label htmlFor="inv-warehouse">
-                Default Fulfillment Warehouse
-              </Label>
-              <div className="relative mt-1.5">
-                <select
-                  id="inv-warehouse"
-                  value={settings.defaultWarehouse}
-                  onChange={(e) =>
-                    setSettings((s) => ({
-                      ...s,
-                      defaultWarehouse: e.target.value,
-                    }))
-                  }
-                  className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-[#f8f9fc] pl-3.5 pr-9 text-sm text-foreground outline-none focus:border-primary focus:bg-card focus:ring-2 focus:ring-ring/20"
-                >
-                  <option value="Bole Main Warehouse - Addis Ababa">
-                    Bole Main Warehouse - Addis Ababa
-                  </option>
-                  <option value="Merkato Showroom">Merkato Showroom</option>
-                  <option value="Piassa Depot">Piassa Depot</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]" />
-              </div>
-              <p className="mt-1 text-[11px] text-[#98a2b3]">
-                Primary depot for customer dispatches when no specific branch
-                routing is designated.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-[#f2f4f7] pt-5">
-            <Button
+        {defaultsNotice && (
+          <div
+            role="status"
+            className={`mt-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium ${
+              defaultsNotice.tone === "success"
+                ? "border-success/25 bg-success-soft text-success"
+                : "border-danger/25 bg-danger-soft text-danger"
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 shrink-0" />
+              <span>{defaultsNotice.message}</span>
+            </span>
+            <button
               type="button"
-              variant="outline"
-              onClick={() => {
-                setSettings(INITIAL_INVENTORY);
-                setSavedNotice(null);
-              }}
-              className="h-10 px-5 text-xs"
+              onClick={() => setDefaultsNotice(null)}
+              aria-label="Dismiss notice"
+              className="cursor-pointer rounded p-1 hover:bg-black/5"
             >
-              Cancel
-            </Button>
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveDefaults} className="mt-5 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="default-reorder-point">
+                Default low-stock level
+              </Label>
+              <Input
+                id="default-reorder-point"
+                type="number"
+                min={0}
+                step={1}
+                value={defaultReorderPoint}
+                onChange={(e) => setDraftReorder(e.target.value)}
+                className="mt-1.5 min-h-11 bg-card"
+              />
+              <p className="mt-1 text-xs text-[#667085]">
+                Pre-fills the reorder point when creating a product.
+              </p>
+            </div>
+
+            <div>
+              <Label htmlFor="default-unit">Default unit</Label>
+              <div className="relative mt-1.5">
+                <select
+                  id="default-unit"
+                  value={defaultUnit}
+                  onChange={(e) => setDraftUnit(e.target.value)}
+                  className="min-h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3.5 pr-9 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
+                >
+                  {UNIT_OPTIONS.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]" />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-1">
             <Button
               type="submit"
-              className="h-10 bg-[#0d3b29] px-5 text-xs font-semibold hover:bg-primary"
+              disabled={!defaultsDirty || updateSettings.isPending}
+              className="min-h-11 w-full bg-[#0d3b29] px-5 text-xs font-semibold hover:bg-primary sm:w-auto"
             >
-              <Check className="size-3.5" />
-              <span>Save Changes</span>
+              {updateSettings.isPending ? "Saving..." : "Save"}
             </Button>
           </div>
-        </section>
+        </form>
+      </section>
 
-        {/* Right Column */}
-        <div className="space-y-5">
-          <section className="rounded-xl border border-[#eaecf0] bg-card p-6 shadow-2xs">
-            <h2 className="text-sm font-bold text-[#101828]">
-              Automated Alerts
-            </h2>
-            <p className="mt-0.5 text-xs text-[#667085]">
-              Enable instant notifications for inventory events.
-            </p>
-
-            <div className="mt-4 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-[#101828]">
-                    Low-Stock Alerts
-                  </p>
-                  <p className="text-[11px] text-[#667085]">
-                    Real-time alerts when SKU drops below threshold.
-                  </p>
-                </div>
-                <ToggleSwitch
-                  checked={settings.lowStockAlerts}
-                  onChange={(v) =>
-                    setSettings((s) => ({ ...s, lowStockAlerts: v }))
-                  }
-                  label="Low-Stock Alerts"
-                />
-              </div>
-
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-[#101828]">
-                    Out-of-Stock Lockout
-                  </p>
-                  <p className="text-[11px] text-[#667085]">
-                    Prevent dispatching zero-quantity SKUs.
-                  </p>
-                </div>
-                <ToggleSwitch
-                  checked={settings.outOfStockLockout}
-                  onChange={(v) =>
-                    setSettings((s) => ({ ...s, outOfStockLockout: v }))
-                  }
-                  label="Out-of-Stock Lockout"
-                />
-              </div>
-
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-[#101828]">
-                    Auto-Notify Storekeeper
-                  </p>
-                  <p className="text-[11px] text-[#667085]">
-                    Dispatches task emails when items dip.
-                  </p>
-                </div>
-                <ToggleSwitch
-                  checked={settings.autoNotifyStorekeeper}
-                  onChange={(v) =>
-                    setSettings((s) => ({ ...s, autoNotifyStorekeeper: v }))
-                  }
-                  label="Auto-Notify Storekeeper"
-                />
-              </div>
-            </div>
-          </section>
-
-          <section className="rounded-xl border border-[#eaecf0] bg-card p-6 shadow-2xs">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="size-4 text-primary" />
-              <h2 className="text-sm font-bold text-[#101828]">
-                Negative Stock Guard
-              </h2>
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-[#667085]">
-              Maintained for audit compliance under Ethiopian VAT &amp; tax
-              regulations. Disabling allows unconfirmed backorders when physical
-              stock balance is insufficient.
-            </p>
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#f2f4f7] pt-4">
-              <div>
-                <p className="text-xs font-semibold text-[#101828]">
-                  Strict Prevention
-                </p>
-                <p className="text-[11px] text-[#667085]">
-                  Block non-physical stock allocations
-                </p>
-              </div>
-              <ToggleSwitch
-                checked={settings.strictNegativeGuard}
-                onChange={(v) =>
-                  setSettings((s) => ({ ...s, strictNegativeGuard: v }))
-                }
-                label="Strict Prevention"
-              />
-            </div>
-          </section>
+      {/* Card 2: Alerts */}
+      <section className="rounded-xl border border-[#eaecf0] bg-card p-5 shadow-2xs sm:p-6">
+        <div>
+          <h2 className="text-base font-bold text-[#101828]">Alerts</h2>
+          <p className="mt-1 text-xs text-[#667085]">
+            Control low-stock and out-of-stock warnings across the dashboard and
+            app.
+          </p>
         </div>
-      </form>
+
+        {alertsNotice && (
+          <div
+            role="status"
+            className={`mt-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium ${
+              alertsNotice.tone === "success"
+                ? "border-success/25 bg-success-soft text-success"
+                : "border-danger/25 bg-danger-soft text-danger"
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 shrink-0" />
+              <span>{alertsNotice.message}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setAlertsNotice(null)}
+              aria-label="Dismiss notice"
+              className="cursor-pointer rounded p-1 hover:bg-black/5"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveAlerts} className="mt-5 space-y-4">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-[#eaecf0] p-4">
+            <div>
+              <p className="text-sm font-semibold text-[#101828]">
+                Low-stock and out-of-stock alerts
+              </p>
+              <p className="mt-0.5 text-xs text-[#667085]">
+                Show low-stock warnings on the dashboard and product screens.
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={lowStockAlertsEnabled}
+              onChange={setDraftAlerts}
+              label="Low-stock and out-of-stock alerts"
+            />
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <Button
+              type="submit"
+              disabled={!alertsDirty || updateSettings.isPending}
+              className="min-h-11 w-full bg-[#0d3b29] px-5 text-xs font-semibold hover:bg-primary sm:w-auto"
+            >
+              {updateSettings.isPending ? "Saving..." : "Save"}
+            </Button>
+          </div>
+        </form>
+      </section>
+
+      {/* Advanced (collapsed by default) */}
+      <section className="rounded-xl border border-[#eaecf0] bg-card shadow-2xs">
+        <button
+          type="button"
+          aria-expanded={advancedOpen}
+          onClick={() => setAdvancedOpen((prev) => !prev)}
+          className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-5 py-4 text-left sm:px-6"
+        >
+          <div>
+            <h2 className="text-sm font-bold text-[#101828]">Advanced</h2>
+            <p className="text-xs text-[#667085]">
+              Restock rules and business holiday calendar.
+            </p>
+          </div>
+          {advancedOpen ? (
+            <ChevronDown className="size-4 shrink-0 text-[#667085]" />
+          ) : (
+            <ChevronRight className="size-4 shrink-0 text-[#667085]" />
+          )}
+        </button>
+
+        {advancedOpen && (
+          <div className="space-y-6 border-t border-[#f2f4f7] p-5 sm:p-6">
+            {advancedNotice && (
+              <div
+                role="status"
+                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium ${
+                  advancedNotice.tone === "success"
+                    ? "border-success/25 bg-success-soft text-success"
+                    : "border-danger/25 bg-danger-soft text-danger"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 shrink-0" />
+                  <span>{advancedNotice.message}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAdvancedNotice(null)}
+                  aria-label="Dismiss notice"
+                  className="cursor-pointer rounded p-1 hover:bg-black/5"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )}
+
+            <RestockSettingsSection
+              initialValues={
+                serverData?.restockSettings ?? INITIAL_RESTOCK_SETTINGS
+              }
+              onSave={handleSaveRestockSettings}
+            />
+
+            <HolidayCalendarSection
+              holidays={serverData?.holidays ?? []}
+              onAddClick={() => setHolidayModal({ open: true, editing: null })}
+              onEditClick={(holiday) =>
+                setHolidayModal({ open: true, editing: holiday })
+              }
+              onDeleteClick={(holiday) => setConfirmHoliday(holiday)}
+            />
+          </div>
+        )}
+      </section>
+
+      {holidayModal.open && (
+        <HolidayModal
+          editingHoliday={holidayModal.editing}
+          onClose={() => setHolidayModal({ open: false, editing: null })}
+          onSave={handleSaveHoliday}
+        />
+      )}
+
+      {confirmHoliday && (
+        <ConfirmDialog
+          title="Delete Holiday?"
+          description={`Remove "${confirmHoliday.name}" from your business holiday calendar?`}
+          confirmLabel="Delete"
+          onCancel={() => setConfirmHoliday(null)}
+          onConfirm={handleDeleteHoliday}
+        />
+      )}
     </div>
   );
 }

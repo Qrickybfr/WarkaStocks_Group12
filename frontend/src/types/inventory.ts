@@ -14,6 +14,7 @@ export interface Product {
   reorderPoint: number;
   leadTimeDays: number;
   isActive: boolean;
+  imageUrl?: string;
 }
 
 export interface StockLevel {

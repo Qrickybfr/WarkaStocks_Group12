@@ -102,6 +102,7 @@ export type NavIconName =
   | "purchases"
   | "restock"
   | "import"
+  | "messages"
   | "reports"
   | "settings";
 
@@ -119,6 +120,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/admin/dashboard", icon: "dashboard", roles: ["SUPER_ADMIN"] },
   { label: "Businesses", href: "/admin/businesses", icon: "businesses", roles: ["SUPER_ADMIN"] },
   { label: "Approval Queue", href: "/admin/approvals", icon: "approvals", roles: ["SUPER_ADMIN"] },
+  { label: "Messages", href: "/admin/messages", icon: "messages", roles: ["SUPER_ADMIN"] },
 
   // Business Owner
   { label: "Dashboard", href: "/dashboard", icon: "dashboard", roles: ["BUSINESS_ADMIN"] },

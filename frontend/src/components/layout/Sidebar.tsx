@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import logo from "@/assets/Warks_stocks_logo.png";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
 import { ROLE_LABEL, getNav } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/types/platform";
@@ -12,14 +13,32 @@ import { navIcons } from "./nav-icons";
 
 export function Sidebar({
   role,
+  userName,
   onNavigate,
 }: {
   role: Role;
+  userName?: string | null;
   onNavigate?: () => void;
 }) {
+  const displayName = userName?.trim() || ROLE_LABEL[role];
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const items = getNav(role);
+  const { mode } = useBranches();
+  const items = getNav(role).filter(
+    (item) =>
+      !(
+        role !== "SUPER_ADMIN" &&
+        mode === "single" &&
+        item.href === "/stock/transfer"
+      ),
+  );
   const main = items.filter((i) => !i.bottom);
   const bottom = items.filter((i) => i.bottom);
 
@@ -90,16 +109,14 @@ export function Sidebar({
         {bottom.map(renderItem)}
         <LogoutButton role={role} onAfterClick={onNavigate} />
         <div className="mt-2 flex items-center gap-3 rounded-lg bg-muted px-3 py-2">
-          <div className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-            {ROLE_LABEL[role]
-              .split(" ")
-              .map((w) => w[0])
-              .slice(0, 2)
-              .join("")}
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+            {initials}
           </div>
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-medium">{ROLE_LABEL[role]}</p>
-            <p className="truncate text-xs text-muted-foreground">Signed in</p>
+            <p className="truncate text-sm font-medium">{displayName}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {userName?.trim() ? ROLE_LABEL[role] : "Signed in"}
+            </p>
           </div>
         </div>
       </div>

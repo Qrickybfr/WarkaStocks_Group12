@@ -27,10 +27,32 @@ function useIsClient() {
   );
 }
 
-export function RegistrationsTrendChart() {
+export function RegistrationsTrendChart({
+  applications = [],
+}: {
+  applications?: { submittedAt: string }[];
+}) {
   const [period, setPeriod] = useState<TrendPeriod>("6M");
   const isClient = useIsClient();
-  const data = ADMIN_TRENDS[period];
+  const baseData = ADMIN_TRENDS[period];
+
+  const data =
+    applications.length > 0
+      ? (() => {
+          const monthMap = new Map<string, number>();
+          for (const app of applications) {
+            const dt = new Date(app.submittedAt);
+            if (Number.isNaN(dt.getTime())) continue;
+            const label = dt.toLocaleDateString("en-US", { month: "short" });
+            monthMap.set(label, (monthMap.get(label) ?? 0) + 1);
+          }
+          return Array.from(monthMap.entries()).map(([label, approved]) => ({
+            label,
+            approved,
+            prior: 0,
+          }));
+        })()
+      : baseData;
 
   return (
     <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#eaecf0] bg-card p-5 shadow-xs sm:p-6">

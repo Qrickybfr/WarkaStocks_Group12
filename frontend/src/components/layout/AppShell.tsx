@@ -8,10 +8,12 @@ import { Sidebar } from "./Sidebar";
 
 export function AppShell({
   role,
+  userName,
   businessName,
   children,
 }: {
   role: Role;
+  userName?: string | null;
   businessName?: string | null;
   children: React.ReactNode;
 }) {
@@ -20,7 +22,7 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-background">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-border bg-card lg:block">
-        <Sidebar role={role} />
+        <Sidebar role={role} userName={userName} />
       </aside>
 
       {menuOpen && (
@@ -32,7 +34,11 @@ export function AppShell({
             onClick={() => setMenuOpen(false)}
           />
           <aside className="absolute inset-y-0 left-0 w-64 max-w-[85vw] overflow-y-auto bg-card shadow-xl">
-            <Sidebar role={role} onNavigate={() => setMenuOpen(false)} />
+            <Sidebar
+              role={role}
+              userName={userName}
+              onNavigate={() => setMenuOpen(false)}
+            />
           </aside>
         </div>
       )}

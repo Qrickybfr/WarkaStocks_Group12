@@ -1,12 +1,12 @@
-
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ImagePlus, X } from "lucide-react";
 
-import { Drawer } from "@/components/ui/drawer";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -18,6 +18,7 @@ import type {
 import type {
   ProductFormValues,
 } from "@/lib/hooks/inventory/use-products";
+import { useStockSettings } from "@/lib/hooks/platform/use-settings";
 
 const productSchema = z.object({
   categoryId: z.string().nullable(),
@@ -69,6 +70,11 @@ export function ProductDrawer({
   onSave,
 }: ProductDrawerProps) {
   const isEditing = !!product;
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [imageUrl, setImageUrl] = useState<string>("");
+  const stockSettingsQuery = useStockSettings();
+  const defaultUnit = stockSettingsQuery.data?.defaultUnit ?? "";
+  const defaultReorderPoint = stockSettingsQuery.data?.defaultReorderPoint ?? 0;
 
   const {
     register,
@@ -96,14 +102,32 @@ export function ProductDrawer({
         categoryId: product?.categoryId ?? "",
         sku: product?.sku ?? "",
         name: product?.name ?? "",
-        unit: product?.unit ?? "",
+        unit: product?.unit ?? defaultUnit,
         price: product?.price ?? "",
         costPrice: product?.costPrice ?? "",
-        reorderPoint: product?.reorderPoint ?? 0,
+        reorderPoint: product?.reorderPoint ?? defaultReorderPoint,
         leadTimeDays: product?.leadTimeDays ?? 0,
       });
     }
-  }, [open, product, reset]);
+  }, [open, product, defaultUnit, defaultReorderPoint, reset]);
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (nextOpen) {
+      setImageUrl(product?.imageUrl ?? "");
+    }
+    onOpenChange(nextOpen);
+  }
+
+  function handleImageSelect(file?: File) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setImageUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
   const submitForm = (values: ProductFormData) => {
     const duplicateSku = existingProducts.some(
@@ -129,16 +153,18 @@ export function ProductDrawer({
       unit: values.unit.trim(),
       price: values.price.trim(),
       costPrice: values.costPrice.trim(),
+      imageUrl: imageUrl || undefined,
     });
 
     onOpenChange(false);
+    setImageUrl("");
     reset();
   };
 
   return (
-    <Drawer
+    <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       title={isEditing ? "Edit Product" : "Add Product"}
       description={
         isEditing
@@ -148,9 +174,48 @@ export function ProductDrawer({
     >
       <form
         onSubmit={handleSubmit(submitForm)}
-        className="space-y-5"
+        className="max-h-[75vh] space-y-4 overflow-y-auto pr-1"
         noValidate
       >
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Product Image (optional)</label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => handleImageSelect(e.target.files?.[0])}
+          />
+
+          {imageUrl ? (
+            <div className="relative overflow-hidden rounded-lg border border-border bg-muted/30 p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imageUrl}
+                alt="Product preview"
+                className="mx-auto h-36 w-full rounded-md object-contain"
+              />
+              <button
+                type="button"
+                onClick={() => setImageUrl("")}
+                aria-label="Remove product image"
+                className="absolute right-3 top-3 flex size-7 cursor-pointer items-center justify-center rounded-full bg-card text-foreground shadow-sm hover:bg-muted"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex min-h-24 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-4 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-secondary/40"
+            >
+              <ImagePlus className="size-5 text-primary" />
+              <span>Upload product image (JPEG, PNG, WebP)</span>
+            </button>
+          )}
+        </div>
+
         <div className="space-y-2">
           <label htmlFor="sku" className="text-sm font-medium">
             SKU *
@@ -322,7 +387,7 @@ export function ProductDrawer({
           </div>
         </div>
 
-        <div className="flex flex-col-reverse gap-2 border-t pt-5 sm:flex-row sm:justify-end">
+        <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
           <Button
             type="button"
             variant="outline"
@@ -340,6 +405,6 @@ export function ProductDrawer({
           </Button>
         </div>
       </form>
-    </Drawer>
+    </Dialog>
   );
 }

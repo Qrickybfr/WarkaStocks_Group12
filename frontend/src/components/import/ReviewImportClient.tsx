@@ -6,12 +6,18 @@ import { Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { getErrorMessage } from "@/lib/errors";
+import { useProducts } from "@/lib/hooks/inventory/use-products";
+import { useStock } from "@/lib/hooks/inventory/use-stocks";
 import type { ImportItem } from "@/types/inventory";
 
 export function ReviewImportClient({ jobId }: { jobId: string }) {
   const router = useRouter();
+  const { products, categories, addProduct } = useProducts();
+  const { locations, adjustStock } = useStock();
   const [rows, setRows] = useState<ImportItem[]>([]);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const saved = sessionStorage.getItem(`warka-import-${jobId}`);
@@ -53,7 +59,7 @@ export function ReviewImportClient({ jobId }: { jobId: string }) {
     setRows((current) => current.filter((row) => row.id !== id));
   }
 
-  function confirmRows() {
+  async function confirmRows() {
     setError("");
 
     if (rows.length === 0) {
@@ -75,8 +81,66 @@ export function ReviewImportClient({ jobId }: { jobId: string }) {
       }
     }
 
-    sessionStorage.removeItem(`warka-import-${jobId}`);
-    router.push("/products");
+    const defaultLocation = locations[0];
+    setSaving(true);
+    try {
+      for (const row of rows) {
+        const qty = row.quantity ?? 0;
+        if (row.action === "CREATE") {
+          const created = await addProduct({
+            name: row.name.trim(),
+            sku: row.sku?.trim() || "",
+            unit: row.unit.trim(),
+            price: row.price?.trim() || "0.00",
+            costPrice: row.costPrice?.trim() || "0.00",
+            reorderPoint: 5,
+            leadTimeDays: 7,
+            categoryId: categories[0]?.id ?? null,
+          });
+          if (qty > 0 && defaultLocation) {
+            await adjustStock({
+              productId: created.id,
+              locationId: defaultLocation.id,
+              quantity: qty,
+              type: "COUNT",
+              reason: "Manual stock import",
+            });
+          }
+        } else {
+          const matched =
+            (row.matchedProductId
+              ? products.find((p) => p.id === row.matchedProductId)
+              : undefined) ??
+            products.find(
+              (p) => p.name.trim().toLowerCase() === row.name.trim().toLowerCase(),
+            );
+          if (!matched) {
+            setError(`Could not find existing product "${row.name}". Choose "Create new product" instead.`);
+            setSaving(false);
+            return;
+          }
+          if (!defaultLocation) {
+            setError("Add a location in Settings before updating stock.");
+            setSaving(false);
+            return;
+          }
+          await adjustStock({
+            productId: matched.id,
+            locationId: defaultLocation.id,
+            quantity: qty,
+            type: "COUNT",
+            reason: "Manual stock import",
+          });
+        }
+      }
+
+      sessionStorage.removeItem(`warka-import-${jobId}`);
+      router.push("/products");
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   }
 
   const duplicateNames = rows
@@ -227,8 +291,8 @@ export function ReviewImportClient({ jobId }: { jobId: string }) {
           <Button type="button" variant="outline" onClick={() => router.push("/ai/import")}>
             Reject
           </Button>
-          <Button type="button" disabled={rows.length === 0} onClick={confirmRows}>
-            Confirm {rows.length} rows
+          <Button type="button" disabled={rows.length === 0 || saving} onClick={() => void confirmRows()}>
+            {saving ? "Saving..." : `Confirm ${rows.length} rows`}
           </Button>
         </div>
       </div>

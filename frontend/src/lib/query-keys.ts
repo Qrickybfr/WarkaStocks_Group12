@@ -23,6 +23,16 @@ export const queryKeys = {
   dashboard: ["dashboard"] as const,
   dashboardSummary: (filters?: QueryFilters) => ["dashboard", "summary", filters ?? {}] as const,
 
+  locations: ["locations"] as const,
+  users: ["users"] as const,
+  settings: ["settings"] as const,
+  categories: ["categories"] as const,
+
+  adminDashboard: ["admin", "dashboard"] as const,
+  adminBusinesses: ["admin", "businesses"] as const,
+  adminApprovals: ["admin", "approvals"] as const,
+  adminMessages: ["admin", "messages"] as const,
+
   reports: ["reports"] as const,
   reportsList: (filters?: QueryFilters) => ["reports", "list", filters ?? {}] as const,
   report: (type: string, filters?: QueryFilters) => ["reports", type, filters ?? {}] as const,

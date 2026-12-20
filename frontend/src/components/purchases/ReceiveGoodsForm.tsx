@@ -27,6 +27,8 @@ interface ReceiveGoodsFormProps {
   items: PurchaseOrderItem[];
   products: Product[];
   locations: Location[];
+  lockedLocationId?: string | null;
+  isMultiBranch?: boolean;
   saving?: boolean;
   onReceive?: (payload: ReceiveGoodsPayload) => Promise<void> | void;
   onSuccess?: () => void;
@@ -38,6 +40,8 @@ export function ReceiveGoodsForm({
   items,
   products,
   locations,
+  lockedLocationId = null,
+  isMultiBranch = false,
   saving = false,
   onReceive,
   onSuccess,
@@ -51,9 +55,10 @@ export function ReceiveGoodsForm({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const effectiveLocationId =
-    locationId && locations.some((l) => l.id === locationId)
+    lockedLocationId ??
+    (locationId && locations.some((l) => l.id === locationId)
       ? locationId
-      : (locations[0]?.id ?? "");
+      : (locations[0]?.id ?? ""));
 
   const productNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -163,26 +168,28 @@ export function ReceiveGoodsForm({
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {submitError && <ErrorMessage message={submitError} />}
 
-        <div>
-          <Label htmlFor="receive-location">Receiving location</Label>
-          {/* TODO: replace with shared LocationSelect */}
-          <select
-            id="receive-location"
-            value={effectiveLocationId}
-            onChange={(e) => setLocationId(e.target.value)}
-            className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            {locations.length === 0 ? (
-              <option value="">No locations available</option>
-            ) : (
-              locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
+        {isMultiBranch && (
+          <div>
+            <Label htmlFor="receive-location">Receiving branch</Label>
+            <select
+              id="receive-location"
+              value={effectiveLocationId}
+              disabled={Boolean(lockedLocationId)}
+              onChange={(e) => setLocationId(e.target.value)}
+              className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-75"
+            >
+              {locations.length === 0 ? (
+                <option value="">No branches available</option>
+              ) : (
+                locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        )}
 
         <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
           {receivableItems.map((item) => {

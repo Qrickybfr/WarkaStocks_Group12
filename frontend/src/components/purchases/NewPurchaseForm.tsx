@@ -4,12 +4,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ErrorMessage } from "@/components/feedback/ErrorMessage";
 import { SuccessMessage } from "@/components/feedback/SuccessMessage";
 import { lineTotal, sum } from "@/components/orders/cents";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
@@ -184,12 +185,19 @@ export function NewPurchaseForm({
 
         <div>
           <Label htmlFor="po-expected-date">Expected delivery date</Label>
-          <Input
-            id="po-expected-date"
-            type="date"
-            aria-invalid={!!errors.expectedAt}
-            className="mt-1.5"
-            {...register("expectedAt")}
+          <Controller
+            control={control}
+            name="expectedAt"
+            render={({ field }) => (
+              <DatePicker
+                id="po-expected-date"
+                value={field.value ?? ""}
+                onChange={field.onChange}
+                placeholder="Select delivery date"
+                aria-invalid={!!errors.expectedAt}
+                className="mt-1.5"
+              />
+            )}
           />
           {errors.expectedAt && (
             <p className="mt-1 text-xs text-destructive" role="alert">

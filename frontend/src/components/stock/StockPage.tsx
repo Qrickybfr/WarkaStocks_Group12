@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 
 import { useProducts } from "@/lib/hooks/inventory/use-products";
+import { useStock } from "@/lib/hooks/inventory/use-stocks";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
 import type { Role } from "@/types/platform";
 import type { MovementType } from "@/types/inventory";
 
@@ -20,60 +22,6 @@ type StockPageProps = {
 };
 
 type Tab = "levels" | "movements";
-
-type StockLocation = {
-  id: string;
-  name: string;
-};
-
-type DemoMovement = {
-  id: string;
-  productId: string;
-  locationId: string;
-  type: MovementType;
-  quantity: number;
-  note: string;
-  createdAt: string;
-};
-
-// Replace these demo locations with locations from your API
-// when the backend integration is available.
-const LOCATIONS: StockLocation[] = [
-  { id: "loc-1", name: "Main Store" },
-  { id: "loc-2", name: "Warehouse" },
-];
-
-// Temporary movement data for the frontend demonstration.
-// Replace this with shared inventory movement data when available.
-const DEMO_MOVEMENTS: DemoMovement[] = [
-  {
-    id: "movement-1",
-    productId: "prod-1",
-    locationId: "loc-1",
-    type: "PURCHASE_RECEIPT",
-    quantity: 20,
-    note: "Initial stock received",
-    createdAt: "2026-12-18T09:30:00",
-  },
-  {
-    id: "movement-2",
-    productId: "prod-2",
-    locationId: "loc-2",
-    type: "SALE",
-    quantity: -5,
-    note: "Items sold",
-    createdAt: "2026-12-18T11:15:00",
-  },
-  {
-    id: "movement-3",
-    productId: "prod-3",
-    locationId: "loc-1",
-    type: "ADJUSTMENT",
-    quantity: 3,
-    note: "Physical stock count",
-    createdAt: "2026-12-17T14:00:00",
-  },
-];
 
 const MOVEMENT_LABELS: Record<MovementType, string> = {
   OPENING_IMPORT: "Opening import",
@@ -104,8 +52,18 @@ export function StockPage({ role }: StockPageProps) {
     retry,
   } = useProducts();
 
+  const { movements } = useStock();
+  const { branches, mode, currentBranchId } = useBranches();
+  const isMultiBranch = mode === "multi";
+  const locations = branches;
+
   const [activeTab, setActiveTab] = useState<Tab>("levels");
-  const [selectedLocation, setSelectedLocation] = useState("all");
+  const [selectedLocationOverride, setSelectedLocation] = useState<
+    string | null
+  >(null);
+  const selectedLocation = isMultiBranch
+    ? (selectedLocationOverride ?? currentBranchId ?? "all")
+    : "all";
 
   const canManageStock = role === "STOREKEEPER";
 
@@ -146,7 +104,7 @@ export function StockPage({ role }: StockPageProps) {
   }, [stockLevels, selectedLocation, productMap]);
 
   const visibleMovements = useMemo(() => {
-    return DEMO_MOVEMENTS
+    return movements
       .filter((movement) =>
         selectedLocation === "all"
           ? true
@@ -157,7 +115,7 @@ export function StockPage({ role }: StockPageProps) {
           new Date(b.createdAt).getTime() -
           new Date(a.createdAt).getTime()
       );
-  }, [selectedLocation]);
+  }, [movements, selectedLocation]);
 
   const lowStockCount = products.filter((product) => {
     const total = stockLevels
@@ -211,13 +169,15 @@ export function StockPage({ role }: StockPageProps) {
 
         {canManageStock && (
           <div className="flex flex-wrap gap-2">
-            <Link
-              href="/stock/transfer"
-              className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
-            >
-              <ArrowLeftRight className="h-4 w-4" />
-              Transfer
-            </Link>
+            {isMultiBranch && (
+              <Link
+                href="/stock/transfer"
+                className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
+              >
+                <ArrowLeftRight className="h-4 w-4" />
+                Transfer
+              </Link>
+            )}
 
             <Link
               href="/stock/adjust"
@@ -271,27 +231,29 @@ export function StockPage({ role }: StockPageProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor="stock-location"
-            className="text-sm text-muted-foreground"
-          >
-            Location
-          </label>
-          <select
-            id="stock-location"
-            value={selectedLocation}
-            onChange={(event) => setSelectedLocation(event.target.value)}
-            className="h-9 min-w-40 rounded-md border bg-background px-3 text-sm"
-          >
-            <option value="all">All locations</option>
-            {LOCATIONS.map((location) => (
-              <option key={location.id} value={location.id}>
-                {location.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {isMultiBranch && (
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="stock-location"
+              className="text-sm text-muted-foreground"
+            >
+              Branch
+            </label>
+            <select
+              id="stock-location"
+              value={selectedLocation}
+              onChange={(event) => setSelectedLocation(event.target.value)}
+              className="h-9 min-w-40 rounded-md border bg-background px-3 text-sm"
+            >
+              <option value="all">All branches</option>
+              {locations.map((location) => (
+                <option key={location.id} value={location.id}>
+                  {location.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {activeTab === "levels" && (
@@ -318,9 +280,11 @@ export function StockPage({ role }: StockPageProps) {
                   <tr>
                     <th className="px-4 py-3 font-medium">Product</th>
                     <th className="px-4 py-3 font-medium">SKU</th>
-                    <th className="px-4 py-3 font-medium">Location</th>
+                    {isMultiBranch && (
+                      <th className="px-4 py-3 font-medium">Branch</th>
+                    )}
                     <th className="px-4 py-3 text-right font-medium">
-                      Location quantity
+                      {isMultiBranch ? "Branch quantity" : "Quantity"}
                     </th>
                     <th className="px-4 py-3 text-right font-medium">
                       Total stock
@@ -334,7 +298,7 @@ export function StockPage({ role }: StockPageProps) {
 
                 <tbody className="divide-y">
                   {stockRows.map((row) => {
-                    const location = LOCATIONS.find(
+                    const location = locations.find(
                       (item) => item.id === row.locationId
                     );
 
@@ -346,9 +310,11 @@ export function StockPage({ role }: StockPageProps) {
                         <td className="px-4 py-3 text-muted-foreground">
                           {row.product.sku}
                         </td>
-                        <td className="px-4 py-3">
-                          {location?.name ?? "Unknown location"}
-                        </td>
+                        {isMultiBranch && (
+                          <td className="px-4 py-3">
+                            {location?.name ?? "Unknown branch"}
+                          </td>
+                        )}
                         <td className="px-4 py-3 text-right tabular-nums">
                           {row.quantity} {row.product.unit}
                         </td>
@@ -408,7 +374,9 @@ export function StockPage({ role }: StockPageProps) {
                   <tr>
                     <th className="px-4 py-3 font-medium">Date</th>
                     <th className="px-4 py-3 font-medium">Product</th>
-                    <th className="px-4 py-3 font-medium">Location</th>
+                    {isMultiBranch && (
+                      <th className="px-4 py-3 font-medium">Branch</th>
+                    )}
                     <th className="px-4 py-3 font-medium">Movement</th>
                     <th className="px-4 py-3 text-right font-medium">
                       Quantity
@@ -420,7 +388,7 @@ export function StockPage({ role }: StockPageProps) {
                 <tbody className="divide-y">
                   {visibleMovements.map((movement) => {
                     const product = productMap.get(movement.productId);
-                    const location = LOCATIONS.find(
+                    const location = locations.find(
                       (item) => item.id === movement.locationId
                     );
 
@@ -432,9 +400,11 @@ export function StockPage({ role }: StockPageProps) {
                         <td className="px-4 py-3 font-medium">
                           {product?.name ?? "Unknown product"}
                         </td>
-                        <td className="px-4 py-3">
-                          {location?.name ?? "Unknown location"}
-                        </td>
+                        {isMultiBranch && (
+                          <td className="px-4 py-3">
+                            {location?.name ?? "Unknown branch"}
+                          </td>
+                        )}
                         <td className="px-4 py-3">
                           {MOVEMENT_LABELS[movement.type]}
                         </td>

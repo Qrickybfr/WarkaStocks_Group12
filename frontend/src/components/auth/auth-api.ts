@@ -1,13 +1,17 @@
 import { getErrorMessage } from "@/lib/errors";
 import { isBusinessStatus, isRole } from "@/lib/permissions";
+import {
+  fetchTempSession,
+  loginTempAuth,
+  logoutTempAuth,
+  registerTempBusiness,
+} from "@/lib/temp-store/session-store";
 import type {
   AuthSession,
   BusinessRegistrationData,
   BusinessStatus,
   Role,
 } from "@/types/platform";
-
-const FRONTEND_SESSION_COOKIE = "warka_session";
 
 export class AuthApiError extends Error {
   code: string | null;
@@ -24,30 +28,21 @@ function getApiBaseUrl(): string | null {
   return apiUrl ? apiUrl.replace(/\/$/, "") : null;
 }
 
-function setFrontendSessionCookie(session: AuthSession): void {
-  if (typeof document === "undefined") return;
-  const encoded = encodeURIComponent(JSON.stringify(session));
-  document.cookie = `${FRONTEND_SESSION_COOKIE}=${encoded}; path=/; max-age=86400; samesite=lax`;
-}
-
-function clearFrontendSessionCookie(): void {
-  if (typeof document === "undefined") return;
-  document.cookie = `${FRONTEND_SESSION_COOKIE}=; path=/; max-age=0; samesite=lax`;
-}
-
-function readFrontendSessionCookie(): AuthSession | null {
-  if (typeof document === "undefined") return null;
-  const prefix = `${FRONTEND_SESSION_COOKIE}=`;
-  const match = document.cookie
-    .split("; ")
-    .find((entry) => entry.startsWith(prefix));
-  if (!match) return null;
-  try {
-    const raw = decodeURIComponent(match.slice(prefix.length));
-    return parseSessionPayload(JSON.parse(raw));
-  } catch {
-    return null;
-  }
+function toAuthApiError(payload: unknown): AuthApiError {
+  const record =
+    payload && typeof payload === "object"
+      ? (payload as Record<string, unknown>)
+      : null;
+  const nested =
+    record?.error && typeof record.error === "object"
+      ? (record.error as Record<string, unknown>)
+      : record;
+  const code = nested && typeof nested.code === "string" ? nested.code : null;
+  const message =
+    nested && typeof nested.message === "string" && nested.message
+      ? nested.message
+      : getErrorMessage(payload);
+  return new AuthApiError(message, code);
 }
 
 function normalizeStatus(value: unknown): BusinessStatus | null {
@@ -113,18 +108,7 @@ async function throwParsedApiError(response: Response): Promise<never> {
   } catch {
     // non-JSON response
   }
-
-  const record =
-    payload && typeof payload === "object"
-      ? (payload as Record<string, unknown>)
-      : null;
-  const nested =
-    record?.error && typeof record.error === "object"
-      ? (record.error as Record<string, unknown>)
-      : record;
-  const code = nested && typeof nested.code === "string" ? nested.code : null;
-
-  throw new AuthApiError(getErrorMessage(payload), code);
+  throw toAuthApiError(payload);
 }
 
 export async function loginWithCredentials(input: {
@@ -135,22 +119,16 @@ export async function loginWithCredentials(input: {
 }): Promise<void> {
   const baseUrl = getApiBaseUrl();
   if (!baseUrl) {
-    const existing = readFrontendSessionCookie();
-    const role: Role = input.role ?? "BUSINESS_ADMIN";
-    const isPendingOwner =
-      role === "BUSINESS_ADMIN" && existing?.business?.status === "PENDING";
-
-    setFrontendSessionCookie({
-      role,
-      business:
-        role === "SUPER_ADMIN"
-          ? null
-          : {
-              name: existing?.business?.name || "Warka Business",
-              status: isPendingOwner ? "PENDING" : "ACTIVE",
-            },
-    });
-    return;
+    try {
+      await loginTempAuth({
+        email: input.email,
+        password: input.password,
+        selectedRole: input.role,
+      });
+      return;
+    } catch (err) {
+      throw toAuthApiError(err);
+    }
   }
 
   const response = await fetch(`${baseUrl}/auth/login`, {
@@ -172,7 +150,7 @@ export async function loginWithCredentials(input: {
 export async function fetchCurrentSession(): Promise<AuthSession | null> {
   const baseUrl = getApiBaseUrl();
   if (!baseUrl) {
-    return readFrontendSessionCookie();
+    return fetchTempSession();
   }
 
   const response = await fetch(`${baseUrl}/auth/me`, {
@@ -195,14 +173,12 @@ export async function registerBusinessAccount(
 ): Promise<void> {
   const baseUrl = getApiBaseUrl();
   if (!baseUrl) {
-    setFrontendSessionCookie({
-      role: "BUSINESS_ADMIN",
-      business: {
-        name: data.legalCompanyName.trim() || "My Business",
-        status: "PENDING",
-      },
-    });
-    return;
+    try {
+      await registerTempBusiness(data);
+      return;
+    } catch (err) {
+      throw toAuthApiError(err);
+    }
   }
 
   const response = await fetch(`${baseUrl}/auth/register-business`, {
@@ -220,7 +196,7 @@ export async function registerBusinessAccount(
 export async function logoutSession(): Promise<void> {
   const baseUrl = getApiBaseUrl();
   if (!baseUrl) {
-    clearFrontendSessionCookie();
+    await logoutTempAuth();
     return;
   }
 

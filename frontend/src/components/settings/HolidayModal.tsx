@@ -2,9 +2,10 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Calendar, ChevronDown, X } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import type { HolidayItem } from "@/components/settings/business-settings-data";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -22,6 +23,7 @@ export function HolidayModal({
   onSave: (values: HolidayFormValues) => void;
 }) {
   const {
+    control,
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
@@ -107,12 +109,18 @@ export function HolidayModal({
               <Label htmlFor="hol-date">
                 Date <span className="text-destructive">*</span>
               </Label>
-              <Input
-                id="hol-date"
-                type="date"
-                aria-invalid={!!errors.date}
-                className="mt-1.5 bg-card"
-                {...register("date")}
+              <Controller
+                control={control}
+                name="date"
+                render={({ field }) => (
+                  <DatePicker
+                    id="hol-date"
+                    value={field.value ?? ""}
+                    onChange={field.onChange}
+                    aria-invalid={!!errors.date}
+                    className="mt-1.5"
+                  />
+                )}
               />
               {errors.date && (
                 <p className="mt-1 text-xs text-destructive">

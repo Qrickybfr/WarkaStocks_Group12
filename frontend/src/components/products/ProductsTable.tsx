@@ -1,11 +1,11 @@
-
 "use client";
 
-import { Pencil, Ban } from "lucide-react";
+import { useState } from "react";
+import { Package, Pencil, Trash2 } from "lucide-react";
 
-import { DataTable } from "@/components/tables/DataTable";
 import { Button } from "@/components/ui/button";
-
+import { Dialog } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import type { Product } from "@/types/inventory";
 
 export interface ProductRow extends Product {
@@ -27,124 +27,132 @@ export function ProductsTable({
   onEdit,
   onDeactivate,
 }: ProductsTableProps) {
-  const columns = [
-    {
-      key: "sku" as const,
-      header: "SKU",
-      render: (product: ProductRow) => (
-        <span className="font-mono text-xs font-medium">
-          {product.sku}
-        </span>
-      ),
-    },
-    {
-      key: "name" as const,
-      header: "Product",
-      render: (product: ProductRow) => (
-        <span className="font-medium">
-          {product.name}
-        </span>
-      ),
-    },
-    {
-      key: "categoryName" as const,
-      header: "Category",
-    },
-    {
-      key: "unit" as const,
-      header: "Unit",
-    },
-    {
-      key: "price" as const,
-      header: "Selling Price",
-      render: (product: ProductRow) => (
-        <span className="tabular-nums">
-          {Number(product.price).toLocaleString("en-US", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
-        </span>
-      ),
-    },
-    {
-      key: "totalStock" as const,
-      header: "Total Stock",
-      render: (product: ProductRow) => (
-        <span className="font-medium tabular-nums">
-          {product.totalStock} {product.unit}
-        </span>
-      ),
-    },
-    {
-      key: "isLowStock" as const,
-      header: "Stock Status",
-      render: (product: ProductRow) => (
-        <span
-          className={
-            product.isLowStock
-              ? "inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-              : "inline-flex rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-800 dark:bg-green-950 dark:text-green-300"
-          }
-        >
-          {product.isLowStock ? "Low Stock" : "In Stock"}
-        </span>
-      ),
-    },
-    {
-      key: "isActive" as const,
-      header: "Status",
-      render: (product: ProductRow) => (
-        <span
-          className={
-            product.isActive
-              ? "inline-flex rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-800 dark:bg-green-950 dark:text-green-300"
-              : "inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-          }
-        >
-          {product.isActive ? "Active" : "Inactive"}
-        </span>
-      ),
-    },
-    ...(canManage
-      ? [
-          {
-            key: "id" as const,
-            header: "Actions",
-            render: (product: ProductRow) => (
-              <div className="flex items-center gap-1">
+  const [activeProduct, setActiveProduct] = useState<ProductRow | null>(null);
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {products.map((product) => (
+          <button
+            key={product.id}
+            type="button"
+            onClick={() => setActiveProduct(product)}
+            className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="flex h-44 w-full shrink-0 items-center justify-center overflow-hidden border-b border-border bg-muted/30">
+              {product.imageUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={product.imageUrl}
+                  alt={product.name}
+                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                />
+              ) : (
+                <div className="flex size-14 items-center justify-center rounded-full bg-secondary text-primary">
+                  <Package className="size-7" aria-hidden="true" />
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-1 flex-col justify-center p-4">
+              <h3 className="line-clamp-1 text-base font-semibold text-foreground">
+                {product.name}
+              </h3>
+              <p className="mt-1 line-clamp-1 text-xs font-medium text-muted-foreground">
+                {product.categoryName}
+              </p>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <Dialog
+        open={activeProduct !== null}
+        onOpenChange={(open) => {
+          if (!open) setActiveProduct(null);
+        }}
+        title={activeProduct?.name ?? "Product details"}
+        description={activeProduct?.categoryName}
+      >
+        {activeProduct && (
+          <div className="space-y-4">
+            {activeProduct.imageUrl && (
+              <div className="overflow-hidden rounded-lg border border-border bg-muted/20">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeProduct.imageUrl}
+                  alt={activeProduct.name}
+                  className="h-44 w-full object-contain"
+                />
+              </div>
+            )}
+
+            <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-4 text-sm">
+              <div>
+                <dt className="text-xs text-muted-foreground">Unit</dt>
+                <dd className="mt-0.5 font-medium text-foreground">
+                  {activeProduct.unit}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs text-muted-foreground">Stock</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+                  {activeProduct.totalStock} {activeProduct.unit}
+                </dd>
+              </div>
+
+              <div className="col-span-2">
+                <dt className="text-xs text-muted-foreground">Stock Status</dt>
+                <dd className="mt-1">
+                  <span
+                    className={cn(
+                      "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                      activeProduct.isLowStock
+                        ? "bg-warning-soft text-warning"
+                        : "bg-success-soft text-success",
+                    )}
+                  >
+                    {activeProduct.isLowStock ? "Low Stock" : "In Stock"}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+
+            {canManage && (
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                 <Button
                   type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={`Edit ${product.name}`}
-                  onClick={() => onEdit(product)}
+                  variant="outline"
+                  onClick={() => {
+                    const target = activeProduct;
+                    setActiveProduct(null);
+                    onEdit(target);
+                  }}
                 >
-                  <Pencil className="size-4" />
+                  <Pencil className="size-4" aria-hidden="true" />
+                  <span>Edit</span>
                 </Button>
 
-                {product.isActive && (
+                {activeProduct.isActive && (
                   <Button
                     type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={`Deactivate ${product.name}`}
-                    onClick={() => onDeactivate(product)}
+                    variant="destructive"
+                    onClick={() => {
+                      const target = activeProduct;
+                      setActiveProduct(null);
+                      onDeactivate(target);
+                    }}
                   >
-                    <Ban className="size-4 text-destructive" />
+                    <Trash2 className="size-4" aria-hidden="true" />
+                    <span>Remove</span>
                   </Button>
                 )}
               </div>
-            ),
-          },
-        ]
-      : []),
-  ];
-
-  return (
-    <DataTable
-      columns={columns}
-      data={products}
-      getRowId={(product) => product.id}
-    />
+            )}
+          </div>
+        )}
+      </Dialog>
+    </>
   );
 }

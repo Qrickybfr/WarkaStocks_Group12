@@ -1,12 +1,17 @@
-
 "use client";
 
-import { useEffect, useState } from "react";
-import type {
-  Product,
-  Category,
-  StockLevel,
-} from "@/types/inventory";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { getErrorMessage } from "@/lib/errors";
+import { queryKeys } from "@/lib/query-keys";
+import {
+  createTempProduct,
+  listTempCategories,
+  listTempProducts,
+  listTempStockLevels,
+  updateTempProduct,
+} from "@/lib/temp-store/store-api";
+import type { Category, Product, StockLevel } from "@/types/inventory";
 
 export interface ProductFormValues {
   categoryId: string | null;
@@ -17,177 +22,86 @@ export interface ProductFormValues {
   costPrice: string;
   reorderPoint: number;
   leadTimeDays: number;
+  imageUrl?: string;
 }
 
-const MOCK_CATEGORIES: Category[] = [
-  { id: "cat-1", name: "Electronics" },
-  { id: "cat-2", name: "Food & Beverages" },
-  { id: "cat-3", name: "Clothing" },
-  { id: "cat-4", name: "Household" },
-];
-
-const MOCK_PRODUCTS: Product[] = [
-  {
-    id: "prod-1",
-    categoryId: "cat-1",
-    sku: "ELEC-001",
-    name: "Wireless Mouse",
-    unit: "Piece",
-    price: "850",
-    costPrice: "600",
-    reorderPoint: 20,
-    leadTimeDays: 5,
-    isActive: true,
-  },
-  {
-    id: "prod-2",
-    categoryId: "cat-1",
-    sku: "ELEC-002",
-    name: "USB Keyboard",
-    unit: "Piece",
-    price: "1200",
-    costPrice: "900",
-    reorderPoint: 15,
-    leadTimeDays: 7,
-    isActive: true,
-  },
-  {
-    id: "prod-3",
-    categoryId: "cat-2",
-    sku: "FOOD-001",
-    name: "Bottled Water",
-    unit: "Carton",
-    price: "250",
-    costPrice: "180",
-    reorderPoint: 50,
-    leadTimeDays: 2,
-    isActive: true,
-  },
-  {
-    id: "prod-4",
-    categoryId: "cat-3",
-    sku: "CLTH-001",
-    name: "Cotton T-Shirt",
-    unit: "Piece",
-    price: "650",
-    costPrice: "400",
-    reorderPoint: 10,
-    leadTimeDays: 10,
-    isActive: true,
-  },
-  {
-    id: "prod-5",
-    categoryId: "cat-4",
-    sku: "HOME-001",
-    name: "Cleaning Liquid",
-    unit: "Bottle",
-    price: "180",
-    costPrice: "120",
-    reorderPoint: 25,
-    leadTimeDays: 4,
-    isActive: false,
-  },
-];
-
-const MOCK_STOCK_LEVELS: StockLevel[] = [
-  { productId: "prod-1", locationId: "loc-1", quantity: 12 },
-  { productId: "prod-1", locationId: "loc-2", quantity: 15 },
-  { productId: "prod-2", locationId: "loc-1", quantity: 40 },
-  { productId: "prod-2", locationId: "loc-2", quantity: 10 },
-  { productId: "prod-3", locationId: "loc-1", quantity: 20 },
-  { productId: "prod-3", locationId: "loc-2", quantity: 15 },
-  { productId: "prod-4", locationId: "loc-1", quantity: 8 },
-  { productId: "prod-4", locationId: "loc-2", quantity: 10 },
-  { productId: "prod-5", locationId: "loc-1", quantity: 5 },
-];
-
 export function useProducts() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories] = useState<Category[]>(MOCK_CATEGORIES);
-  const [stockLevels, setStockLevels] =
-    useState<StockLevel[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
-  // Simulate fetching products from the backend.
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setProducts(MOCK_PRODUCTS);
-      setStockLevels(MOCK_STOCK_LEVELS);
-      setIsLoading(false);
-    }, 400);
+  const productsQuery = useQuery<Product[]>({
+    queryKey: queryKeys.products,
+    queryFn: () => listTempProducts(),
+  });
 
-    return () => window.clearTimeout(timer);
-  }, []);
+  const categoriesQuery = useQuery<Category[]>({
+    queryKey: queryKeys.categories,
+    queryFn: () => listTempCategories(),
+  });
 
-  // Calculate total stock across all locations.
-  function getTotalStock(productId: string): number {
-    return stockLevels
-      .filter((stock) => stock.productId === productId)
-      .reduce((total, stock) => total + stock.quantity, 0);
-  }
+  const stockQuery = useQuery<StockLevel[]>({
+    queryKey: queryKeys.stock,
+    queryFn: () => listTempStockLevels(),
+  });
 
-  // Add a new product.
-  function addProduct(values: ProductFormValues): Product {
-    const newProduct: Product = {
-      id: `prod-${Date.now()}`,
-      ...values,
-      isActive: true,
-    };
+  const invalidateProductRelated = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.products }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.stock }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
+    ]);
+  }, [queryClient]);
 
-    setProducts((current) => [newProduct, ...current]);
+  const addMutation = useMutation({
+    mutationFn: (values: ProductFormValues) => createTempProduct(values),
+    onSuccess: invalidateProductRelated,
+  });
 
-    return newProduct;
-  }
+  const updateMutation = useMutation({
+    mutationFn: ({ id, values }: { id: string; values: ProductFormValues }) =>
+      updateTempProduct(id, values),
+    onSuccess: invalidateProductRelated,
+  });
 
-  // Update an existing product.
-  function updateProduct(
-    id: string,
-    values: ProductFormValues
-  ): void {
-    setProducts((current) =>
-      current.map((product) =>
-        product.id === id
-          ? { ...product, ...values }
-          : product
-      )
-    );
-  }
+  const deactivateMutation = useMutation({
+    mutationFn: (id: string) => updateTempProduct(id, { isActive: false }),
+    onSuccess: invalidateProductRelated,
+  });
 
-  // Deactivate instead of deleting a product.
-  function deactivateProduct(id: string): void {
-    setProducts((current) =>
-      current.map((product) =>
-        product.id === id
-          ? { ...product, isActive: false }
-          : product
-      )
-    );
-  }
+  const products = productsQuery.data ?? [];
+  const categories = categoriesQuery.data ?? [];
+  const stockLevels = stockQuery.data ?? [];
 
-  // Reload mock data.
-  function retry(): void {
-    setIsLoading(true);
-    setError(null);
+  const getTotalStock = useCallback(
+    (productId: string): number => {
+      return stockLevels
+        .filter((stock) => stock.productId === productId)
+        .reduce((total, stock) => total + stock.quantity, 0);
+    },
+    [stockLevels],
+  );
 
-    window.setTimeout(() => {
-      setProducts(MOCK_PRODUCTS);
-      setStockLevels(MOCK_STOCK_LEVELS);
-      setIsLoading(false);
-    }, 400);
-  }
+  const errorObj =
+    productsQuery.error ?? categoriesQuery.error ?? stockQuery.error ?? null;
 
   return {
     products,
     categories,
     stockLevels,
-    isLoading,
-    error,
+    isLoading:
+      productsQuery.isLoading ||
+      categoriesQuery.isLoading ||
+      stockQuery.isLoading,
+    error: errorObj ? getErrorMessage(errorObj) : null,
     getTotalStock,
-    addProduct,
-    updateProduct,
-    deactivateProduct,
-    retry,
-    setStockLevels,
+    addProduct: (values: ProductFormValues) => addMutation.mutateAsync(values),
+    updateProduct: (id: string, values: ProductFormValues) =>
+      updateMutation.mutateAsync({ id, values }),
+    deactivateProduct: (id: string) => deactivateMutation.mutateAsync(id),
+    retry: () =>
+      Promise.all([
+        productsQuery.refetch(),
+        categoriesQuery.refetch(),
+        stockQuery.refetch(),
+      ]),
   };
 }

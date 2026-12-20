@@ -40,20 +40,9 @@ interface RestockCard {
   insufficientHistory: boolean;
 }
 
-const SUPPLIERS = [
-  { id: "supplier-1", name: "Addis Wholesale" },
-  { id: "supplier-2", name: "Ethio Office Supply" },
-  { id: "supplier-3", name: "Mekelle Distribution" },
-];
+const SUPPLIERS: { id: string; name: string }[] = [];
 
-const FORECAST_DATA = [
-  { week: "W1", forecast: 18, stock: 27 },
-  { week: "W2", forecast: 21, stock: 19 },
-  { week: "W3", forecast: 24, stock: 13 },
-  { week: "W4", forecast: 20, stock: 8 },
-  { week: "W5", forecast: 17, stock: 15 },
-  { week: "W6", forecast: 19, stock: 22 },
-];
+const FORECAST_DATA: { week: string; forecast: number; stock: number }[] = [];
 
 export function RestockPage({ role }: RestockPageProps) {
   const {
@@ -64,50 +53,7 @@ export function RestockPage({ role }: RestockPageProps) {
     retry,
   } = useProducts();
 
-  const [cards, setCards] = useState<RestockCard[]>([
-    {
-      recommendation: {
-        id: "rec-1",
-        productId: "prod-1",
-        suggestedQty: 30,
-        reason: "Sells 3.2 per day, lead time 5 days, 27 on hand",
-        status: "OPEN",
-      },
-      productName: "Wireless Mouse",
-      unit: "Piece",
-      totalStock: 27,
-      dailySales: 3.2,
-      insufficientHistory: false,
-    },
-    {
-      recommendation: {
-        id: "rec-2",
-        productId: "prod-3",
-        suggestedQty: 75,
-        reason: "Sells 7.1 per day, lead time 2 days, 35 on hand",
-        status: "OPEN",
-      },
-      productName: "Bottled Water",
-      unit: "Carton",
-      totalStock: 35,
-      dailySales: 7.1,
-      insufficientHistory: false,
-    },
-    {
-      recommendation: {
-        id: "rec-3",
-        productId: "prod-5",
-        suggestedQty: 20,
-        reason: "Not enough sales history to generate a reliable forecast",
-        status: "OPEN",
-      },
-      productName: "Cleaning Liquid",
-      unit: "Bottle",
-      totalStock: 5,
-      dailySales: 0,
-      insufficientHistory: true,
-    },
-  ]);
+  const [cards, setCards] = useState<RestockCard[]>([]);
   const [approvalId, setApprovalId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [dismissalId, setDismissalId] = useState("");

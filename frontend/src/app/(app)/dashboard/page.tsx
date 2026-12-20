@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { ExecutiveDashboard } from "@/components/dashboard/ExecutiveDashboard";
+import { ExecutiveDashboardContainer } from "@/components/dashboard/ExecutiveDashboardContainer";
 import { getBusinessStatus, getRole } from "@/lib/session";
 
 // Owner: Ezbel
@@ -17,5 +17,5 @@ export default async function DashboardPage() {
     );
   }
 
-  return <ExecutiveDashboard role={role} />;
+  return <ExecutiveDashboardContainer role={role} />;
 }

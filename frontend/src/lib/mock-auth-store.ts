@@ -34,69 +34,7 @@ interface TempCredentialRecord {
   resetRequestId?: string;
 }
 
-const INITIAL_RESET_REQUESTS: PasswordResetRequest[] = [
-  {
-    id: "pwr-1",
-    requestCode: "#PWR-2026-104",
-    businessId: "biz-addis-trading",
-    businessName: "Addis Trading & Distribution PLC",
-    ownerName: "Dawit Bekele",
-    ownerEmail: "dawit@addistrading.et",
-    requestedAt: "2026-12-18T18:10:00Z",
-    status: "PENDING",
-    note: "Owner requested password reset via Forgot Password page.",
-  },
-  {
-    id: "pwr-2",
-    requestCode: "#PWR-2026-103",
-    businessId: "biz-ethio-industrial",
-    businessName: "Ethio Industrial Supplies Ltd",
-    ownerName: "Yohannes Alemu",
-    ownerEmail: "y.alemu@ethioindustrial.com",
-    requestedAt: "2026-12-18T11:25:00Z",
-    status: "APPROVED",
-    reviewedAt: "2026-12-18T11:40:00Z",
-    expiresAt: new Date(Date.now() + 45 * 60 * 1000).toISOString(),
-    note: "Identity verified by Super Admin. Awaiting owner password change.",
-  },
-  {
-    id: "pwr-3",
-    requestCode: "#PWR-2026-102",
-    businessId: "biz-sheger-pharma",
-    businessName: "Sheger Pharmaceuticals S.C.",
-    ownerName: "Hanna Girma",
-    ownerEmail: "hgirma@shegerpharma.et",
-    requestedAt: "2026-12-16T09:15:00Z",
-    status: "COMPLETED",
-    reviewedAt: "2026-12-16T09:45:00Z",
-    completedAt: "2026-12-16T10:12:00Z",
-  },
-  {
-    id: "pwr-4",
-    requestCode: "#PWR-2026-101",
-    businessId: "biz-gonder-market",
-    businessName: "Gonder Market Traders Assoc.",
-    ownerName: "Mulugeta Tadesse",
-    ownerEmail: "mulugeta@gondermarket.et",
-    requestedAt: "2026-12-15T14:00:00Z",
-    status: "REJECTED",
-    reviewedAt: "2026-12-15T14:50:00Z",
-    note: "Business account currently suspended — verify standing first.",
-  },
-  {
-    id: "pwr-5",
-    requestCode: "#PWR-2026-099",
-    businessId: "biz-ethio-industrial",
-    businessName: "Ethio Industrial Supplies Ltd",
-    ownerName: "Yohannes Alemu",
-    ownerEmail: "y.alemu@ethioindustrial.com",
-    requestedAt: "2026-12-12T08:00:00Z",
-    status: "EXPIRED",
-    reviewedAt: "2026-12-12T08:15:00Z",
-    expiresAt: "2026-12-12T09:15:00Z",
-    note: "Temporary password expired after 1 hour without being used.",
-  },
-];
+const INITIAL_RESET_REQUESTS: PasswordResetRequest[] = [];
 
 let cachedRequestsRaw: string | null = null;
 let cachedRequests: PasswordResetRequest[] = INITIAL_RESET_REQUESTS;

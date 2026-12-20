@@ -49,8 +49,28 @@ function parseSessionPayload(raw: unknown): AuthSession | null {
     }
   }
 
+  const rawUserName =
+    typeof user.name === "string"
+      ? user.name
+      : typeof user.fullName === "string"
+        ? user.fullName
+        : typeof data.userName === "string"
+          ? data.userName
+          : typeof data.name === "string"
+            ? data.name
+            : undefined;
+
+  const rawLocationId =
+    typeof user.locationId === "string"
+      ? user.locationId
+      : typeof data.locationId === "string"
+        ? data.locationId
+        : null;
+
   return {
     role: rawRole,
+    userName: rawUserName?.trim() || undefined,
+    locationId: rawLocationId,
     mustChangePassword: Boolean(
       user.mustChangePassword ?? data.mustChangePassword,
     ),

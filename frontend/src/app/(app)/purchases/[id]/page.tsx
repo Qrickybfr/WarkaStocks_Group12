@@ -2,7 +2,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { PurchaseDetailView } from "@/components/purchases/PurchaseDetailView";
+import { PurchaseDetailContainer } from "@/components/purchases/PurchaseDetailContainer";
 
 export default async function Page({
   params,
@@ -10,21 +10,6 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-
-  async function handleIssue() {
-    "use server";
-    // TODO: connect to POST /purchases/[id]/issue API
-  }
-
-  async function handleCancel() {
-    "use server";
-    // TODO: connect to POST /purchases/[id]/cancel API
-  }
-
-  async function handleReceive() {
-    "use server";
-    // TODO: connect to POST /purchases/[id]/receive API
-  }
 
   return (
     <div>
@@ -41,15 +26,7 @@ export default async function Page({
         }
       />
 
-      <PurchaseDetailView
-        purchaseOrder={null}
-        supplier={null}
-        products={[]}
-        locations={[]}
-        onIssue={handleIssue}
-        onCancel={handleCancel}
-        onReceive={handleReceive}
-      />
+      <PurchaseDetailContainer poId={id} />
     </div>
   );
 }

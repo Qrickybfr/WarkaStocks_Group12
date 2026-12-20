@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SettingsDirtyProvider } from "@/components/settings/SettingsDirtyContext";
 import { SettingsTabs } from "@/components/settings/SettingsTabs";
 
 export default function SettingsLayout({
@@ -7,13 +8,15 @@ export default function SettingsLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <PageHeader
-        title="Settings"
-        description="Manage your workspace profile, team members, inventory rules, and security preferences."
-      />
-      <SettingsTabs />
-      {children}
-    </div>
+    <SettingsDirtyProvider>
+      <div>
+        <PageHeader
+          title="Settings"
+          description="Manage your business profile, branches, team access, stock defaults, and account."
+        />
+        <SettingsTabs />
+        {children}
+      </div>
+    </SettingsDirtyProvider>
   );
 }

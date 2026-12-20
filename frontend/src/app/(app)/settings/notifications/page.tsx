@@ -1,8 +1,7 @@
-import { NotificationsSettings } from "@/components/settings/NotificationsSettings";
+import { redirect } from "next/navigation";
 import { requireOwnerSettingsAccess } from "@/components/settings/require-owner-access";
 
-// Owner: Ezbel
 export default async function NotificationsSettingsPage() {
   await requireOwnerSettingsAccess();
-  return <NotificationsSettings />;
+  redirect("/settings/inventory");
 }

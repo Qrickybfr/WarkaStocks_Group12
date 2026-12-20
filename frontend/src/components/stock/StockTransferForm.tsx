@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 type StockTransferFormProps = {
   products: Product[];
   locations: Location[];
+  lockedFromLocationId?: string | null;
   onSubmit: (data: {
     productId: string;
     fromLocationId: string;
@@ -21,6 +22,7 @@ type StockTransferFormProps = {
 export function StockTransferForm({
   products,
   locations,
+  lockedFromLocationId = null,
   onSubmit,
 }: StockTransferFormProps) {
   const [productId, setProductId] = useState("");
@@ -31,19 +33,25 @@ export function StockTransferForm({
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const effectiveFromLocationId =
+    lockedFromLocationId ??
+    (fromLocationId && locations.some((l) => l.id === fromLocationId)
+      ? fromLocationId
+      : (locations[0]?.id ?? ""));
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
     const parsedQuantity = Number(quantity);
 
-    if (!productId || !fromLocationId || !toLocationId) {
-      setError("Please select a product and both locations.");
+    if (!productId || !effectiveFromLocationId || !toLocationId) {
+      setError("Please select a product and both branches.");
       return;
     }
 
-    if (fromLocationId === toLocationId) {
-      setError("Source and destination locations must be different.");
+    if (effectiveFromLocationId === toLocationId) {
+      setError("Source and destination branches must be different.");
       return;
     }
 
@@ -57,7 +65,7 @@ export function StockTransferForm({
     try {
       onSubmit({
         productId,
-        fromLocationId,
+        fromLocationId: effectiveFromLocationId,
         toLocationId,
         quantity: parsedQuantity,
         reason,
@@ -89,11 +97,12 @@ export function StockTransferForm({
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium">From location</label>
+        <label className="mb-1 block text-sm font-medium">From branch</label>
         <select
-          value={fromLocationId}
+          value={effectiveFromLocationId}
+          disabled={Boolean(lockedFromLocationId)}
           onChange={(event) => setFromLocationId(event.target.value)}
-          className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+          className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-75"
           required
         >
           <option value="">Select source</option>
@@ -106,7 +115,7 @@ export function StockTransferForm({
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium">To location</label>
+        <label className="mb-1 block text-sm font-medium">To branch</label>
         <select
           value={toLocationId}
           onChange={(event) => setToLocationId(event.target.value)}
@@ -115,7 +124,7 @@ export function StockTransferForm({
         >
           <option value="">Select destination</option>
           {locations
-            .filter((location) => location.id !== fromLocationId)
+            .filter((location) => location.id !== effectiveFromLocationId)
             .map((location) => (
               <option key={location.id} value={location.id}>
                 {location.name}

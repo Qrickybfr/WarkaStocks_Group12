@@ -39,6 +39,7 @@ export function ApplicationDetailDrawer({
   const [showDocPreview, setShowDocPreview] = useState(false);
 
   const pending = isPendingStatus(application.status);
+  const canApprove = pending || application.status === "REJECTED";
   const fullName = `${application.firstName} ${application.lastName}`.trim();
 
   return (
@@ -274,7 +275,7 @@ export function ApplicationDetailDrawer({
             )}
           </section>
 
-          {confirmAction === "approve" && pending && (
+          {confirmAction === "approve" && canApprove && (
             <div
               role="alertdialog"
               aria-labelledby="confirm-approve-title"
@@ -386,14 +387,26 @@ export function ApplicationDetailDrawer({
               </Button>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-[#667085]">
                 Decision recorded:{" "}
                 <strong className="text-[#101828]">{application.status}</strong>
               </span>
-              <Button type="button" variant="outline" onClick={onClose}>
-                Close
-              </Button>
+              <div className="flex items-center gap-2">
+                {application.status === "REJECTED" && (
+                  <Button
+                    type="button"
+                    onClick={() => setConfirmAction("approve")}
+                    className="min-h-10 bg-[#0d3b29] text-xs font-semibold text-white hover:bg-primary"
+                  >
+                    <Check className="size-3.5" />
+                    <span>Approve Application</span>
+                  </Button>
+                )}
+                <Button type="button" variant="outline" onClick={onClose}>
+                  Close
+                </Button>
+              </div>
             </div>
           )}
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Building2, Check, ChevronDown, MapPin, X } from "lucide-react";
+import { Building2, Check, ChevronDown, MapPin, Phone, X } from "lucide-react";
 import { useForm } from "react-hook-form";
 import type { BusinessLocationItem } from "@/components/settings/business-settings-data";
 import { Button } from "@/components/ui/button";
@@ -32,12 +32,14 @@ export function LocationModal({
           name: editingLocation.name,
           type: editingLocation.type,
           address: editingLocation.address,
+          phone: editingLocation.phone ?? "",
           isPrimary: editingLocation.isPrimary,
         }
       : {
           name: "",
           type: "SHOWROOM",
           address: "",
+          phone: "",
           isPrimary: false,
         },
   });
@@ -56,11 +58,11 @@ export function LocationModal({
               id="location-modal-title"
               className="text-base font-bold text-[#101828]"
             >
-              {editingLocation ? "Edit Business Location" : "Add Business Location"}
+              {editingLocation ? "Edit Branch" : "Add Branch"}
             </h3>
             <p className="mt-0.5 text-xs text-[#667085]">
               {editingLocation
-                ? "Update branch details or designate it as your primary location."
+                ? "Update branch details."
                 : "Register a new showroom or storage depot for your business."}
             </p>
           </div>
@@ -131,9 +133,7 @@ export function LocationModal({
           </div>
 
           <div>
-            <Label htmlFor="loc-address">
-              Address <span className="text-destructive">*</span>
-            </Label>
+            <Label htmlFor="loc-address">Address</Label>
             <div className="relative mt-1.5">
               <MapPin
                 className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#98a2b3]"
@@ -142,7 +142,7 @@ export function LocationModal({
               <Input
                 id="loc-address"
                 type="text"
-                placeholder="Sub-city, Woreda, Street or Plot"
+                placeholder="Sub-city, Woreda, Street or Plot (optional)"
                 aria-invalid={!!errors.address}
                 className="bg-card pl-10"
                 {...register("address")}
@@ -151,6 +151,29 @@ export function LocationModal({
             {errors.address && (
               <p className="mt-1 text-xs text-destructive">
                 {errors.address.message}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="loc-phone">Phone</Label>
+            <div className="relative mt-1.5">
+              <Phone
+                className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#98a2b3]"
+                aria-hidden="true"
+              />
+              <Input
+                id="loc-phone"
+                type="tel"
+                placeholder="+251 91 234 5678 (optional)"
+                aria-invalid={!!errors.phone}
+                className="bg-card pl-10"
+                {...register("phone")}
+              />
+            </div>
+            {errors.phone && (
+              <p className="mt-1 text-xs text-destructive">
+                {errors.phone.message}
               </p>
             )}
           </div>

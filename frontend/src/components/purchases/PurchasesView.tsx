@@ -12,6 +12,7 @@ import { SupplierSelect } from "@/components/suppliers/SupplierSelect";
 import { DataTable, type Column } from "@/components/tables/DataTable";
 import { Pagination } from "@/components/tables/Pagination";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
@@ -318,26 +319,26 @@ export function PurchasesView({
 
             <div>
               <Label htmlFor="po-expected-from">Expected from</Label>
-              <Input
+              <DatePicker
                 id="po-expected-from"
-                type="date"
                 value={filters.expectedFrom}
-                onChange={(e) =>
-                  updateFilters({ ...filters, expectedFrom: e.target.value })
+                onChange={(val) =>
+                  updateFilters({ ...filters, expectedFrom: val })
                 }
+                placeholder="From date"
                 className="mt-1.5"
               />
             </div>
 
             <div>
               <Label htmlFor="po-expected-to">Expected to</Label>
-              <Input
+              <DatePicker
                 id="po-expected-to"
-                type="date"
                 value={filters.expectedTo}
-                onChange={(e) =>
-                  updateFilters({ ...filters, expectedTo: e.target.value })
+                onChange={(val) =>
+                  updateFilters({ ...filters, expectedTo: val })
                 }
+                placeholder="To date"
                 className="mt-1.5"
               />
             </div>

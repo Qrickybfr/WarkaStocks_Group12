@@ -2,14 +2,9 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { NewPurchaseForm } from "@/components/purchases/NewPurchaseForm";
+import { NewPurchaseContainer } from "@/components/purchases/NewPurchaseContainer";
 
 export default function Page() {
-  async function handleSaveDraft() {
-    "use server";
-    // TODO: connect to POST /purchases API
-  }
-
   return (
     <div>
       <PageHeader
@@ -25,11 +20,7 @@ export default function Page() {
         }
       />
 
-      <NewPurchaseForm
-        suppliers={[]}
-        products={[]}
-        onSaveDraft={handleSaveDraft}
-      />
+      <NewPurchaseContainer />
     </div>
   );
 }

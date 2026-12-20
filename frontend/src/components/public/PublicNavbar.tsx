@@ -16,7 +16,11 @@ const PUBLIC_NAV_LINKS = [
   { label: "Contact", href: "/contact", sectionId: null },
 ] as const;
 
-export function PublicNavbar() {
+export function PublicNavbar({
+  dashboardHref = null,
+}: {
+  dashboardHref?: string | null;
+}) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("home");
@@ -132,20 +136,32 @@ export function PublicNavbar() {
         </nav>
 
         <div className="hidden items-center gap-5 md:flex">
-          <Link
-            href="/select-role"
-            className="text-sm font-medium text-foreground transition-colors hover:text-primary"
-          >
-            Log In
-          </Link>
+          {dashboardHref ? (
+            <Link
+              href={dashboardHref}
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+            >
+              <span>Dashboard</span>
+              <ArrowRight className="size-4" />
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/select-role"
+                className="text-sm font-medium text-foreground transition-colors hover:text-primary"
+              >
+                Log In
+              </Link>
 
-          <Link
-            href="/select-role"
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
-          >
-            <span>Get Started</span>
-            <ArrowRight className="size-4" />
-          </Link>
+              <Link
+                href="/select-role"
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+              >
+                <span>Get Started</span>
+                <ArrowRight className="size-4" />
+              </Link>
+            </>
+          )}
         </div>
 
         <button
@@ -194,22 +210,35 @@ export function PublicNavbar() {
           </nav>
 
           <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
-            <Link
-              href="/select-role"
-              onClick={() => setMobileOpen(false)}
-              className="flex h-11 items-center justify-center rounded-full border border-input bg-card text-sm font-medium text-foreground hover:bg-muted"
-            >
-              Log In
-            </Link>
+            {dashboardHref ? (
+              <Link
+                href={dashboardHref}
+                onClick={() => setMobileOpen(false)}
+                className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                <span>Dashboard</span>
+                <ArrowRight className="size-4" />
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/select-role"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex h-11 items-center justify-center rounded-full border border-input bg-card text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  Log In
+                </Link>
 
-            <Link
-              href="/select-role"
-              onClick={() => setMobileOpen(false)}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-            >
-              <span>Get Started</span>
-              <ArrowRight className="size-4" />
-            </Link>
+                <Link
+                  href="/select-role"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                >
+                  <span>Get Started</span>
+                  <ArrowRight className="size-4" />
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

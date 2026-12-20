@@ -1,8 +1,9 @@
+// Owner: Lensa
 import { redirect } from "next/navigation";
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { ReportsContainer } from "@/components/reports/ReportsContainer";
 import { getRole } from "@/lib/session";
 
-// Owner: Lensa
 export default async function Page({
   searchParams,
 }: {
@@ -14,33 +15,24 @@ export default async function Page({
     redirect("/forbidden");
   }
 
+  const expectedView = role === "STOREKEEPER" ? "stock" : "sales";
   const { view } = await searchParams;
-  if (role === "STOREKEEPER" && view === "sales") {
-    redirect("/forbidden");
+  if (view !== expectedView) {
+    redirect(`/reports?view=${expectedView}`);
   }
-  if (role === "SALES_REP" && view === "stock") {
-    redirect("/forbidden");
-  }
-
-  const activeView =
-    view === "stock" || view === "sales"
-      ? view
-      : role === "STOREKEEPER"
-        ? "stock"
-        : "sales";
 
   return (
-    <PlaceholderPage
-      title={activeView === "stock" ? "Stock Report" : "Sales Report"}
-      description={
-        activeView === "stock" ? "Stock reports." : "Sales reports."
-      }
-      owner="Lensa"
-      roles={activeView === "stock" ? "Storekeeper" : "Sales Rep"}
-      items={[
-        "Date range filter, charts and a table",
-        "Export to CSV and PDF buttons",
-      ]}
-    />
+    <div>
+      <PageHeader
+        title={expectedView === "stock" ? "Stock report" : "Sales report"}
+        description={
+          expectedView === "stock"
+            ? "Inventory levels, low-stock items, and valuation across locations."
+            : "Sales revenue, order volume, and top-selling products."
+        }
+      />
+
+      <ReportsContainer view={expectedView} />
+    </div>
   );
 }

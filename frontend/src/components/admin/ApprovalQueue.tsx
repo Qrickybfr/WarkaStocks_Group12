@@ -2,45 +2,39 @@
 
 import {
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eye,
   Inbox,
   Search,
   X,
 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { ApplicationDetailDrawer } from "@/components/admin/ApplicationDetailDrawer";
 import {
   ApprovalQueueError,
   ApprovalQueueSkeleton,
 } from "@/components/admin/ApprovalQueueStates";
-import { ApprovalStats } from "@/components/admin/ApprovalStats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  getServerApplicationsSnapshot,
   isPendingStatus,
-  loadApplications,
-  subscribeApplications,
-  updateApplicationStatusInStore,
   type ApprovalQueueStatus,
   type BusinessApplicationRecord,
 } from "@/lib/business-applications-store";
+import { getErrorMessage } from "@/lib/errors";
+import {
+  useAdminApplications,
+  useUpdateBusinessApproval,
+} from "@/lib/hooks/platform/use-admin";
 import { cn } from "@/lib/utils";
 
 type StatusFilter =
-  | "PENDING_ALL"
   | "ALL"
-  | "AWAITING_REVIEW"
-  | "PENDING_MOTI"
-  | "IN_REVIEW"
+  | "UNDER_REVIEW"
   | "APPROVED"
-  | "REJECTED";
-
-type DateFilter = "7D" | "30D" | "ALL";
+  | "REJECTED"
+  | "SUSPENDED";
 
 const STATUS_BADGE: Record<
   ApprovalQueueStatus,
@@ -79,18 +73,16 @@ const STATUS_BADGE: Record<
 };
 
 export function ApprovalQueue() {
-  const applications = useSyncExternalStore(
-    subscribeApplications,
-    loadApplications,
-    getServerApplicationsSnapshot,
-  );
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const applicationsQuery = useAdminApplications();
+  const updateApproval = useUpdateBusinessApproval();
+  const applications = applicationsQuery.data ?? [];
+  const isLoading = applicationsQuery.isLoading;
+  const errorMessage = applicationsQuery.isError
+    ? getErrorMessage(applicationsQuery.error)
+    : null;
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [countryFilter, setCountryFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("PENDING_ALL");
-  const [dateFilter, setDateFilter] = useState<DateFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
 
   const [selectedApp, setSelectedApp] =
     useState<BusinessApplicationRecord | null>(null);
@@ -100,83 +92,55 @@ export function ApprovalQueue() {
   } | null>(null);
 
   function handleRetry() {
-    setErrorMessage(null);
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 400);
+    void applicationsQuery.refetch();
   }
 
-  function handleApprove(app: BusinessApplicationRecord) {
+  async function handleApprove(app: BusinessApplicationRecord) {
     try {
-      updateApplicationStatusInStore(app.id, "APPROVED");
+      await updateApproval.mutateAsync({ id: app.id, status: "APPROVED" });
       setSelectedApp(null);
       setFeedback({
         tone: "success",
-        message: `${app.legalCompanyName} has been approved and removed from the pending queue.`,
+        message: `${app.legalCompanyName} has been approved.`,
       });
-    } catch {
+    } catch (err) {
       setFeedback({
         tone: "error",
-        message: `Failed to approve ${app.legalCompanyName}. Please try again.`,
+        message: getErrorMessage(err),
       });
     }
   }
 
-  function handleReject(app: BusinessApplicationRecord) {
+  async function handleReject(app: BusinessApplicationRecord) {
     try {
-      updateApplicationStatusInStore(app.id, "REJECTED");
+      await updateApproval.mutateAsync({ id: app.id, status: "REJECTED" });
       setSelectedApp(null);
       setFeedback({
         tone: "success",
-        message: `${app.legalCompanyName} has been rejected and removed from the pending queue.`,
+        message: `${app.legalCompanyName} has been rejected.`,
       });
-    } catch {
+    } catch (err) {
       setFeedback({
         tone: "error",
-        message: `Failed to reject ${app.legalCompanyName}. Please try again.`,
+        message: getErrorMessage(err),
       });
     }
   }
 
-  function handleExportCsv(rows: BusinessApplicationRecord[]) {
+  async function handleStatusChange(
+    app: BusinessApplicationRecord,
+    status: ApprovalQueueStatus,
+  ) {
     try {
-      const header = [
-        "Application Code",
-        "Business Name",
-        "Applicant",
-        "Email",
-        "Trade License",
-        "Country",
-        "Status",
-      ];
-      const csvLines = [
-        header.join(","),
-        ...rows.map((r) =>
-          [
-            r.applicationCode,
-            `"${r.legalCompanyName.replaceAll('"', '""')}"`,
-            `"${r.firstName} ${r.lastName}"`,
-            r.workEmail,
-            r.tradeLicenseNumber ?? "N/A",
-            r.country,
-            r.status,
-          ].join(","),
-        ),
-      ];
-      const blob = new Blob([csvLines.join("\n")], {
-        type: "text/csv;charset=utf-8;",
+      await updateApproval.mutateAsync({ id: app.id, status });
+      setFeedback({
+        tone: "success",
+        message: `${app.legalCompanyName} status updated to ${STATUS_BADGE[status].label}.`,
       });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "warka-approval-queue.csv";
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch {
+    } catch (err) {
       setFeedback({
         tone: "error",
-        message: "Unable to export CSV in this browser context.",
+        message: getErrorMessage(err),
       });
     }
   }
@@ -189,27 +153,13 @@ export function ApprovalQueue() {
     return <ApprovalQueueError message={errorMessage} onRetry={handleRetry} />;
   }
 
-  const countries = Array.from(new Set(applications.map((a) => a.country)));
-  const pendingCount = applications.filter((a) =>
-    isPendingStatus(a.status),
-  ).length;
-  const approvedCount = applications.filter(
-    (a) => a.status === "APPROVED",
-  ).length;
-  const flaggedCount = applications.filter(
-    (a) => a.flagged || a.status === "REJECTED",
-  ).length;
-
   const filteredApplications = applications.filter((app) => {
     const matchesStatus =
       statusFilter === "ALL"
         ? true
-        : statusFilter === "PENDING_ALL"
+        : statusFilter === "UNDER_REVIEW"
           ? isPendingStatus(app.status)
           : app.status === statusFilter;
-
-    const matchesCountry =
-      countryFilter === "ALL" || app.country === countryFilter;
 
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
@@ -219,39 +169,19 @@ export function ApprovalQueue() {
       `${app.firstName} ${app.lastName}`.toLowerCase().includes(q) ||
       (app.tradeLicenseNumber ?? "").toLowerCase().includes(q);
 
-    const matchesDate = (() => {
-      if (dateFilter === "ALL") return true;
-      const submittedMs = Date.parse(app.submittedAt);
-      if (Number.isNaN(submittedMs)) return true;
-      const days = dateFilter === "7D" ? 7 : 30;
-      const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-      return submittedMs >= cutoff;
-    })();
-
-    return matchesStatus && matchesCountry && matchesQuery && matchesDate;
+    return matchesStatus && matchesQuery;
   });
 
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
-            Platform Verification / Merchant Approvals
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#101828]">
-            Pending Merchant Verification Requests
-          </h1>
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#667085] sm:text-sm">
-            Review applicant credentials, verify trade registrations, and audit
-            submitted business applications.
-          </p>
-        </div>
-
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#bce3ce] bg-success-soft px-3.5 py-1.5 text-xs font-semibold text-success">
-          <span className="size-2 rounded-full bg-success" />
-          <span>Registry Synced: 4m ago</span>
-        </span>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          Approval Queue
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Review and manage business registration applications.
+        </p>
       </div>
 
       {/* Action Feedback Banner */}
@@ -280,89 +210,48 @@ export function ApprovalQueue() {
         </div>
       )}
 
-      {/* 3 Summary Cards */}
-      <ApprovalStats
-        pendingCount={pendingCount}
-        approvedCount={approvedCount}
-        flaggedCount={flaggedCount}
-      />
-
       {/* Filter Toolbar */}
-      <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#eaecf0] bg-card p-3 shadow-2xs">
-        <div className="relative w-full min-w-0 sm:min-w-[210px] sm:flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xs">
+        <div className="relative w-full min-w-0 sm:max-w-xs">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#98a2b3]"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by business name, license #..."
+            placeholder="Search business or applicant..."
             aria-label="Search applications"
-            className="h-9 bg-[#f8f9fc] pl-8 text-xs"
+            className="pl-9"
           />
         </div>
 
-        <div className="relative w-full sm:w-auto">
-          <select
-            value={countryFilter}
-            onChange={(e) => setCountryFilter(e.target.value)}
-            aria-label="Filter by country"
-            className="h-9 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3 pr-8 text-xs font-medium text-[#344054] outline-none focus:border-primary sm:w-auto"
-          >
-            <option value="ALL">All Countries</option>
-            {countries.map((country) => (
-              <option key={country} value={country}>
-                {country}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#667085]" />
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { value: "ALL", label: "All" },
+              { value: "UNDER_REVIEW", label: "Under Review" },
+              { value: "APPROVED", label: "Approved" },
+              { value: "REJECTED", label: "Rejected" },
+              { value: "SUSPENDED", label: "Suspended" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.value}
+              type="button"
+              onClick={() => setStatusFilter(tab.value)}
+              className={cn(
+                "min-h-9 cursor-pointer rounded-lg px-3 text-xs font-medium transition-colors",
+                statusFilter === tab.value
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-input bg-card text-muted-foreground hover:bg-muted",
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
-
-        <div className="relative w-full sm:w-auto">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            aria-label="Filter by status"
-            className="h-9 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3 pr-8 text-xs font-medium text-[#344054] outline-none focus:border-primary sm:w-auto"
-          >
-            <option value="PENDING_ALL">Status: Pending Review</option>
-            <option value="ALL">Status: All Applications</option>
-            <option value="AWAITING_REVIEW">Awaiting Review</option>
-            <option value="PENDING_MOTI">Pending MOTI</option>
-            <option value="IN_REVIEW">In Review</option>
-            <option value="APPROVED">Approved</option>
-            <option value="REJECTED">Rejected</option>
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#667085]" />
-        </div>
-
-        <div className="relative w-full sm:w-auto">
-          <select
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value as DateFilter)}
-            aria-label="Filter by date range"
-            className="h-9 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3 pr-8 text-xs font-medium text-[#344054] outline-none focus:border-primary sm:w-auto"
-          >
-            <option value="ALL">All Dates</option>
-            <option value="7D">Last 7 Days</option>
-            <option value="30D">Last 30 Days</option>
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#667085]" />
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => handleExportCsv(filteredApplications)}
-          className="h-9 w-full gap-1.5 px-3 text-xs font-semibold text-[#344054] sm:w-auto"
-        >
-          <Download className="size-3.5" />
-          <span>Export CSV</span>
-        </Button>
       </div>
 
       {/* Verification Queue Table */}
@@ -390,26 +279,18 @@ export function ApprovalQueue() {
               No applications in this view
             </h3>
             <p className="mt-1 max-w-sm text-xs text-[#667085]">
-              {searchQuery ||
-              countryFilter !== "ALL" ||
-              statusFilter !== "PENDING_ALL" ||
-              dateFilter !== "ALL"
+              {searchQuery || statusFilter !== "ALL"
                 ? "No merchant applications match your active filters."
                 : "All pending business registrations have been reviewed."}
             </p>
-            {(searchQuery ||
-              countryFilter !== "ALL" ||
-              statusFilter !== "PENDING_ALL" ||
-              dateFilter !== "ALL") && (
+            {(searchQuery || statusFilter !== "ALL") && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   setSearchQuery("");
-                  setCountryFilter("ALL");
-                  setStatusFilter("PENDING_ALL");
-                  setDateFilter("ALL");
+                  setStatusFilter("ALL");
                 }}
                 className="mt-4"
               >
@@ -494,22 +375,64 @@ export function ApprovalQueue() {
                       </td>
 
                       <td className="px-5 py-3.5 text-right sm:px-6">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedApp(app);
-                          }}
-                          aria-label={`Review ${app.legalCompanyName}`}
-                          className={cn(
-                            "inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors",
-                            selected
-                              ? "bg-secondary text-primary"
-                              : "text-[#667085] hover:bg-secondary hover:text-primary",
-                          )}
-                        >
-                          <Eye className="size-4" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {app.status === "APPROVED" ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleStatusChange(app, "SUSPENDED");
+                              }}
+                              className="h-7 px-2 text-[11px] text-danger hover:bg-danger-soft"
+                            >
+                              Suspend
+                            </Button>
+                          ) : app.status === "SUSPENDED" ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleStatusChange(app, "APPROVED");
+                              }}
+                              className="h-7 px-2 text-[11px] text-success hover:bg-success-soft"
+                            >
+                              Reactivate
+                            </Button>
+                          ) : app.status === "REJECTED" ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleStatusChange(app, "APPROVED");
+                              }}
+                              className="h-7 px-2 text-[11px] text-success hover:bg-success-soft"
+                            >
+                              Approve
+                            </Button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedApp(app);
+                            }}
+                            aria-label={`Review ${app.legalCompanyName}`}
+                            className={cn(
+                              "inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors",
+                              selected
+                                ? "bg-secondary text-primary"
+                                : "text-[#667085] hover:bg-secondary hover:text-primary",
+                            )}
+                          >
+                            <Eye className="size-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

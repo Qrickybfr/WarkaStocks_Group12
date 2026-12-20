@@ -1,10 +1,11 @@
 "use client";
 
-import { Bell, LogOut, Menu, Search } from "lucide-react";
+import { ArrowLeft, Bell, Building2, LogOut, Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { logoutSession } from "@/components/auth/auth-api";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
 import { ROLE_LABEL } from "@/lib/permissions";
 import type { Role } from "@/types/platform";
 
@@ -20,6 +21,14 @@ export function Header({
   const router = useRouter();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const {
+    branches,
+    mode,
+    currentBranchId,
+    currentBranch,
+    canChooseBranch,
+    setCurrentBranch,
+  } = useBranches();
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -51,6 +60,51 @@ export function Header({
       </div>
 
       <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-3">
+        {role === "BUSINESS_ADMIN" && (
+          <Link
+            href="/"
+            aria-label="Go to home page"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:px-3"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Home</span>
+          </Link>
+        )}
+
+        {role !== "SUPER_ADMIN" && mode === "multi" && (
+          canChooseBranch && role !== "BUSINESS_ADMIN" ? (
+            <label className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground">
+              <Building2
+                className="size-3.5 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span className="hidden text-muted-foreground sm:inline">
+                Working at:
+              </span>
+              <select
+                aria-label="Working at branch"
+                value={currentBranchId ?? ""}
+                onChange={(e) => setCurrentBranch(e.target.value || null)}
+                className="bg-transparent text-xs font-semibold text-foreground outline-none"
+              >
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : !canChooseBranch && currentBranch ? (
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-foreground">
+              <Building2
+                className="size-3.5 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span>{currentBranch.name}</span>
+            </span>
+          ) : null
+        )}
+
         {role !== "SUPER_ADMIN" && businessName && (
           <span className="hidden items-center rounded-full bg-success-soft px-3 py-1 text-xs font-medium text-success md:inline-flex">
             {businessName}
@@ -59,8 +113,8 @@ export function Header({
 
         {role === "SUPER_ADMIN" ? (
           <Link
-            href="/admin/businesses?tab=password-resets"
-            aria-label="Notifications"
+            href="/admin/messages"
+            aria-label="Business messages"
             className="relative flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent sm:size-11"
           >
             <Bell className="size-5" />

@@ -2,23 +2,37 @@
 
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  RECENT_ORDERS,
-  type RecentOrderRow,
-} from "@/components/dashboard/dashboard-data";
+import { type RecentOrderRow } from "@/components/dashboard/dashboard-data";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Input } from "@/components/ui/input";
+import { formatMoney } from "@/lib/formatters";
+import { useCustomers } from "@/lib/hooks/commerce/use-customers";
+import { useOrders } from "@/lib/hooks/commerce/use-orders";
 import { cn } from "@/lib/utils";
 
 type StatusFilter = "ALL" | RecentOrderRow["status"];
 
 export function OwnerOrdersView() {
+  const ordersQuery = useOrders();
+  const customersQuery = useCustomers();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
 
+  const orders: RecentOrderRow[] = useMemo(() => {
+    const customers = customersQuery.data ?? [];
+    return (ordersQuery.data ?? []).map((order) => ({
+      orderNo: order.orderNo,
+      customer:
+        customers.find((c) => c.id === order.customerId)?.name ??
+        "Walk-in customer",
+      status: order.status === "COMPLETE" ? "FULFILLED" : "CONFIRMED",
+      amount: formatMoney(order.total),
+    }));
+  }, [ordersQuery.data, customersQuery.data]);
+
   const filteredOrders = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return RECENT_ORDERS.filter((order) => {
+    return orders.filter((order) => {
       if (statusFilter !== "ALL" && order.status !== statusFilter) {
         return false;
       }
@@ -28,18 +42,13 @@ export function OwnerOrdersView() {
         order.customer.toLowerCase().includes(query)
       );
     });
-  }, [search, statusFilter]);
+  }, [orders, search, statusFilter]);
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Orders"
         description="View-only overview of customer sales orders, amounts, and status."
-        actions={
-          <span className="inline-flex items-center rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
-            View only
-          </span>
-        }
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">

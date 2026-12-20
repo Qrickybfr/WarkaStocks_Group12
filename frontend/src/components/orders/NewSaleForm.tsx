@@ -26,6 +26,8 @@ export interface NewSaleFormProps {
   products?: Product[];
   customers?: Customer[];
   locations?: Location[];
+  lockedLocationId?: string | null;
+  isMultiBranch?: boolean;
   stock?: StockLevel[];
   isLoading?: boolean;
   loadError?: unknown;
@@ -42,6 +44,8 @@ export function NewSaleForm({
   products = [],
   customers = [],
   locations = [],
+  lockedLocationId = null,
+  isMultiBranch = false,
   stock = [],
   isLoading = false,
   loadError = null,
@@ -64,9 +68,10 @@ export function NewSaleForm({
   const [saleCompleted, setSaleCompleted] = useState(false);
 
   const effectiveLocationId =
-    selectedLocationId && locations.some((l) => l.id === selectedLocationId)
+    lockedLocationId ??
+    (selectedLocationId && locations.some((l) => l.id === selectedLocationId)
       ? selectedLocationId
-      : (locations[0]?.id ?? "");
+      : (locations[0]?.id ?? ""));
 
   const availableByProductId = useMemo(() => {
     const map: Record<string, number> = {};
@@ -232,6 +237,8 @@ export function NewSaleForm({
           <SaleSummary
             locations={locations}
             locationId={effectiveLocationId}
+            locked={Boolean(lockedLocationId)}
+            isMultiBranch={isMultiBranch}
             onChangeLocation={(nextId) => {
               setSelectedLocationId(nextId);
               setStockOverrides({});

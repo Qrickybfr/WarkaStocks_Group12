@@ -6,6 +6,9 @@ export interface BusinessLocationItem {
   name: string;
   type: LocationType;
   address: string;
+  phone?: string;
+  staffCount?: number;
+  unitsInStock?: number;
   isPrimary: boolean;
   isActive: boolean;
 }
@@ -20,71 +23,9 @@ export interface HolidayItem {
   note?: string;
 }
 
-export const INITIAL_LOCATIONS: BusinessLocationItem[] = [
-  {
-    id: "loc-1",
-    name: "Bole Main Showroom",
-    type: "SHOWROOM",
-    address: "Bole Sub-City, Woreda 03, Addis Ababa",
-    isPrimary: true,
-    isActive: true,
-  },
-  {
-    id: "loc-2",
-    name: "Akaki Central Depot",
-    type: "DEPOT",
-    address: "Akaki-Kaliti Industrial Zone, Plot 14, Addis Ababa",
-    isPrimary: false,
-    isActive: true,
-  },
-  {
-    id: "loc-3",
-    name: "Merkato Distribution Point",
-    type: "SHOWROOM",
-    address: "Addis Ketema, Merkato Block 8, Addis Ababa",
-    isPrimary: false,
-    isActive: true,
-  },
-  {
-    id: "loc-4",
-    name: "Piassa Annex Store",
-    type: "DEPOT",
-    address: "Arada Sub-City, Piassa Rd, Addis Ababa",
-    isPrimary: false,
-    isActive: false,
-  },
-];
+export const INITIAL_LOCATIONS: BusinessLocationItem[] = [];
 
-export const INITIAL_HOLIDAYS: HolidayItem[] = [
-  {
-    id: "hol-1",
-    name: "Ethiopian Christmas (Genna)",
-    date: "2027-01-07",
-    operatingStatus: "CLOSED",
-    note: "All showrooms and depots closed",
-  },
-  {
-    id: "hol-2",
-    name: "Epiphany (Timkat)",
-    date: "2027-01-19",
-    operatingStatus: "CLOSED",
-    note: "Public holiday — dispatches paused",
-  },
-  {
-    id: "hol-3",
-    name: "Annual Inventory Count Day",
-    date: "2027-02-15",
-    operatingStatus: "REDUCED_HOURS",
-    note: "Showrooms open 09:00 – 13:00 only",
-  },
-  {
-    id: "hol-4",
-    name: "Adwa Victory Day",
-    date: "2027-03-02",
-    operatingStatus: "CLOSED",
-    note: "National holiday",
-  },
-];
+export const INITIAL_HOLIDAYS: HolidayItem[] = [];
 
 export const INITIAL_RESTOCK_SETTINGS: RestockSettingsValues = {
   lowStockThreshold: 10,

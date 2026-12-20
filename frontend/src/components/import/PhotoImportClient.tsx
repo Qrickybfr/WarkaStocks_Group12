@@ -18,40 +18,15 @@ export function PhotoImportClient() {
   const [error, setError] = useState("");
   const [isReading, setIsReading] = useState(false);
 
-  function createDemoRows(): ImportItem[] {
-    return [
-      {
-        id: crypto.randomUUID(),
-        rawName: "Water",
-        name: "Bottled Water",
-        quantity: 24,
-        unit: "Carton",
-        matchedProductId: "prod-3",
-        confidence: 0.92,
-        action: "UPDATE",
-      },
-      {
-        id: crypto.randomUUID(),
-        rawName: "Cleaning liquid",
-        name: "Cleaning Liquid",
-        quantity: null,
-        unit: "Bottle",
-        matchedProductId: null,
-        confidence: 0.58,
-        action: "CREATE",
-        sku: "",
-        price: "",
-        costPrice: "",
-      },
-    ];
+  function handlePhotoSelected() {
+    setError(
+      "AI photo extraction is not connected yet. Use Enter manually below to add stock rows.",
+    );
   }
 
-  function openReview() {
+  function openManualReview() {
     const jobId = crypto.randomUUID();
-    sessionStorage.setItem(
-      `warka-import-${jobId}`,
-      JSON.stringify(createDemoRows())
-    );
+    sessionStorage.setItem(`warka-import-${jobId}`, JSON.stringify([]));
     router.push(`/ai/import/${jobId}`);
   }
 
@@ -81,8 +56,8 @@ export function PhotoImportClient() {
     setIsReading(true);
     window.setTimeout(() => {
       setIsReading(false);
-      openReview();
-    }, 900);
+      handlePhotoSelected();
+    }, 400);
   }
 
   return (
@@ -195,7 +170,7 @@ export function PhotoImportClient() {
         <Button
           type="button"
           variant="outline"
-          onClick={openReview}
+          onClick={openManualReview}
           className="relative rounded-full border-primary/40 bg-card px-5 font-semibold text-primary hover:bg-secondary/70"
         >
           <PencilLine className="size-4" aria-hidden="true" />

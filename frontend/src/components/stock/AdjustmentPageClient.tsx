@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useProducts } from "@/lib/hooks/inventory/use-products";
 import { useStock } from "@/lib/hooks/inventory/use-stocks";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
 import { StockAdjustmentForm } from "./StockAdjustmentForm";
 
 export function AdjustmentPageClient() {
   const router = useRouter();
   const { products } = useProducts();
-  const { locations, adjustStock } = useStock();
+  const { adjustStock } = useStock();
+  const { branches, mode, currentBranchId, defaultBranchId } = useBranches();
 
   function handleAdjustment(data: {
     productId: string;
@@ -42,7 +44,9 @@ export function AdjustmentPageClient() {
       <div className="rounded-lg border bg-card p-5">
         <StockAdjustmentForm
           products={products}
-          locations={locations}
+          locations={branches}
+          lockedLocationId={currentBranchId ?? defaultBranchId}
+          isMultiBranch={mode === "multi"}
           onSubmit={handleAdjustment}
         />
       </div>

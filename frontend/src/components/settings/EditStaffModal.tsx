@@ -16,17 +16,24 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import type { Location } from "@/types/platform";
 
 export function EditStaffModal({
   member,
+  branches = [],
+  isMultiBranch = false,
   onClose,
   onSaveRole,
+  onSaveBranch,
   onRequestDeactivate,
   onReactivate,
 }: {
   member: StaffMember;
+  branches?: Location[];
+  isMultiBranch?: boolean;
   onClose: () => void;
   onSaveRole: (id: string, nextRole: AssignableStaffRole) => void;
+  onSaveBranch?: (id: string, nextLocationId: string) => void;
   onRequestDeactivate: (member: StaffMember) => void;
   onReactivate: (member: StaffMember) => void;
 }) {
@@ -34,11 +41,22 @@ export function EditStaffModal({
   const [selectedRole, setSelectedRole] = useState<AssignableStaffRole>(
     member.role === "BUSINESS_ADMIN" ? "STOREKEEPER" : member.role,
   );
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(
+    member.locationId ?? branches[0]?.id ?? "",
+  );
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!isOwner && selectedRole !== member.role) {
       onSaveRole(member.id, selectedRole);
+    }
+    if (
+      !isOwner &&
+      isMultiBranch &&
+      selectedBranchId &&
+      selectedBranchId !== member.locationId
+    ) {
+      onSaveBranch?.(member.id, selectedBranchId);
     }
     onClose();
   }
@@ -125,6 +143,30 @@ export function EditStaffModal({
               <p className="mt-2 text-xs text-[#667085]">
                 {STAFF_ROLE_META[selectedRole].description}
               </p>
+
+              {isMultiBranch && (
+                <div className="mt-4">
+                  <Label htmlFor="edit-staff-branch">Branch</Label>
+                  <div className="relative mt-1.5">
+                    <select
+                      id="edit-staff-branch"
+                      value={selectedBranchId}
+                      onChange={(e) => setSelectedBranchId(e.target.value)}
+                      className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-input bg-[#f9fafb] pl-3.5 pr-9 text-sm text-foreground outline-none focus:border-primary focus:bg-card focus:ring-2 focus:ring-ring/20"
+                    >
+                      {branches.map((branch) => (
+                        <option key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

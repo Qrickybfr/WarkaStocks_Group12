@@ -2,7 +2,7 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { PurchasesView } from "@/components/purchases/PurchasesView";
+import { PurchasesContainer } from "@/components/purchases/PurchasesContainer";
 
 export default function Page() {
   return (
@@ -21,11 +21,7 @@ export default function Page() {
         }
       />
 
-      <PurchasesView
-        purchaseOrders={[]}
-        suppliers={[]}
-        products={[]}
-      />
+      <PurchasesContainer />
     </div>
   );
 }

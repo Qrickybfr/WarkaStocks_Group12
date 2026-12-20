@@ -1,203 +1,144 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { useState } from "react";
+import { BusinessProfileSettings } from "@/components/settings/BusinessProfileSettings";
 import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
-import { HolidayCalendarSection } from "@/components/settings/HolidayCalendarSection";
-import { HolidayModal } from "@/components/settings/HolidayModal";
 import { LocationModal } from "@/components/settings/LocationModal";
 import { LocationsSection } from "@/components/settings/LocationsSection";
-import { RestockSettingsSection } from "@/components/settings/RestockSettingsSection";
+import type { BusinessLocationItem } from "@/components/settings/business-settings-data";
+import { getErrorMessage } from "@/lib/errors";
+import { useStock } from "@/lib/hooks/inventory/use-stocks";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
 import {
-  INITIAL_HOLIDAYS,
-  INITIAL_LOCATIONS,
-  INITIAL_RESTOCK_SETTINGS,
-  type BusinessLocationItem,
-  type HolidayItem,
-} from "@/components/settings/business-settings-data";
-import type {
-  HolidayFormValues,
-  LocationFormValues,
-  RestockSettingsValues,
-} from "@/lib/validations/business-settings";
+  useCreateLocation,
+  useStaffUsers,
+  useUpdateLocation,
+} from "@/lib/hooks/platform/use-settings";
 import { cn } from "@/lib/utils";
+import type { LocationFormValues } from "@/lib/validations/business-settings";
 
 export function BusinessSettings() {
-  const [locations, setLocations] =
-    useState<BusinessLocationItem[]>(INITIAL_LOCATIONS);
-  const [holidays, setHolidays] = useState<HolidayItem[]>(INITIAL_HOLIDAYS);
-  const [restockSettings, setRestockSettings] =
-    useState<RestockSettingsValues>(INITIAL_RESTOCK_SETTINGS);
+  const { allLocations, mode } = useBranches();
+  const staffQuery = useStaffUsers();
+  const { stockLevels } = useStock();
+  const createLocation = useCreateLocation();
+  const updateLocation = useUpdateLocation();
+
+  const locations: BusinessLocationItem[] = allLocations.map((loc, idx) => {
+    const staffCount = (staffQuery.data ?? []).filter(
+      (u) => u.locationId === loc.id && u.isActive,
+    ).length;
+    const unitsInStock = stockLevels
+      .filter((s) => s.locationId === loc.id)
+      .reduce((acc, s) => acc + s.quantity, 0);
+    return {
+      id: loc.id,
+      name: loc.name,
+      type: loc.type,
+      address: loc.address ?? "",
+      phone: loc.phone ?? "",
+      staffCount,
+      unitsInStock,
+      isPrimary: idx === 0,
+      isActive: loc.isActive !== false,
+    };
+  });
 
   const [locationModal, setLocationModal] = useState<{
     open: boolean;
     editing: BusinessLocationItem | null;
   }>({ open: false, editing: null });
 
-  const [holidayModal, setHolidayModal] = useState<{
-    open: boolean;
-    editing: HolidayItem | null;
-  }>({ open: false, editing: null });
-
-  const [confirmState, setConfirmState] = useState<
-    | { kind: "deactivate-location"; target: BusinessLocationItem }
-    | { kind: "delete-holiday"; target: HolidayItem }
-    | null
-  >(null);
+  const [confirmTarget, setConfirmTarget] =
+    useState<BusinessLocationItem | null>(null);
 
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
     message: string;
   } | null>(null);
 
-  function handleSaveLocation(values: LocationFormValues) {
-    if (locationModal.editing) {
-      const targetId = locationModal.editing.id;
-      setLocations((prev) =>
-        prev.map((item) => {
-          if (item.id === targetId) {
-            return {
-              ...item,
-              name: values.name.trim(),
-              type: values.type,
-              address: values.address.trim(),
-              isPrimary: values.isPrimary,
-            };
-          }
-          return values.isPrimary ? { ...item, isPrimary: false } : item;
-        }),
-      );
-      setFeedback({
-        tone: "success",
-        message: `Updated location "${values.name.trim()}".`,
-      });
-    } else {
-      const created: BusinessLocationItem = {
-        id: `loc-${Date.now()}`,
-        name: values.name.trim(),
-        type: values.type,
-        address: values.address.trim(),
-        isPrimary: values.isPrimary,
-        isActive: true,
-      };
-      setLocations((prev) => {
-        const base = values.isPrimary
-          ? prev.map((l) => ({ ...l, isPrimary: false }))
-          : prev;
-        return [...base, created];
-      });
-      setFeedback({
-        tone: "success",
-        message: `Added location "${created.name}".`,
-      });
-    }
-    setLocationModal({ open: false, editing: null });
-  }
-
-  function handleRequestDeactivateLocation(location: BusinessLocationItem) {
-    if (location.isPrimary) {
+  async function handleSaveLocation(values: LocationFormValues) {
+    try {
+      if (locationModal.editing) {
+        const targetId = locationModal.editing.id;
+        await updateLocation.mutateAsync({
+          id: targetId,
+          input: {
+            name: values.name.trim(),
+            type: values.type,
+            address: values.address?.trim() || undefined,
+            phone: values.phone?.trim() || undefined,
+          },
+        });
+        setFeedback({
+          tone: "success",
+          message: `Updated branch "${values.name.trim()}".`,
+        });
+      } else {
+        const created = await createLocation.mutateAsync({
+          name: values.name.trim(),
+          type: values.type,
+          address: values.address?.trim() || undefined,
+          phone: values.phone?.trim() || undefined,
+          isActive: true,
+        });
+        setFeedback({
+          tone: "success",
+          message: `Added branch "${created.name}".`,
+        });
+      }
+      setLocationModal({ open: false, editing: null });
+    } catch (err) {
       setFeedback({
         tone: "error",
-        message:
-          "Cannot deactivate the primary location. Edit another location and set it as primary first.",
-      });
-      return;
-    }
-    setConfirmState({ kind: "deactivate-location", target: location });
-  }
-
-  function handleReactivateLocation(location: BusinessLocationItem) {
-    setLocations((prev) =>
-      prev.map((l) => (l.id === location.id ? { ...l, isActive: true } : l)),
-    );
-    setFeedback({
-      tone: "success",
-      message: `Reactivated location "${location.name}".`,
-    });
-  }
-
-  function handleSaveHoliday(values: HolidayFormValues) {
-    if (holidayModal.editing) {
-      const targetId = holidayModal.editing.id;
-      setHolidays((prev) =>
-        prev.map((h) =>
-          h.id === targetId
-            ? {
-                ...h,
-                name: values.name.trim(),
-                date: values.date,
-                operatingStatus: values.operatingStatus,
-                note: values.note?.trim() || undefined,
-              }
-            : h,
-        ),
-      );
-      setFeedback({
-        tone: "success",
-        message: `Updated holiday "${values.name.trim()}".`,
-      });
-    } else {
-      const created: HolidayItem = {
-        id: `hol-${Date.now()}`,
-        name: values.name.trim(),
-        date: values.date,
-        operatingStatus: values.operatingStatus,
-        note: values.note?.trim() || undefined,
-      };
-      setHolidays((prev) => [...prev, created]);
-      setFeedback({
-        tone: "success",
-        message: `Added holiday "${created.name}".`,
+        message: getErrorMessage(err),
       });
     }
-    setHolidayModal({ open: false, editing: null });
   }
 
-  function handleSaveRestockSettings(values: RestockSettingsValues) {
-    setRestockSettings(values);
-    setFeedback({
-      tone: "success",
-      message:
-        "Restock settings updated for your current session (not permanently saved without backend connection).",
-    });
-  }
-
-  function handleConfirmDestructive() {
-    if (!confirmState) return;
-    if (confirmState.kind === "deactivate-location") {
-      const target = confirmState.target;
-      setLocations((prev) =>
-        prev.map((l) => (l.id === target.id ? { ...l, isActive: false } : l)),
-      );
-      setFeedback({
-        tone: "success",
-        message: `Deactivated location "${target.name}".`,
+  async function handleReactivateLocation(location: BusinessLocationItem) {
+    try {
+      await updateLocation.mutateAsync({
+        id: location.id,
+        input: { isActive: true },
       });
-    } else {
-      const target = confirmState.target;
-      setHolidays((prev) => prev.filter((h) => h.id !== target.id));
       setFeedback({
         tone: "success",
-        message: `Deleted holiday "${target.name}".`,
+        message: `Reactivated branch "${location.name}".`,
+      });
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        message: getErrorMessage(err),
       });
     }
-    setConfirmState(null);
+  }
+
+  async function handleConfirmDeactivate() {
+    if (!confirmTarget) return;
+    const target = confirmTarget;
+    try {
+      await updateLocation.mutateAsync({
+        id: target.id,
+        input: { isActive: false },
+      });
+      setFeedback({
+        tone: "success",
+        message: `Deactivated branch "${target.name}".`,
+      });
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        message: getErrorMessage(err),
+      });
+    } finally {
+      setConfirmTarget(null);
+    }
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-[#101828]">
-            Business Settings
-          </h2>
-          <p className="mt-0.5 text-sm text-[#667085]">
-            Manage your business locations, holidays, and restocking
-            preferences.
-          </p>
-        </div>
-      </div>
-
       {feedback && (
         <div
           role="status"
@@ -227,38 +168,16 @@ export function BusinessSettings() {
         </div>
       )}
 
-      {/* Section 1: Business Locations */}
+      <BusinessProfileSettings />
+
       <LocationsSection
         locations={locations}
+        mode={mode}
         onAddClick={() => setLocationModal({ open: true, editing: null })}
         onEditClick={(loc) => setLocationModal({ open: true, editing: loc })}
-        onDeactivateClick={handleRequestDeactivateLocation}
+        onDeactivateClick={(loc) => setConfirmTarget(loc)}
         onReactivateClick={handleReactivateLocation}
       />
-
-      {/* Section 2: Holiday Calendar */}
-      <HolidayCalendarSection
-        holidays={holidays}
-        onAddClick={() => setHolidayModal({ open: true, editing: null })}
-        onEditClick={(hol) => setHolidayModal({ open: true, editing: hol })}
-        onDeleteClick={(hol) =>
-          setConfirmState({ kind: "delete-holiday", target: hol })
-        }
-      />
-
-      {/* Section 3: Restock Settings */}
-      <RestockSettingsSection
-        initialValues={restockSettings}
-        onSave={handleSaveRestockSettings}
-      />
-
-      <div className="flex items-start gap-2 rounded-xl border border-[#eaecf0] bg-card px-4 py-3 text-xs text-[#667085]">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
-        <p>
-          Preview mode: changes are stored in frontend component state during
-          this session and will connect to backend persistence later.
-        </p>
-      </div>
 
       {locationModal.open && (
         <LocationModal
@@ -268,33 +187,13 @@ export function BusinessSettings() {
         />
       )}
 
-      {holidayModal.open && (
-        <HolidayModal
-          editingHoliday={holidayModal.editing}
-          onClose={() => setHolidayModal({ open: false, editing: null })}
-          onSave={handleSaveHoliday}
-        />
-      )}
-
-      {confirmState && (
+      {confirmTarget && (
         <ConfirmDialog
-          title={
-            confirmState.kind === "deactivate-location"
-              ? "Deactivate Business Location?"
-              : "Delete Holiday?"
-          }
-          description={
-            confirmState.kind === "deactivate-location"
-              ? `Are you sure you want to deactivate "${confirmState.target.name}"? Staff will no longer be able to assign new orders to this location until it is reactivated.`
-              : `Are you sure you want to delete "${confirmState.target.name}" from your business holiday calendar?`
-          }
-          confirmLabel={
-            confirmState.kind === "deactivate-location"
-              ? "Deactivate Location"
-              : "Delete Holiday"
-          }
-          onCancel={() => setConfirmState(null)}
-          onConfirm={handleConfirmDestructive}
+          title="Deactivate Branch?"
+          description={`Are you sure you want to deactivate "${confirmTarget.name}"?`}
+          confirmLabel="Deactivate"
+          onCancel={() => setConfirmTarget(null)}
+          onConfirm={handleConfirmDeactivate}
         />
       )}
     </div>

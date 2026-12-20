@@ -15,9 +15,10 @@ import {
   X,
 } from "lucide-react";
 import { useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { BusinessRegistrationStepper } from "@/components/auth/BusinessRegistrationStepper";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -62,6 +63,7 @@ export function StepBusinessLicense({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
+    control,
     register,
     handleSubmit,
     getValues,
@@ -315,11 +317,18 @@ export function StepBusinessLicense({
                 <Label htmlFor="tradeLicenseExpiry">
                   Expiry Date (Optional)
                 </Label>
-                <Input
-                  id="tradeLicenseExpiry"
-                  type="date"
-                  className="mt-1.5 bg-[#f3f4f8]"
-                  {...register("tradeLicenseExpiry")}
+                <Controller
+                  control={control}
+                  name="tradeLicenseExpiry"
+                  render={({ field }) => (
+                    <DatePicker
+                      id="tradeLicenseExpiry"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      placeholder="Select expiry date"
+                      className="mt-1.5"
+                    />
+                  )}
                 />
               </div>
             </div>

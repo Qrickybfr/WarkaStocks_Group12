@@ -2,7 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Package, AlertTriangle } from "lucide-react";
+import { Plus, Package } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/feedback/LoadingState";
@@ -14,6 +14,9 @@ import { ProductsTable } from "./ProductsTable";
 import { ProductDrawer } from "./ProductDrawer";
 
 import { useProducts } from "@/lib/hooks/inventory/use-products";
+import { useStock } from "@/lib/hooks/inventory/use-stocks";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
+import { useStockSettings } from "@/lib/hooks/platform/use-settings";
 
 import type { Product } from "@/types/inventory";
 import type { Role } from "@/types/platform";
@@ -35,6 +38,12 @@ export function ProductsPage({ role }: ProductsPageProps) {
     retry,
   } = useProducts();
 
+  const { getStock } = useStock();
+  const { mode, currentBranchId } = useBranches();
+  const stockSettingsQuery = useStockSettings();
+  const lowStockAlertsEnabled =
+    stockSettingsQuery.data?.lowStockAlertsEnabled ?? true;
+
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -53,16 +62,28 @@ export function ProductsPage({ role }: ProductsPageProps) {
         (item) => item.id === product.categoryId
       );
 
-      const totalStock = getTotalStock(product.id);
+      const totalStock =
+        canManage && mode === "multi" && currentBranchId
+          ? getStock(product.id, currentBranchId)
+          : getTotalStock(product.id);
 
       return {
         ...product,
         categoryName: category?.name ?? "Uncategorized",
         totalStock,
-        isLowStock: totalStock <= product.reorderPoint,
+        isLowStock: lowStockAlertsEnabled && totalStock <= product.reorderPoint,
       };
     });
-  }, [products, categories, getTotalStock]);
+  }, [
+    products,
+    categories,
+    canManage,
+    mode,
+    currentBranchId,
+    lowStockAlertsEnabled,
+    getStock,
+    getTotalStock,
+  ]);
 
   const filteredProducts = useMemo(() => {
     return productRows.filter((product) => {
@@ -83,14 +104,6 @@ export function ProductsPage({ role }: ProductsPageProps) {
       );
     });
   }, [productRows, search, categoryId, lowStockOnly]);
-
-  const activeCount = products.filter(
-    (product) => product.isActive
-  ).length;
-
-  const lowStockCount = productRows.filter(
-    (product) => product.isLowStock && product.isActive
-  ).length;
 
   const openAddDrawer = () => {
     setSelectedProduct(null);
@@ -132,19 +145,20 @@ export function ProductsPage({ role }: ProductsPageProps) {
   };
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <Package className="size-6 text-primary" />
-
-            <h1 className="text-2xl font-bold tracking-tight">
-              Products
-            </h1>
+            <Package className="size-5 text-primary" />
+            <h1 className="text-2xl font-bold tracking-tight">Products</h1>
+            {!isLoading && !error && products.length > 0 && (
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                {filteredProducts.length}
+              </span>
+            )}
           </div>
-
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage your product catalogue, prices and stock information.
+            Manage your product catalogue and stock availability.
           </p>
         </div>
 
@@ -152,48 +166,13 @@ export function ProductsPage({ role }: ProductsPageProps) {
           <Button
             type="button"
             onClick={openAddDrawer}
-            className="w-full sm:w-auto"
+            className="min-h-11 w-full sm:w-auto"
           >
             <Plus className="size-4" />
             Add Product
           </Button>
         )}
       </div>
-
-      {!isLoading && !error && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">
-              Total Products
-            </p>
-
-            <p className="mt-2 text-2xl font-bold tabular-nums">
-              {products.length}
-            </p>
-          </div>
-
-          <div className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">
-              Active Products
-            </p>
-
-            <p className="mt-2 text-2xl font-bold tabular-nums">
-              {activeCount}
-            </p>
-          </div>
-
-          <div className="rounded-xl border bg-card p-4">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <AlertTriangle className="size-4 text-amber-500" />
-              Low Stock Products
-            </div>
-
-            <p className="mt-2 text-2xl font-bold tabular-nums">
-              {lowStockCount}
-            </p>
-          </div>
-        </div>
-      )}
 
       {successMessage && (
         <div
@@ -221,18 +200,6 @@ export function ProductsPage({ role }: ProductsPageProps) {
         onLowStockChange={setLowStockOnly}
         onReset={resetFilters}
       />
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">
-          Product Catalogue
-        </h2>
-
-        {!isLoading && !error && (
-          <p className="text-sm text-muted-foreground">
-            Showing {filteredProducts.length} of {products.length} products
-          </p>
-        )}
-      </div>
 
       {isLoading ? (
         <LoadingState message="Loading products..." />
