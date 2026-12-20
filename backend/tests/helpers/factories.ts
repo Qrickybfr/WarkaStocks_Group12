@@ -141,3 +141,25 @@ export async function createTestCustomer(
   });
 }
 
+export async function createTestSupplier(
+  businessId: string,
+  overrides?: {
+    name?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+    deliveryTimeDays?: number;
+  }
+) {
+  return prisma.supplier.create({
+    data: {
+      businessId,
+      name: overrides?.name ?? `Supplier ${nextId('sup')}`,
+      phone: overrides?.phone ?? '+251911111111',
+      email: overrides?.email ?? null,
+      address: overrides?.address ?? null,
+      deliveryTimeDays: overrides?.deliveryTimeDays ?? 3,
+    },
+  });
+}
+

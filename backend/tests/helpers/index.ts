@@ -5,6 +5,7 @@ export {
   createTestCustomer,
   createTestLocation,
   createTestProduct,
+  createTestSupplier,
   createTestUser,
   truncateAllTables,
 } from './factories';
