@@ -128,7 +128,7 @@ Both CSV endpoints stream all matching rows in 1,000-row DB batches, start with 
   </a>
   ```
 - **Option B (`fetch` with `credentials: 'include'` → Blob download):**
-  Best when handling JSON errors (`401`/`403`/`500`) in UI before saving. To read the server filename from `Content-Disposition`, the API must add `exposedHeaders: ['Content-Disposition']` to CORS in `src/app.ts` (tracked in `M8_NEEDS_MULUALEM.md`).
+  Best when handling JSON errors (`401`/`403`/`500`) in UI before saving. To read the server filename from `Content-Disposition`, the API must add `exposedHeaders: ['Content-Disposition']` to CORS in `src/app.ts`.
   ```ts
   const res = await fetch(`${API_URL}/api/v1/reports/stock.csv`, { credentials: 'include' });
   if (!res.ok) throw new Error((await res.json()).error.message);
