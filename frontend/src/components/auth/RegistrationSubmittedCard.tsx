@@ -23,11 +23,11 @@ export function RegistrationSubmittedCard({
       </div>
 
       <div className="mt-6 rounded-2xl border border-[#eaecf0] bg-card p-6 text-center shadow-[0_8px_30px_rgba(16,35,26,0.06)] sm:p-8">
-        <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-warning-soft text-warning">
+        <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-secondary text-primary">
           <Clock className="size-7" />
         </div>
 
-        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-warning">
+        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
           Waiting for Approval
         </span>
 

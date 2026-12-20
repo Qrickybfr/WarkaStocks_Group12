@@ -1,14 +1,10 @@
 "use client";
 
-import { Building2, Lock, Search } from "lucide-react";
+import { Building2, Search } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  useAdminApplications,
-  useUpdateBusinessApproval,
-} from "@/lib/hooks/platform/use-admin";
+import { useAdminApplications } from "@/lib/hooks/platform/use-admin";
 
 function formatDisplayDate(iso: string) {
   const date = new Date(iso);
@@ -22,7 +18,6 @@ function formatDisplayDate(iso: string) {
 
 export function BusinessesManagement() {
   const applicationsQuery = useAdminApplications();
-  const updateApproval = useUpdateBusinessApproval();
   const records = applicationsQuery.data ?? [];
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -102,27 +97,10 @@ export function BusinessesManagement() {
                       {formatDisplayDate(business.submittedAt)}
                     </td>
                     <td className="px-5 py-3.5 text-right sm:px-6">
-                      <div className="inline-flex items-center justify-end gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success">
-                          <span className="size-1.5 rounded-full bg-success" />
-                          Approved
-                        </span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={updateApproval.isPending}
-                          onClick={() =>
-                            void updateApproval.mutateAsync({
-                              id: business.id,
-                              status: "SUSPENDED",
-                            })
-                          }
-                          className="h-7 px-2 text-[11px] text-danger hover:bg-danger-soft"
-                        >
-                          Suspend
-                        </Button>
-                      </div>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success">
+                        <span className="size-1.5 rounded-full bg-success" />
+                        Approved
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -131,15 +109,6 @@ export function BusinessesManagement() {
           </div>
         )}
       </section>
-
-      <div className="flex items-center gap-2.5 rounded-xl border border-primary/15 bg-secondary/45 px-4 py-3 text-xs text-secondary-foreground">
-        <Lock className="size-4 shrink-0 text-primary" />
-        <p>
-          <strong>Privacy by Design:</strong> Super Admin sees approved account
-          and registration status only — never business sales, stock, or
-          customer records.
-        </p>
-      </div>
     </div>
   );
 }

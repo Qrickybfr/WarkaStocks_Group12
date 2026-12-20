@@ -1,16 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { NewPurchasePayload } from "@/components/purchases/NewPurchaseForm";
-import type { ReceiveGoodsPayload } from "@/components/purchases/ReceiveGoodsForm";
 import { queryKeys } from "@/lib/query-keys";
 import {
   cancelTempPurchaseOrder,
-  createTempPurchaseDraft,
-  issueTempPurchaseOrder,
+  createTempPurchaseOrder,
+  createTempSupplier,
   listTempPurchaseOrders,
   listTempSuppliers,
   receiveTempPurchaseOrder,
+  type CreatePurchaseOrderInput,
 } from "@/lib/temp-store/store-api";
 import type { PurchaseOrder, Supplier } from "@/types/commerce";
 
@@ -28,28 +27,26 @@ export function useSuppliers() {
   });
 }
 
-export function useCreatePurchaseDraft() {
+export function useCreateSupplier() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: NewPurchasePayload) =>
-      createTempPurchaseDraft(payload),
+    mutationFn: (input: { name: string; phone?: string; leadTimeDays: number }) =>
+      createTempSupplier(input),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.purchases }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.suppliers }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.products }),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.suppliers });
     },
   });
 }
 
-export function useIssuePurchaseOrder() {
+export function useCreatePurchaseOrder() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => issueTempPurchaseOrder(id),
+    mutationFn: (payload: CreatePurchaseOrderInput) =>
+      createTempPurchaseOrder(payload),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.purchases }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.suppliers }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
       ]);
     },
@@ -63,6 +60,7 @@ export function useCancelPurchaseOrder() {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.purchases }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.suppliers }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
       ]);
     },
@@ -74,20 +72,19 @@ export function useReceivePurchaseOrder() {
   return useMutation({
     mutationFn: ({
       id,
-      payload,
+      idempotencyKey,
     }: {
       id: string;
-      payload: ReceiveGoodsPayload;
-    }) => receiveTempPurchaseOrder(id, payload),
+      idempotencyKey: string;
+    }) => receiveTempPurchaseOrder(id, { idempotencyKey }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.purchases }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.stock }),
         queryClient.invalidateQueries({ queryKey: queryKeys.products }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.stock }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
         queryClient.invalidateQueries({ queryKey: queryKeys.reports }),
       ]);
     },
   });
 }
-

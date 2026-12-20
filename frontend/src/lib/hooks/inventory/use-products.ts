@@ -5,7 +5,9 @@ import { useCallback } from "react";
 import { getErrorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
 import {
+  createTempCategory,
   createTempProduct,
+  deleteTempProduct,
   listTempCategories,
   listTempProducts,
   listTempStockLevels,
@@ -23,6 +25,8 @@ export interface ProductFormValues {
   reorderPoint: number;
   leadTimeDays: number;
   imageUrl?: string;
+  openingStock?: number;
+  openingLocationId?: string | null;
 }
 
 export function useProducts() {
@@ -48,6 +52,7 @@ export function useProducts() {
       queryClient.invalidateQueries({ queryKey: queryKeys.products }),
       queryClient.invalidateQueries({ queryKey: queryKeys.stock }),
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.reports }),
     ]);
   }, [queryClient]);
 
@@ -63,8 +68,15 @@ export function useProducts() {
   });
 
   const deactivateMutation = useMutation({
-    mutationFn: (id: string) => updateTempProduct(id, { isActive: false }),
+    mutationFn: (id: string) => deleteTempProduct(id),
     onSuccess: invalidateProductRelated,
+  });
+
+  const addCategoryMutation = useMutation({
+    mutationFn: (name: string) => createTempCategory(name),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.categories });
+    },
   });
 
   const products = productsQuery.data ?? [];
@@ -97,6 +109,7 @@ export function useProducts() {
     updateProduct: (id: string, values: ProductFormValues) =>
       updateMutation.mutateAsync({ id, values }),
     deactivateProduct: (id: string) => deactivateMutation.mutateAsync(id),
+    addCategory: (name: string) => addCategoryMutation.mutateAsync(name),
     retry: () =>
       Promise.all([
         productsQuery.refetch(),

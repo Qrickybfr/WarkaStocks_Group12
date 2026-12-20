@@ -1,129 +1,116 @@
-
 "use client";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeftRight,
-  ArrowDownUp,
   Package,
   RefreshCw,
+  Search,
   SlidersHorizontal,
 } from "lucide-react";
 
+import { StockHistoryChart } from "@/components/stock/StockHistoryChart";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { useProducts } from "@/lib/hooks/inventory/use-products";
 import { useStock } from "@/lib/hooks/inventory/use-stocks";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
+import { canAccess } from "@/lib/permissions";
+import { formatQuantity } from "@/lib/formatters";
 import type { Role } from "@/types/platform";
-import type { MovementType } from "@/types/inventory";
 
 type StockPageProps = {
   role: Role | null;
 };
 
-type Tab = "levels" | "movements";
+type Tab = "levels" | "history";
+type StockStatus = "OK" | "Low" | "Out";
 
-const MOVEMENT_LABELS: Record<MovementType, string> = {
-  OPENING_IMPORT: "Opening import",
-  PURCHASE_RECEIPT: "Purchase receipt",
-  SALE: "Sale",
-  TRANSFER_OUT: "Transfer out",
-  TRANSFER_IN: "Transfer in",
-  ADJUSTMENT: "Adjustment",
-  DAMAGE: "Damage",
-};
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleString();
+export function getStockStatus(quantity: number, reorderPoint: number): StockStatus {
+  if (quantity <= 0) return "Out";
+  if (quantity <= reorderPoint) return "Low";
+  return "OK";
 }
 
-function getStockStatus(quantity: number, reorderPoint: number) {
-  if (quantity <= 0) return "Out of stock";
-  if (quantity <= reorderPoint) return "Low stock";
-  return "In stock";
+function StatusBadge({ status }: { status: StockStatus }) {
+  const styles =
+    status === "OK"
+      ? "bg-success-soft text-success"
+      : status === "Low"
+        ? "bg-warning-soft text-warning"
+        : "bg-danger-soft text-danger";
+
+  return (
+    <span
+      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${styles}`}
+    >
+      {status}
+    </span>
+  );
 }
 
 export function StockPage({ role }: StockPageProps) {
+  const { products, stockLevels, isLoading, error, retry } = useProducts();
   const {
-    products,
-    stockLevels,
-    isLoading,
-    error,
-    retry,
-  } = useProducts();
-
-  const { movements } = useStock();
-  const { branches, mode, currentBranchId } = useBranches();
+    movements,
+    isLoading: movementsLoading,
+    error: movementsError,
+    retry: retryMovements,
+  } = useStock();
+  const { branches, mode } = useBranches();
   const isMultiBranch = mode === "multi";
-  const locations = branches;
 
   const [activeTab, setActiveTab] = useState<Tab>("levels");
-  const [selectedLocationOverride, setSelectedLocation] = useState<
-    string | null
-  >(null);
-  const selectedLocation = isMultiBranch
-    ? (selectedLocationOverride ?? currentBranchId ?? "all")
-    : "all";
+  const [search, setSearch] = useState("");
+  const [lowOrOutOnly, setLowOrOutOnly] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState<string>("all");
+
+  const effectiveLocation = isMultiBranch ? selectedLocation : "all";
+  const selectedBranchName = isMultiBranch && effectiveLocation !== "all"
+    ? (branches.find((b) => b.id === effectiveLocation)?.name ?? null)
+    : null;
 
   const canManageStock = role === "STOREKEEPER";
+  const canOpenProducts = role ? canAccess(role, "/products") : false;
 
-  const canViewMovements = canManageStock;
-
-  const productMap = useMemo(
-    () => new Map(products.map((product) => [product.id, product])),
-    [products]
+  const activeProducts = useMemo(
+    () => products.filter((p) => p.isActive !== false),
+    [products],
   );
 
   const stockRows = useMemo(() => {
-    return stockLevels
-      .filter((stock) =>
-        selectedLocation === "all"
-          ? true
-          : stock.locationId === selectedLocation
-      )
-      .map((stock) => {
-        const product = productMap.get(stock.productId);
+    const query = search.trim().toLowerCase();
 
-        if (!product) return null;
+    return activeProducts
+      .map((product) => {
+        const quantity = stockLevels
+          .filter(
+            (item) =>
+              item.productId === product.id &&
+              (effectiveLocation === "all" ||
+                item.locationId === effectiveLocation),
+          )
+          .reduce((sum, item) => sum + item.quantity, 0);
 
-        const totalStock = stockLevels
-          .filter((item) => item.productId === product.id)
-          .reduce((total, item) => total + item.quantity, 0);
-
-        return {
-          ...stock,
-          product,
-          totalStock,
-          status: getStockStatus(
-            totalStock,
-            product.reorderPoint
-          ),
-        };
+        const status = getStockStatus(quantity, product.reorderPoint);
+        return { product, quantity, status };
       })
-      .filter((row): row is NonNullable<typeof row> => row !== null);
-  }, [stockLevels, selectedLocation, productMap]);
-
-  const visibleMovements = useMemo(() => {
-    return movements
-      .filter((movement) =>
-        selectedLocation === "all"
-          ? true
-          : movement.locationId === selectedLocation
-      )
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() -
-          new Date(a.createdAt).getTime()
-      );
-  }, [movements, selectedLocation]);
-
-  const lowStockCount = products.filter((product) => {
-    const total = stockLevels
-      .filter((stock) => stock.productId === product.id)
-      .reduce((sum, stock) => sum + stock.quantity, 0);
-
-    return total <= product.reorderPoint;
-  }).length;
+      .filter((row) => {
+        if (
+          query &&
+          !row.product.name.toLowerCase().includes(query) &&
+          !row.product.sku.toLowerCase().includes(query)
+        ) {
+          return false;
+        }
+        if (lowOrOutOnly && row.status === "OK") {
+          return false;
+        }
+        return true;
+      });
+  }, [activeProducts, stockLevels, effectiveLocation, search, lowOrOutOnly]);
 
   if (isLoading) {
     return (
@@ -140,30 +127,29 @@ export function StockPage({ role }: StockPageProps) {
     return (
       <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-6">
         <h2 className="font-semibold">Unable to load stock</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {String(error)}
-        </p>
-        <button
-          type="button"
-          onClick={retry}
-          className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground"
-        >
+        <p className="mt-1 text-sm text-muted-foreground">{String(error)}</p>
+        <Button type="button" onClick={retry} className="mt-4">
           Try again
-        </button>
+        </Button>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="flex items-center gap-2">
-            <Package className="h-6 w-6" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Package className="h-6 w-6 text-primary" />
             <h1 className="text-2xl font-bold tracking-tight">Stock</h1>
+            {selectedBranchName && (
+              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary">
+                {selectedBranchName}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Monitor stock levels and inventory movements across your locations.
+            Current quantities and stock history.
           </p>
         </div>
 
@@ -172,7 +158,7 @@ export function StockPage({ role }: StockPageProps) {
             {isMultiBranch && (
               <Link
                 href="/stock/transfer"
-                className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
                 <ArrowLeftRight className="h-4 w-4" />
                 Transfer
@@ -181,7 +167,7 @@ export function StockPage({ role }: StockPageProps) {
 
             <Link
               href="/stock/adjust"
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
               <SlidersHorizontal className="h-4 w-4" />
               Adjust stock
@@ -190,245 +176,193 @@ export function StockPage({ role }: StockPageProps) {
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-lg border bg-card p-4">
-          <p className="text-sm text-muted-foreground">Products tracked</p>
-          <p className="mt-2 text-2xl font-bold">{products.length}</p>
-        </div>
-
-        <div className="rounded-lg border bg-card p-4">
-          <p className="text-sm text-muted-foreground">Low-stock products</p>
-          <p className="mt-2 text-2xl font-bold">{lowStockCount}</p>
-        </div>
-      </div>
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-2 border-b">
+        <div className="flex gap-2 border-b border-border">
           <button
             type="button"
             onClick={() => setActiveTab("levels")}
-            className={`border-b-2 px-3 py-2 text-sm font-medium ${
+            className={`min-h-11 cursor-pointer border-b-2 px-3 text-sm font-medium transition-colors ${
               activeTab === "levels"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            Stock levels
+            Stock
           </button>
 
-          {canViewMovements && (
+          {canManageStock && (
             <button
               type="button"
-              onClick={() => setActiveTab("movements")}
-              className={`border-b-2 px-3 py-2 text-sm font-medium ${
-                activeTab === "movements"
+              onClick={() => setActiveTab("history")}
+              className={`min-h-11 cursor-pointer border-b-2 px-3 text-sm font-medium transition-colors ${
+                activeTab === "history"
                   ? "border-primary text-primary"
                   : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
-              Movements
+              History
             </button>
           )}
         </div>
 
         {isMultiBranch && (
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="stock-location"
-              className="text-sm text-muted-foreground"
-            >
-              Branch
-            </label>
-            <select
+          <div className="w-full sm:w-52">
+            <Select
               id="stock-location"
-              value={selectedLocation}
-              onChange={(event) => setSelectedLocation(event.target.value)}
-              className="h-9 min-w-40 rounded-md border bg-background px-3 text-sm"
+              value={effectiveLocation}
+              onValueChange={setSelectedLocation}
+              aria-label="Filter by branch"
+              className="bg-card"
             >
               <option value="all">All branches</option>
-              {locations.map((location) => (
+              {branches.map((location) => (
                 <option key={location.id} value={location.id}>
                   {location.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
       </div>
 
       {activeTab === "levels" && (
-        <section className="overflow-hidden rounded-lg border">
-          <div className="border-b p-4">
-            <h2 className="font-semibold">Stock levels</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Current quantities for each product and location.
-            </p>
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search by product name or SKU..."
+                aria-label="Search stock"
+                className="h-11 bg-card pl-10"
+              />
+            </div>
+
+            <label className="flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-input bg-card px-3.5 text-sm whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={lowOrOutOnly}
+                onChange={(event) => setLowOrOutOnly(event.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Low or out of stock only
+            </label>
           </div>
 
-          {stockRows.length === 0 ? (
-            <div className="p-10 text-center">
+          {activeProducts.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card p-10 text-center">
               <Package className="mx-auto h-8 w-8 text-muted-foreground" />
-              <h3 className="mt-3 font-medium">No stock records found</h3>
+              <h3 className="mt-3 font-medium">
+                No products yet. Add products first.
+              </h3>
+              {canOpenProducts && (
+                <Link
+                  href="/products"
+                  className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
+                >
+                  Go to Products
+                </Link>
+              )}
+            </div>
+          ) : stockRows.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card p-10 text-center">
+              <Package className="mx-auto h-8 w-8 text-muted-foreground" />
+              <h3 className="mt-3 font-medium">No matching products</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                There are no stock records for the selected location.
+                Try changing your search or filter.
               </p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setSearch("");
+                  setLowOrOutOnly(false);
+                }}
+                className="mt-4"
+              >
+                Clear filters
+              </Button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="bg-muted/50 text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Product</th>
-                    <th className="px-4 py-3 font-medium">SKU</th>
-                    {isMultiBranch && (
-                      <th className="px-4 py-3 font-medium">Branch</th>
-                    )}
-                    <th className="px-4 py-3 text-right font-medium">
-                      {isMultiBranch ? "Branch quantity" : "Quantity"}
-                    </th>
-                    <th className="px-4 py-3 text-right font-medium">
-                      Total stock
-                    </th>
-                    <th className="px-4 py-3 text-right font-medium">
-                      Reorder point
-                    </th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                  </tr>
-                </thead>
+            <>
+              <div className="hidden overflow-hidden rounded-xl border border-border bg-card sm:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Product</th>
+                      <th className="px-4 py-3 text-right font-medium">
+                        Stock
+                      </th>
+                      <th className="px-4 py-3 text-right font-medium">
+                        Status
+                      </th>
+                    </tr>
+                  </thead>
 
-                <tbody className="divide-y">
-                  {stockRows.map((row) => {
-                    const location = locations.find(
-                      (item) => item.id === row.locationId
-                    );
-
-                    return (
-                      <tr key={`${row.productId}-${row.locationId}`}>
-                        <td className="px-4 py-3 font-medium">
-                          {row.product.name}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">
-                          {row.product.sku}
-                        </td>
-                        {isMultiBranch && (
-                          <td className="px-4 py-3">
-                            {location?.name ?? "Unknown branch"}
-                          </td>
-                        )}
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {row.quantity} {row.product.unit}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {row.totalStock}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {row.product.reorderPoint}
-                        </td>
+                  <tbody className="divide-y divide-border">
+                    {stockRows.map(({ product, quantity, status }) => (
+                      <tr key={product.id}>
                         <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                              row.status === "In stock"
-                                ? "bg-green-100 text-green-700"
-                                : row.status === "Low stock"
-                                  ? "bg-amber-100 text-amber-700"
-                                  : "bg-red-100 text-red-700"
-                            }`}
-                          >
-                            {row.status}
-                          </span>
+                          <div className="font-medium text-foreground">
+                            {product.name}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {product.sku}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium tabular-nums">
+                          {formatQuantity(quantity)} {product.unit}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <StatusBadge status={status} />
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="space-y-3 sm:hidden">
+                {stockRows.map(({ product, quantity, status }) => (
+                  <div
+                    key={product.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">
+                        {product.name}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {product.sku}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-semibold tabular-nums">
+                        {formatQuantity(quantity)} {product.unit}
+                      </p>
+                      <div className="mt-1">
+                        <StatusBadge status={status} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
-        </section>
+        </div>
       )}
 
-      {activeTab === "movements" && canViewMovements && (
-        <section className="overflow-hidden rounded-lg border">
-          <div className="border-b p-4">
-            <div className="flex items-center gap-2">
-              <ArrowDownUp className="h-5 w-5" />
-              <h2 className="font-semibold">Stock movements</h2>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              A history of stock entering and leaving each location.
-            </p>
-          </div>
-
-          {visibleMovements.length === 0 ? (
-            <div className="p-10 text-center">
-              <ArrowDownUp className="mx-auto h-8 w-8 text-muted-foreground" />
-              <h3 className="mt-3 font-medium">No movements found</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                No movements are available for this location.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] text-left text-sm">
-                <thead className="bg-muted/50 text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Date</th>
-                    <th className="px-4 py-3 font-medium">Product</th>
-                    {isMultiBranch && (
-                      <th className="px-4 py-3 font-medium">Branch</th>
-                    )}
-                    <th className="px-4 py-3 font-medium">Movement</th>
-                    <th className="px-4 py-3 text-right font-medium">
-                      Quantity
-                    </th>
-                    <th className="px-4 py-3 font-medium">Note</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y">
-                  {visibleMovements.map((movement) => {
-                    const product = productMap.get(movement.productId);
-                    const location = locations.find(
-                      (item) => item.id === movement.locationId
-                    );
-
-                    return (
-                      <tr key={movement.id}>
-                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                          {formatDate(movement.createdAt)}
-                        </td>
-                        <td className="px-4 py-3 font-medium">
-                          {product?.name ?? "Unknown product"}
-                        </td>
-                        {isMultiBranch && (
-                          <td className="px-4 py-3">
-                            {location?.name ?? "Unknown branch"}
-                          </td>
-                        )}
-                        <td className="px-4 py-3">
-                          {MOVEMENT_LABELS[movement.type]}
-                        </td>
-                        <td
-                          className={`px-4 py-3 text-right font-medium tabular-nums ${
-                            movement.quantity < 0
-                              ? "text-red-600"
-                              : "text-green-600"
-                          }`}
-                        >
-                          {movement.quantity > 0 ? "+" : ""}
-                          {movement.quantity}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">
-                          {movement.note || "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+      {activeTab === "history" && canManageStock && (
+        <StockHistoryChart
+          movements={movements}
+          branchId={effectiveLocation}
+          branchName={selectedBranchName}
+          isMultiBranch={isMultiBranch}
+          isLoading={movementsLoading}
+          error={movementsError}
+          onRetry={retryMovements}
+        />
       )}
     </div>
   );

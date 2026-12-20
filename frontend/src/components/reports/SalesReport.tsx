@@ -2,8 +2,9 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
-  Bar,
-  BarChart,
+  Area,
+  AreaChart,
+  CartesianGrid,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -36,6 +37,15 @@ export interface SalesReportTopProduct {
   revenue: string;
 }
 
+export interface SalesReportOrderRow {
+  orderId: string;
+  orderNo: string;
+  customerName: string;
+  date: string;
+  units: number;
+  total: string;
+}
+
 export interface SalesReportData {
   summary: {
     totalSales: string;
@@ -45,6 +55,7 @@ export interface SalesReportData {
   };
   daily: SalesReportDailyRow[];
   topProducts: SalesReportTopProduct[];
+  orders?: SalesReportOrderRow[];
 }
 
 export interface SalesReportProps {
@@ -265,7 +276,8 @@ export function SalesReport({
           />
         </div>
       ) : (
-        <div id="report-print-area" className="space-y-5">
+        <div id="report-print-area">
+          <div className="space-y-5 print:hidden">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
               <p className="text-xs text-muted-foreground">Total sales</p>
@@ -301,23 +313,69 @@ export function SalesReport({
             <div className="mt-4 h-[240px] min-h-[220px] w-full">
               {isClient ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
+                  <AreaChart
                     data={chartData}
-                    margin={{ top: 10, right: 8, left: 0, bottom: 0 }}
+                    margin={{ top: 12, right: 16, left: 0, bottom: 0 }}
                   >
+                    <defs>
+                      <linearGradient
+                        id="salesDailyGrad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="var(--chart-1)"
+                          stopOpacity={0.18}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="var(--chart-1)"
+                          stopOpacity={0}
+                        />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      stroke="var(--border)"
+                      strokeDasharray="3 3"
+                      vertical={false}
+                    />
                     <XAxis
                       dataKey="label"
                       axisLine={false}
                       tickLine={false}
+                      padding={{ left: 16, right: 16 }}
+                      minTickGap={24}
                       tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                      dy={8}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
                       width={56}
+                      tickFormatter={(val: number) => formatQuantity(val)}
                       tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
                     />
                     <Tooltip
+                      cursor={{
+                        stroke: "var(--border)",
+                        strokeDasharray: "3 3",
+                      }}
+                      contentStyle={{
+                        backgroundColor: "var(--foreground)",
+                        color: "var(--background)",
+                        borderRadius: "10px",
+                        border: "none",
+                        boxShadow: "0 8px 24px rgba(16, 35, 26, 0.18)",
+                        fontSize: "12px",
+                      }}
+                      itemStyle={{ color: "var(--background)" }}
+                      labelStyle={{
+                        color: "var(--background)",
+                        fontWeight: 600,
+                      }}
                       formatter={(_value, _name, item) => {
                         const row = item.payload as SalesReportDailyRow;
                         return [
@@ -327,12 +385,26 @@ export function SalesReport({
                       }}
                       labelFormatter={(label) => String(label)}
                     />
-                    <Bar
+                    <Area
+                      type="monotone"
                       dataKey="numericTotal"
-                      fill="var(--chart-1)"
-                      radius={[6, 6, 0, 0]}
+                      stroke="var(--chart-1)"
+                      strokeWidth={2.5}
+                      fill="url(#salesDailyGrad)"
+                      dot={{
+                        r: 4.5,
+                        fill: "var(--card)",
+                        stroke: "var(--chart-1)",
+                        strokeWidth: 2.5,
+                      }}
+                      activeDot={{
+                        r: 6,
+                        fill: "var(--chart-1)",
+                        stroke: "var(--card)",
+                        strokeWidth: 2,
+                      }}
                     />
-                  </BarChart>
+                  </AreaChart>
                 </ResponsiveContainer>
               ) : (
                 <div className="h-full w-full rounded-lg bg-muted/40" />
@@ -387,6 +459,136 @@ export function SalesReport({
               ))}
             </ul>
           </section>
+          </div>
+
+          <div className="hidden space-y-5 text-sm print:block">
+            <header className="flex items-start justify-between border-b-2 border-foreground/20 pb-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  Warka Stocks
+                </p>
+                <h1 className="mt-1 text-xl font-bold tracking-tight">
+                  Sales Summary Report
+                </h1>
+              </div>
+              <div className="text-right text-xs text-muted-foreground">
+                <p>
+                  Period: {dateRange.from} to {dateRange.to}
+                </p>
+                {isMultiBranch && branchName && (
+                  <p className="mt-0.5">Branch: {branchName}</p>
+                )}
+              </div>
+            </header>
+
+            <section className="rounded-lg border border-border p-4">
+              <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Orders</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatQuantity(data.summary.orderCount)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Units Sold</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatQuantity(data.summary.unitsSold)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Average Order</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatMoney(data.summary.averageOrder)}
+                  </span>
+                </div>
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t border-dashed border-border pt-2.5 text-sm font-bold">
+                <span>Total Sales</span>
+                <span className="tabular-nums">
+                  {formatMoney(data.summary.totalSales)}
+                </span>
+              </div>
+            </section>
+
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b-2 border-foreground/20 text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <th className="py-2 pr-3 font-semibold">#</th>
+                  <th className="py-2 pr-3 font-semibold">Product</th>
+                  <th className="py-2 pr-3 font-semibold">SKU</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Units</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Share</th>
+                  <th className="py-2 text-right font-semibold">Revenue</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rankedProducts.map((row) => (
+                  <tr key={row.productId}>
+                    <td className="py-2 pr-3 text-muted-foreground">
+                      {row.rank}
+                    </td>
+                    <td className="py-2 pr-3 font-medium">{row.name}</td>
+                    <td className="py-2 pr-3 text-muted-foreground">
+                      {row.sku}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {formatQuantity(row.units)}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">
+                      {row.share}%
+                    </td>
+                    <td className="py-2 text-right font-medium tabular-nums">
+                      {formatMoney(row.revenue)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {data.orders && data.orders.length > 0 && (
+              <div className="space-y-2 pt-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Sales by Customer
+                </h2>
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b-2 border-foreground/20 text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <th className="py-2 pr-3 font-semibold">Order #</th>
+                      <th className="py-2 pr-3 font-semibold">Date</th>
+                      <th className="py-2 pr-3 font-semibold">Buyer / Customer</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Units</th>
+                      <th className="py-2 text-right font-semibold">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {data.orders.map((order) => (
+                      <tr key={order.orderId}>
+                        <td className="py-2 pr-3 font-medium">
+                          {order.orderNo}
+                        </td>
+                        <td className="py-2 pr-3 text-muted-foreground">
+                          {formatDate(order.date)}
+                        </td>
+                        <td className="py-2 pr-3 font-medium">
+                          {order.customerName}
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          {formatQuantity(order.units)}
+                        </td>
+                        <td className="py-2 text-right font-medium tabular-nums">
+                          {formatMoney(order.total)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <footer className="border-t border-dashed border-border pt-3 text-center text-[11px] text-muted-foreground">
+              Generated by Warka Stocks &bull; {dateRange.from} to {dateRange.to}
+            </footer>
+          </div>
         </div>
       )}
     </div>

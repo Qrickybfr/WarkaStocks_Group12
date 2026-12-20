@@ -8,7 +8,7 @@ import {
   EyeOff,
   Lock,
   Mail,
-  ShieldCheck,
+  User,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -186,9 +186,9 @@ export function LoginForm() {
         </p>
 
         {selectedRole && (
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-secondary/70 px-3 py-1 text-xs font-medium text-primary">
-            <ShieldCheck className="size-3.5" aria-hidden="true" />
-            <span>Selected role: {ROLE_LABEL[selectedRole]}</span>
+          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-muted/80 px-3 py-1 text-xs font-medium text-foreground">
+            <User className="size-3.5 text-primary" aria-hidden="true" />
+            <span>{ROLE_LABEL[selectedRole]}</span>
           </div>
         )}
       </div>

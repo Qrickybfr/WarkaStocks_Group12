@@ -10,7 +10,6 @@ import {
   Eye,
   EyeOff,
   IdCard,
-  Info,
   Lock,
   Mail,
 } from "lucide-react";
@@ -21,6 +20,7 @@ import { BusinessRegistrationStepper } from "@/components/auth/BusinessRegistrat
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import {
   ownerInfoSchema,
   type OwnerInfoValues,
@@ -55,6 +55,8 @@ export function StepOwnerInfo({
   const {
     register,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<OwnerInfoValues>({
     resolver: zodResolver(ownerInfoSchema),
@@ -188,23 +190,25 @@ export function StepOwnerInfo({
                 Phone Number <span className="text-destructive">*</span>
               </Label>
               <div className="mt-1.5 flex gap-2">
-                <div className="relative w-20 shrink-0 sm:w-24">
-                  <select
+                <div className="w-24 shrink-0">
+                  <Select
                     id="countryCode"
                     aria-label="Country dial code"
-                    className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3 pr-7 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-ring/20"
-                    {...register("countryCode")}
+                    value={watch("countryCode")}
+                    onValueChange={(value) =>
+                      setValue("countryCode", value, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      })
+                    }
+                    className="bg-card"
                   >
                     {COUNTRY_CODES.map((code) => (
                       <option key={code.value} value={code.value}>
                         {code.label}
                       </option>
                     ))}
-                  </select>
-                  <ChevronDown
-                    className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-[#667085]"
-                    aria-hidden="true"
-                  />
+                  </Select>
                 </div>
                 <Input
                   id="phoneNumber"
@@ -228,26 +232,28 @@ export function StepOwnerInfo({
                 Corporate Role / Title{" "}
                 <span className="text-destructive">*</span>
               </Label>
-              <div className="relative mt-1.5">
-                <select
+              <div className="mt-1.5">
+                <Select
                   id="corporateRole"
                   aria-invalid={!!errors.corporateRole}
+                  value={watch("corporateRole")}
+                  onValueChange={(value) =>
+                    setValue("corporateRole", value, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
                   className={cn(
-                    "h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3.5 pr-9 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-ring/20",
+                    "bg-card",
                     errors.corporateRole && "border-destructive",
                   )}
-                  {...register("corporateRole")}
                 >
                   {CORPORATE_ROLES.map((role) => (
                     <option key={role} value={role}>
                       {role}
                     </option>
                   ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]"
-                  aria-hidden="true"
-                />
+                </Select>
               </div>
               {errors.corporateRole && (
                 <p className="mt-1 text-xs text-destructive">
@@ -335,18 +341,6 @@ export function StepOwnerInfo({
               </p>
             )}
           </div>
-
-          <div className="flex items-start gap-2.5 rounded-xl border border-[#dce4ef] bg-[#f4f7fb] p-3.5 text-xs leading-relaxed text-[#475467]">
-            <Info
-              className="mt-0.5 size-4 shrink-0 text-primary"
-              aria-hidden="true"
-            />
-            <p>
-              Personal identity data is strictly protected under SOC2 Type II
-              cryptographic sealing, solely to cross-reference with your
-              business registry in Step 2.
-            </p>
-          </div>
         </div>
 
         <div className="mt-7 flex flex-col-reverse gap-3 border-t border-[#f2f4f7] pt-5 sm:flex-row sm:items-center sm:justify-between">
@@ -364,12 +358,6 @@ export function StepOwnerInfo({
           </Button>
         </div>
       </form>
-
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#98a2b3]">
-        <span>Encrypted 256-bit Storage</span>
-        <span aria-hidden="true">&bull;</span>
-        <span>SOC2 Type II Audited Platform</span>
-      </div>
     </div>
   );
 }

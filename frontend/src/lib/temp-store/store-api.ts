@@ -1,8 +1,7 @@
 // TEMPORARY: replace with real API calls at backend integration
 
 import { fromCents, lineTotal, sum, toCents } from "@/components/orders/cents";
-import type { NewPurchasePayload } from "@/components/purchases/NewPurchaseForm";
-import type { ReceiveGoodsPayload } from "@/components/purchases/ReceiveGoodsForm";
+import { normalizeProductName } from "@/components/products/ProductFormFields";
 import type { SalesReportData } from "@/components/reports/SalesReport";
 import type { StockReportData } from "@/components/reports/StockReport";
 import type { AdminChatThread } from "@/lib/admin-chat-store";
@@ -32,6 +31,7 @@ import {
 import type {
   Customer,
   PurchaseOrder,
+  PurchaseOrderItem,
   SalesOrder,
   Supplier,
 } from "@/types/commerce";
@@ -441,6 +441,23 @@ export async function updateTempStaffUser(
   const db = readTempDatabase();
   const target = db.users.find((u) => u.id === id && u.businessId === bizId);
   if (!target) throw createTempApiError("NOT_FOUND");
+  if (input.name) {
+    const normalizedName = normalizeProductName(input.name);
+    if (
+      db.products.some(
+        (p) =>
+          p.businessId === bizId &&
+          p.id !== id &&
+          normalizeProductName(p.name) === normalizedName,
+      )
+    ) {
+      throw createTempApiError(
+        "VALIDATION_FAILED",
+        "A product with this name already exists.",
+      );
+    }
+  }
+
   const updated = { ...target, ...input };
   writeTempDatabase({
     ...db,
@@ -464,11 +481,26 @@ export async function createTempCategory(
 ): Promise<Category> {
   await tempDelay();
   const bizId = requireBusinessId(businessId);
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw {
+      error: {
+        code: "VALIDATION_FAILED",
+        message: "Category name is required.",
+      },
+    };
+  }
   const db = readTempDatabase();
+  const existing = db.categories.find(
+    (c) =>
+      c.businessId === bizId &&
+      c.name.toLowerCase() === trimmed.toLowerCase(),
+  );
+  if (existing) return existing;
   const created = {
     id: crypto.randomUUID(),
     businessId: bizId,
-    name: name.trim(),
+    name: trimmed,
   };
   writeTempDatabase({ ...db, categories: [...db.categories, created] });
   return created;
@@ -483,7 +515,10 @@ export async function listTempProducts(
 }
 
 export async function createTempProduct(
-  input: Omit<Product, "id" | "isActive">,
+  input: Omit<Product, "id" | "isActive"> & {
+    openingStock?: number;
+    openingLocationId?: string | null;
+  },
   businessId?: string | null,
 ): Promise<Product> {
   await tempDelay();
@@ -493,22 +528,100 @@ export async function createTempProduct(
 
   if (
     db.products.some(
-      (p) => p.businessId === bizId && p.sku.trim().toLowerCase() === skuLower,
+      (p) =>
+        p.businessId === bizId &&
+        p.isActive !== false &&
+        p.sku.trim().toLowerCase() === skuLower,
     )
   ) {
     throw createTempApiError("DUPLICATE_SKU");
   }
 
+  const normalizedName = normalizeProductName(input.name);
+  if (
+    db.products.some(
+      (p) =>
+        p.businessId === bizId &&
+        p.isActive !== false &&
+        normalizeProductName(p.name) === normalizedName,
+    )
+  ) {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "A product with this name already exists.",
+    );
+  }
+
+  const openingQty = input.openingStock ?? 0;
+  if (!Number.isInteger(openingQty) || openingQty < 0) {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "Opening stock must be a non-negative whole number.",
+    );
+  }
+
+  let nextStock = db.stockLevels;
+  let nextMovements = db.movements;
+
+  const productId = crypto.randomUUID();
+  const { openingStock: _openingStock, openingLocationId: _openingLoc, ...productFields } =
+    input;
+
+  if (openingQty > 0) {
+    const activeLocations = db.locations.filter(
+      (l) => l.businessId === bizId && l.isActive !== false,
+    );
+    const targetLocationId =
+      input.openingLocationId &&
+      activeLocations.some((l) => l.id === input.openingLocationId)
+        ? input.openingLocationId
+        : activeLocations[0]?.id;
+
+    if (!targetLocationId) {
+      throw createTempApiError(
+        "VALIDATION_FAILED",
+        "No active branch found for opening stock.",
+      );
+    }
+
+    enforceStaffBranch(targetLocationId);
+
+    const existingQty = getStockQty(db, bizId, productId, targetLocationId);
+    nextStock = upsertStockQty(
+      db,
+      bizId,
+      productId,
+      targetLocationId,
+      existingQty + openingQty,
+    );
+    const movement: StockMovement & { businessId: string } = {
+      id: crypto.randomUUID(),
+      businessId: bizId,
+      productId,
+      locationId: targetLocationId,
+      type: "OPENING_IMPORT",
+      quantity: openingQty,
+      note: "Opening stock",
+      createdAt: new Date().toISOString(),
+    };
+    nextMovements = [movement, ...db.movements];
+  }
+
   const created: Product & { businessId: string } = {
-    ...input,
-    id: crypto.randomUUID(),
+    ...productFields,
+    id: productId,
     businessId: bizId,
     sku: input.sku.trim(),
     name: input.name.trim(),
     unit: input.unit.trim(),
     isActive: true,
   };
-  writeTempDatabase({ ...db, products: [created, ...db.products] });
+  writeTempDatabase({
+    ...db,
+    products: [created, ...db.products],
+    stockLevels: nextStock,
+    movements: nextMovements,
+  });
   return created;
 }
 
@@ -532,10 +645,29 @@ export async function updateTempProduct(
         (p) =>
           p.businessId === bizId &&
           p.id !== id &&
+          p.isActive !== false &&
           p.sku.trim().toLowerCase() === skuLower,
       )
     ) {
       throw createTempApiError("DUPLICATE_SKU");
+    }
+  }
+
+  if (input.name) {
+    const normalizedName = normalizeProductName(input.name);
+    if (
+      db.products.some(
+        (p) =>
+          p.businessId === bizId &&
+          p.id !== id &&
+          p.isActive !== false &&
+          normalizeProductName(p.name) === normalizedName,
+      )
+    ) {
+      throw createTempApiError(
+        "VALIDATION_FAILED",
+        "A product with this name already exists.",
+      );
     }
   }
 
@@ -545,6 +677,32 @@ export async function updateTempProduct(
     products: db.products.map((p) => (p.id === id ? updated : p)),
   });
   return updated;
+}
+
+export async function deleteTempProduct(
+  id: string,
+  businessId?: string | null,
+): Promise<void> {
+  await tempDelay();
+  const bizId = requireBusinessId(businessId);
+  const db = readTempDatabase();
+  const exists = db.products.some(
+    (p) => p.id === id && p.businessId === bizId,
+  );
+  if (!exists) throw createTempApiError("NOT_FOUND");
+
+  writeTempDatabase({
+    ...db,
+    products: db.products.filter(
+      (p) => !(p.id === id && p.businessId === bizId),
+    ),
+    stockLevels: db.stockLevels.filter(
+      (s) => !(s.productId === id && s.businessId === bizId),
+    ),
+    movements: db.movements.filter(
+      (m) => !(m.productId === id && m.businessId === bizId),
+    ),
+  });
 }
 
 // ---- Stock Levels & Movements --------------------------------------------
@@ -736,6 +894,23 @@ export async function updateTempCustomer(
     (c) => c.id === id && c.businessId === bizId,
   );
   if (!target) throw createTempApiError("NOT_FOUND");
+  if (input.name) {
+    const normalizedName = normalizeProductName(input.name);
+    if (
+      db.products.some(
+        (p) =>
+          p.businessId === bizId &&
+          p.id !== id &&
+          normalizeProductName(p.name) === normalizedName,
+      )
+    ) {
+      throw createTempApiError(
+        "VALIDATION_FAILED",
+        "A product with this name already exists.",
+      );
+    }
+  }
+
   const updated = { ...target, ...input };
   writeTempDatabase({
     ...db,
@@ -908,18 +1083,92 @@ export async function listTempSuppliers(
   return readTempDatabase().suppliers.filter((s) => s.businessId === bizId);
 }
 
+export async function createTempSupplier(
+  input: { name: string; phone?: string; leadTimeDays: number },
+  businessId?: string | null,
+): Promise<Supplier> {
+  await tempDelay();
+  const bizId = requireBusinessId(businessId);
+  const db = readTempDatabase();
+  const trimmed = input.name.trim();
+  if (!trimmed) {
+    throw createTempApiError("VALIDATION_FAILED", "Supplier name is required.");
+  }
+  const existing = db.suppliers.find(
+    (s) =>
+      s.businessId === bizId && s.name.trim().toLowerCase() === trimmed.toLowerCase(),
+  );
+  if (existing) {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "A supplier with this name already exists.",
+    );
+  }
+  const created: Supplier & { businessId: string } = {
+    id: crypto.randomUUID(),
+    businessId: bizId,
+    name: trimmed,
+    phone: input.phone?.trim() || undefined,
+    leadTimeDays: input.leadTimeDays,
+  };
+  writeTempDatabase({
+    ...db,
+    suppliers: [created, ...db.suppliers],
+  });
+  return created;
+}
+
 export async function listTempPurchaseOrders(
   businessId?: string | null,
 ): Promise<PurchaseOrder[]> {
   await tempDelay();
   const bizId = requireBusinessId(businessId);
-  return readTempDatabase().purchaseOrders.filter(
-    (p) => p.businessId === bizId,
-  );
+  return readTempDatabase()
+    .purchaseOrders.filter((p) => p.businessId === bizId)
+    .map((po) => {
+      const rawStatus = po.status as string;
+      const status: PurchaseOrder["status"] =
+        rawStatus === "RECEIVED" || rawStatus === "CANCELLED"
+          ? rawStatus
+          : "PENDING";
+      return {
+        ...po,
+        status,
+        items: po.items.map((item) => ({
+          ...item,
+          name: item.name ?? "Product",
+          sku: item.sku ?? "",
+          categoryId: item.categoryId ?? null,
+          unit: item.unit ?? "Unit",
+          price: item.price ?? item.unitCost,
+          reorderPoint: item.reorderPoint ?? 0,
+        })),
+      };
+    });
 }
 
-export async function createTempPurchaseDraft(
-  payload: NewPurchasePayload,
+export interface CreatePurchaseOrderInput {
+  supplierName: string;
+  supplierId?: string;
+  locationId: string | null;
+  expectedAt: string | null;
+  items: {
+    productId?: string;
+    name: string;
+    sku: string;
+    categoryId: string | null;
+    unit: string;
+    price: string;
+    unitCost: string;
+    reorderPoint: number;
+    leadTimeDays?: number;
+    imageUrl?: string;
+    quantityOrdered: number;
+  }[];
+}
+
+export async function createTempPurchaseOrder(
+  payload: CreatePurchaseOrderInput,
   businessId?: string | null,
 ): Promise<PurchaseOrder> {
   await tempDelay();
@@ -927,53 +1176,91 @@ export async function createTempPurchaseDraft(
   const db = readTempDatabase();
 
   const supplierName = payload.supplierName.trim();
+  if (!supplierName) {
+    throw createTempApiError("VALIDATION_FAILED", "Please enter a supplier.");
+  }
+
   let supplier = db.suppliers.find(
     (s) =>
       s.businessId === bizId &&
-      s.name.trim().toLowerCase() === supplierName.toLowerCase(),
+      ((payload.supplierId && s.id === payload.supplierId) ||
+        s.name.trim().toLowerCase() === supplierName.toLowerCase()),
   );
   const nextSuppliers = [...db.suppliers];
   if (!supplier) {
-    supplier = {
+    const createdSupplier: Supplier & { businessId: string } = {
       id: crypto.randomUUID(),
       businessId: bizId,
       name: supplierName,
       leadTimeDays: 7,
-    } as Supplier & { businessId: string };
-    nextSuppliers.unshift(supplier as Supplier & { businessId: string });
+    };
+    supplier = createdSupplier;
+    nextSuppliers.unshift(createdSupplier);
   }
 
-  const nextProducts = [...db.products];
-  const poItems = payload.items.map((item) => {
-    const productName = item.productName.trim();
-    let product = nextProducts.find(
+  if (!payload.items.length) {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "Add at least one item to the purchase order.",
+    );
+  }
+
+  const seenNames = new Set<string>();
+  for (const item of payload.items) {
+    const normalized = normalizeProductName(item.name);
+    if (!normalized) {
+      throw createTempApiError("VALIDATION_FAILED", "Product name is required.");
+    }
+    if (seenNames.has(normalized)) {
+      throw createTempApiError(
+        "VALIDATION_FAILED",
+        "Duplicate product names are not allowed in one purchase order.",
+      );
+    }
+    seenNames.add(normalized);
+    if (!Number.isInteger(item.quantityOrdered) || item.quantityOrdered < 1) {
+      throw createTempApiError(
+        "VALIDATION_FAILED",
+        "Quantity ordered must be at least 1.",
+      );
+    }
+  }
+
+  const activeLocations = db.locations.filter(
+    (l) => l.businessId === bizId && l.isActive !== false,
+  );
+  const resolvedLocationId =
+    payload.locationId &&
+    activeLocations.some((l) => l.id === payload.locationId)
+      ? payload.locationId
+      : activeLocations[0]?.id;
+
+  if (!resolvedLocationId) {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "No active branch found for this purchase order.",
+    );
+  }
+  enforceStaffBranch(resolvedLocationId);
+
+  const poItems: PurchaseOrderItem[] = payload.items.map((item) => {
+    const matched = db.products.find(
       (p) =>
         p.businessId === bizId &&
-        (p.name.trim().toLowerCase() === productName.toLowerCase() ||
-          p.sku.trim().toLowerCase() === productName.toLowerCase()),
+        normalizeProductName(p.name) === normalizeProductName(item.name),
     );
-    if (!product) {
-      product = {
-        id: crypto.randomUUID(),
-        businessId: bizId,
-        categoryId: null,
-        sku: `SKU-${String(nextProducts.length + 1).padStart(4, "0")}`,
-        name: productName,
-        unit: "Unit",
-        price: item.unitCost,
-        costPrice: item.unitCost,
-        reorderPoint: 10,
-        leadTimeDays: 7,
-        isActive: true,
-      };
-      nextProducts.unshift(product);
-    }
-
     return {
-      productId: product.id,
+      productId: matched?.id ?? item.productId,
+      name: item.name.trim(),
+      sku: item.sku.trim(),
+      categoryId: item.categoryId || null,
+      unit: item.unit.trim(),
+      price: item.price.trim(),
+      unitCost: item.unitCost.trim(),
+      reorderPoint: item.reorderPoint,
+      leadTimeDays: item.leadTimeDays ?? 0,
+      imageUrl: item.imageUrl || undefined,
       quantityOrdered: item.quantityOrdered,
-      quantityReceived: 0,
-      unitCost: item.unitCost,
     };
   });
 
@@ -985,42 +1272,27 @@ export async function createTempPurchaseDraft(
     businessId: bizId,
     poNo,
     supplierId: supplier.id,
-    status: "DRAFT",
+    locationId: resolvedLocationId,
+    status: "PENDING",
     expectedAt: payload.expectedAt ?? undefined,
     items: poItems,
   };
 
-  writeTempDatabase({
-    ...db,
-    suppliers: nextSuppliers,
-    products: nextProducts,
-    purchaseOrders: [po, ...db.purchaseOrders],
-    poSeqByBusiness: { ...db.poSeqByBusiness, [bizId]: nextSeq },
-  });
+  try {
+    writeTempDatabase({
+      ...db,
+      suppliers: nextSuppliers,
+      purchaseOrders: [po, ...db.purchaseOrders],
+      poSeqByBusiness: { ...db.poSeqByBusiness, [bizId]: nextSeq },
+    });
+  } catch {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "Storage limit reached. Try using smaller product images.",
+    );
+  }
 
   return po;
-}
-
-export async function issueTempPurchaseOrder(
-  id: string,
-  businessId?: string | null,
-): Promise<PurchaseOrder> {
-  await tempDelay();
-  const bizId = requireBusinessId(businessId);
-  const db = readTempDatabase();
-  const target = db.purchaseOrders.find(
-    (p) => p.id === id && p.businessId === bizId,
-  );
-  if (!target) throw createTempApiError("NOT_FOUND");
-  if (target.status !== "DRAFT") {
-    throw createTempApiError("INVALID_STATE_TRANSITION");
-  }
-  const updated = { ...target, status: "ISSUED" as const };
-  writeTempDatabase({
-    ...db,
-    purchaseOrders: db.purchaseOrders.map((p) => (p.id === id ? updated : p)),
-  });
-  return updated;
 }
 
 export async function cancelTempPurchaseOrder(
@@ -1035,15 +1307,14 @@ export async function cancelTempPurchaseOrder(
   );
   if (!target) throw createTempApiError("NOT_FOUND");
 
-  const anyReceived = target.items.some((i) => i.quantityReceived > 0);
-  if (
-    anyReceived ||
-    (target.status !== "DRAFT" && target.status !== "ISSUED")
-  ) {
+  if (target.status !== "PENDING") {
     throw createTempApiError("INVALID_STATE_TRANSITION");
   }
 
-  const updated = { ...target, status: "CANCELLED" as const };
+  const updated: PurchaseOrder & { businessId: string } = {
+    ...target,
+    status: "CANCELLED",
+  };
   writeTempDatabase({
     ...db,
     purchaseOrders: db.purchaseOrders.map((p) => (p.id === id ? updated : p)),
@@ -1053,12 +1324,11 @@ export async function cancelTempPurchaseOrder(
 
 export async function receiveTempPurchaseOrder(
   id: string,
-  payload: ReceiveGoodsPayload,
+  payload: { idempotencyKey: string },
   businessId?: string | null,
 ): Promise<PurchaseOrder> {
   await tempDelay();
   const bizId = requireBusinessId(businessId);
-  enforceStaffBranch(payload.locationId);
   const db = readTempDatabase();
   const idemKey = `receive:${bizId}:${id}:${payload.idempotencyKey}`;
 
@@ -1070,79 +1340,138 @@ export async function receiveTempPurchaseOrder(
     (p) => p.id === id && p.businessId === bizId,
   );
   if (!target) throw createTempApiError("NOT_FOUND");
-  if (target.status !== "ISSUED" && target.status !== "PARTIALLY_RECEIVED") {
+  if (target.status !== "PENDING") {
     throw createTempApiError("INVALID_STATE_TRANSITION");
   }
 
-  const recvMap = new Map<string, number>();
-  for (const row of payload.items) {
-    const existing = target.items.find((i) => i.productId === row.productId);
-    if (!existing) throw createTempApiError("VALIDATION_FAILED");
-    const remaining = existing.quantityOrdered - existing.quantityReceived;
-    if (row.quantityReceived <= 0 || row.quantityReceived > remaining) {
-      throw createTempApiError(
-        "VALIDATION_FAILED",
-        "Cannot receive more than ordered.",
-      );
-    }
-    recvMap.set(row.productId, row.quantityReceived);
-  }
+  const activeLocations = db.locations.filter(
+    (l) => l.businessId === bizId && l.isActive !== false,
+  );
+  const targetLocationId =
+    target.locationId && activeLocations.some((l) => l.id === target.locationId)
+      ? target.locationId
+      : activeLocations[0]?.id;
 
+  if (!targetLocationId) {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "No active branch found for receiving.",
+    );
+  }
+  enforceStaffBranch(targetLocationId);
+
+  const nextProducts = [...db.products];
   let nextStock = [...db.stockLevels];
   const newMovements: (StockMovement & { businessId: string })[] = [];
   const now = new Date().toISOString();
 
-  const updatedItems = target.items.map((item) => {
-    const addQty = recvMap.get(item.productId) ?? 0;
-    if (addQty > 0) {
-      const currentQty =
-        nextStock.find(
-          (s) =>
-            s.businessId === bizId &&
-            s.productId === item.productId &&
-            s.locationId === payload.locationId,
-        )?.quantity ?? 0;
+  const updatedItems: PurchaseOrderItem[] = target.items.map((item) => {
+    const normalized = normalizeProductName(item.name);
+    const existingIndex = nextProducts.findIndex(
+      (p) => p.businessId === bizId && normalizeProductName(p.name) === normalized,
+    );
 
-      nextStock = upsertStockQty(
-        { ...db, stockLevels: nextStock },
-        bizId,
-        item.productId,
-        payload.locationId,
-        currentQty + addQty,
-      );
+    let productId: string;
 
-      newMovements.push({
-        id: crypto.randomUUID(),
+    if (existingIndex >= 0) {
+      const existing = nextProducts[existingIndex];
+      productId = existing.id;
+      nextProducts[existingIndex] = {
+        ...existing,
+        costPrice: item.unitCost,
+        imageUrl: existing.imageUrl || item.imageUrl,
+        categoryId: existing.categoryId ?? item.categoryId ?? null,
+        unit: existing.unit || item.unit,
+        sku: existing.sku || item.sku,
+      };
+    } else {
+      const skuLower = item.sku.trim().toLowerCase();
+      if (
+        nextProducts.some(
+          (p) =>
+            p.businessId === bizId &&
+            p.sku.trim().toLowerCase() === skuLower,
+        )
+      ) {
+        throw createTempApiError("DUPLICATE_SKU");
+      }
+
+      productId = crypto.randomUUID();
+      const createdProduct: Product & { businessId: string } = {
+        id: productId,
         businessId: bizId,
-        productId: item.productId,
-        locationId: payload.locationId,
-        type: "PURCHASE_RECEIPT",
-        quantity: addQty,
-        createdAt: now,
-      });
+        categoryId: item.categoryId ?? null,
+        sku: item.sku.trim(),
+        name: item.name.trim(),
+        unit: item.unit.trim(),
+        price: item.price.trim(),
+        costPrice: item.unitCost.trim(),
+        reorderPoint: item.reorderPoint,
+        leadTimeDays: item.leadTimeDays ?? 0,
+        imageUrl: item.imageUrl || undefined,
+        isActive: true,
+      };
+      nextProducts.unshift(createdProduct);
     }
+
+    const currentQty =
+      nextStock.find(
+        (s) =>
+          s.businessId === bizId &&
+          s.productId === productId &&
+          s.locationId === targetLocationId,
+      )?.quantity ?? 0;
+
+    nextStock = upsertStockQty(
+      { ...db, stockLevels: nextStock },
+      bizId,
+      productId,
+      targetLocationId,
+      currentQty + item.quantityOrdered,
+    );
+
+    newMovements.push({
+      id: crypto.randomUUID(),
+      businessId: bizId,
+      productId,
+      locationId: targetLocationId,
+      type: "PURCHASE_RECEIPT",
+      quantity: item.quantityOrdered,
+      note: target.poNo,
+      createdAt: now,
+    });
+
     return {
       ...item,
-      quantityReceived: item.quantityReceived + addQty,
+      productId,
     };
   });
 
-  const allReceived = updatedItems.every(
-    (i) => i.quantityReceived >= i.quantityOrdered,
-  );
   const updatedPo: PurchaseOrder & { businessId: string } = {
     ...target,
-    status: allReceived ? "RECEIVED" : "PARTIALLY_RECEIVED",
+    locationId: targetLocationId,
+    status: "RECEIVED",
+    receivedAt: now,
     items: updatedItems,
   };
 
-  writeTempDatabase({
-    ...db,
-    stockLevels: nextStock,
-    movements: [...newMovements, ...db.movements],
-    purchaseOrders: db.purchaseOrders.map((p) => (p.id === id ? updatedPo : p)),
-    idempotencyResults: { ...db.idempotencyResults, [idemKey]: updatedPo },
-  });
+  try {
+    writeTempDatabase({
+      ...db,
+      products: nextProducts,
+      stockLevels: nextStock,
+      movements: [...newMovements, ...db.movements],
+      purchaseOrders: db.purchaseOrders.map((p) =>
+        p.id === id ? updatedPo : p,
+      ),
+      idempotencyResults: { ...db.idempotencyResults, [idemKey]: updatedPo },
+    });
+  } catch {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "Storage limit reached. Try using smaller product images.",
+    );
+  }
 
   return updatedPo;
 }
@@ -1225,10 +1554,29 @@ export async function getTempSalesReport(
     })
     .sort((a, b) => toCents(b.revenue) - toCents(a.revenue));
 
+  const orderRows = [...orders]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((order) => {
+      const customer = order.customerId
+        ? db.customers.find(
+            (c) => c.id === order.customerId && c.businessId === bizId,
+          )
+        : undefined;
+      return {
+        orderId: order.id,
+        orderNo: order.orderNo,
+        customerName: customer?.name ?? "Walk-in customer",
+        date: order.createdAt.slice(0, 10),
+        units: order.items.reduce((sumUnits, item) => sumUnits + item.quantity, 0),
+        total: order.total,
+      };
+    });
+
   return {
     summary: { totalSales, orderCount, averageOrder, unitsSold },
     daily,
     topProducts,
+    orders: orderRows,
   };
 }
 

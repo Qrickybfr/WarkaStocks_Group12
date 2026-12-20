@@ -2,7 +2,6 @@
 
 import {
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   KeyRound,
@@ -11,6 +10,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { Select } from "@/components/ui/select";
 import { formatDate } from "@/lib/formatters";
 import { useState } from "react";
 import { AddStaffModal } from "@/components/settings/AddStaffModal";
@@ -304,25 +304,19 @@ export function StaffManagement() {
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-[#667085]">Filter by:</span>
-            <div className="relative">
-              <select
-                value={filterBy}
-                onChange={(e) => setFilterBy(e.target.value as StaffFilter)}
-                aria-label="Filter team members"
-                className="h-9 cursor-pointer appearance-none rounded-lg border border-input bg-[#f9fafb] pl-3 pr-8 text-xs font-medium text-[#344054] outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
-              >
-                <option value="ALL">All Roles</option>
-                <option value="BUSINESS_ADMIN">Owner</option>
-                <option value="STOREKEEPER">Storekeeper</option>
-                <option value="SALES_REP">Sales Representative</option>
-                <option value="ACTIVE">Active Only</option>
-                <option value="INACTIVE">Inactive Only</option>
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#667085]"
-                aria-hidden="true"
-              />
-            </div>
+            <Select
+              value={filterBy}
+              onValueChange={(value) => setFilterBy(value as StaffFilter)}
+              aria-label="Filter team members"
+              className="h-9 w-44 bg-[#f9fafb] text-xs font-medium text-[#344054]"
+            >
+              <option value="ALL">All Roles</option>
+              <option value="BUSINESS_ADMIN">Owner</option>
+              <option value="STOREKEEPER">Storekeeper</option>
+              <option value="SALES_REP">Sales Representative</option>
+              <option value="ACTIVE">Active Only</option>
+              <option value="INACTIVE">Inactive Only</option>
+            </Select>
           </div>
         </div>
 

@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   FileText,
-  Rocket,
   ShieldCheck,
   UserCheck,
 } from "lucide-react";
@@ -51,7 +50,6 @@ export function StepReviewSubmit({
   onBack: (values: ReviewAttestationValues) => void;
   onSubmitApplication: (values: ReviewAttestationValues) => void | Promise<void>;
 }) {
-  const [helpNotice, setHelpNotice] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
 
   const {
@@ -85,42 +83,16 @@ export function StepReviewSubmit({
             </span>
           </div>
 
-          <span className="hidden items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-primary sm:inline-flex">
-            <span className="size-1.5 rounded-full bg-primary" />
-            Tenant Registration
-          </span>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setHelpNotice((prev) => !prev)}
-              className="cursor-pointer text-xs font-medium text-[#475467] hover:text-foreground"
-            >
-              Help &amp; Docs
-            </button>
-
-            <div
-              className="flex size-8 items-center justify-center rounded-full bg-[#10231a] text-xs font-semibold text-white"
-              title={fullName || "Applicant"}
-            >
-              {initials}
-            </div>
+          <div
+            className="flex size-8 items-center justify-center rounded-full bg-[#10231a] text-xs font-semibold text-white"
+            title={fullName || "Applicant"}
+          >
+            {initials}
           </div>
         </div>
       </header>
 
       <div className="mx-auto w-full max-w-[780px] flex-1 px-4 py-8 sm:px-6">
-        {helpNotice && (
-          <div
-            role="status"
-            className="mb-5 rounded-xl border border-primary/20 bg-secondary/70 px-4 py-3 text-xs text-secondary-foreground"
-          >
-            Need help with registration? Review all sections below or use the{" "}
-            <strong>Edit</strong> links on any card to update your details
-            before submitting for Super Admin review.
-          </div>
-        )}
-
         <BusinessRegistrationStepper currentStep={3} variant="compact" />
 
         <div className="mt-6">
@@ -262,7 +234,7 @@ export function StepReviewSubmit({
                 <dd className="mt-1 text-xs leading-relaxed text-[#344054]">
                   {data.registeredAddress}
                   <br />
-                  {data.city}, {data.postalCode} &bull; {data.country}
+                  {data.city} &bull; {data.country}
                 </dd>
               </div>
 
@@ -415,7 +387,7 @@ export function StepReviewSubmit({
                 <Input
                   id="digitalSignature"
                   type="text"
-                  placeholder={fullName || "Elena Rostova"}
+                  placeholder="Your Name"
                   aria-invalid={!!errors.digitalSignature}
                   className="mt-1.5 bg-[#f3f4f8] font-serif italic"
                   {...register("digitalSignature")}
@@ -453,7 +425,6 @@ export function StepReviewSubmit({
                 disabled={isSubmitting}
                 className="w-full px-5 font-semibold sm:w-auto"
               >
-                <Rocket className="size-4 shrink-0" />
                 <span>Submit Application &amp; Provision Workspace</span>
               </Button>
             </div>

@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Product } from "@/types/inventory";
 import type { Location } from "@/types/platform";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 
 type StockTransferFormProps = {
   products: Product[];
@@ -81,11 +82,10 @@ export function StockTransferForm({
     <form onSubmit={handleSubmit} className="space-y-5">
       <div>
         <label className="mb-1 block text-sm font-medium">Product</label>
-        <select
+        <Select
           value={productId}
-          onChange={(event) => setProductId(event.target.value)}
-          className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-          required
+          onValueChange={setProductId}
+          aria-label="Product"
         >
           <option value="">Select a product</option>
           {products.map((product) => (
@@ -93,17 +93,16 @@ export function StockTransferForm({
               {product.name} ({product.sku})
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div>
         <label className="mb-1 block text-sm font-medium">From branch</label>
-        <select
+        <Select
           value={effectiveFromLocationId}
           disabled={Boolean(lockedFromLocationId)}
-          onChange={(event) => setFromLocationId(event.target.value)}
-          className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-75"
-          required
+          onValueChange={setFromLocationId}
+          aria-label="From branch"
         >
           <option value="">Select source</option>
           {locations.map((location) => (
@@ -111,16 +110,15 @@ export function StockTransferForm({
               {location.name}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div>
         <label className="mb-1 block text-sm font-medium">To branch</label>
-        <select
+        <Select
           value={toLocationId}
-          onChange={(event) => setToLocationId(event.target.value)}
-          className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-          required
+          onValueChange={setToLocationId}
+          aria-label="To branch"
         >
           <option value="">Select destination</option>
           {locations
@@ -130,7 +128,7 @@ export function StockTransferForm({
                 {location.name}
               </option>
             ))}
-        </select>
+        </Select>
       </div>
 
       <div>

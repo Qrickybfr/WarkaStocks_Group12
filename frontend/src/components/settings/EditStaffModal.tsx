@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ChevronDown,
   ShieldCheck,
   UserCheck,
   UserMinus,
@@ -15,6 +14,7 @@ import {
 } from "@/components/settings/staff-data";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { Location } from "@/types/platform";
 
@@ -123,22 +123,18 @@ export function EditStaffModal({
           ) : (
             <div>
               <Label htmlFor="edit-staff-role">Access Role</Label>
-              <div className="relative mt-1.5">
-                <select
+              <div className="mt-1.5">
+                <Select
                   id="edit-staff-role"
                   value={selectedRole}
-                  onChange={(e) =>
-                    setSelectedRole(e.target.value as AssignableStaffRole)
+                  onValueChange={(value) =>
+                    setSelectedRole(value as AssignableStaffRole)
                   }
-                  className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-input bg-[#f9fafb] pl-3.5 pr-9 text-sm text-foreground outline-none focus:border-primary focus:bg-card focus:ring-2 focus:ring-ring/20"
+                  className="h-10 bg-[#f9fafb]"
                 >
                   <option value="STOREKEEPER">Storekeeper</option>
                   <option value="SALES_REP">Sales Representative</option>
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]"
-                  aria-hidden="true"
-                />
+                </Select>
               </div>
               <p className="mt-2 text-xs text-[#667085]">
                 {STAFF_ROLE_META[selectedRole].description}
@@ -147,23 +143,19 @@ export function EditStaffModal({
               {isMultiBranch && (
                 <div className="mt-4">
                   <Label htmlFor="edit-staff-branch">Branch</Label>
-                  <div className="relative mt-1.5">
-                    <select
+                  <div className="mt-1.5">
+                    <Select
                       id="edit-staff-branch"
                       value={selectedBranchId}
-                      onChange={(e) => setSelectedBranchId(e.target.value)}
-                      className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-input bg-[#f9fafb] pl-3.5 pr-9 text-sm text-foreground outline-none focus:border-primary focus:bg-card focus:ring-2 focus:ring-ring/20"
+                      onValueChange={setSelectedBranchId}
+                      className="h-10 bg-[#f9fafb]"
                     >
                       {branches.map((branch) => (
                         <option key={branch.id} value={branch.id}>
                           {branch.name}
                         </option>
                       ))}
-                    </select>
-                    <ChevronDown
-                      className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]"
-                      aria-hidden="true"
-                    />
+                    </Select>
                   </div>
                 </div>
               )}

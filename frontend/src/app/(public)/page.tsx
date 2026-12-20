@@ -6,8 +6,9 @@ import {
   Truck,
   Warehouse,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
-import { HeroStorefrontVisual } from "@/components/public/PublicIllustrations";
+import heroImage from "@/assets/hero_section.jpeg";
 import {
   AboutSection,
   FeaturesSection,
@@ -25,9 +26,25 @@ export default function LandingPage() {
   return (
     <div>
       {/* Hero Section */}
-      <section id="home" className="scroll-mt-20 bg-background">
-        <div className="mx-auto grid w-full max-w-7xl items-center gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-12 lg:px-10 lg:py-16">
-          <div className="min-w-0">
+      <section
+        id="home"
+        className="relative -mt-[68px] scroll-mt-20 overflow-hidden bg-background pt-[68px] sm:-mt-[76px] sm:pt-[76px]"
+      >
+        <Image
+          src={heroImage}
+          alt="Warka Stocks warehouse and multi-store inventory overview"
+          fill
+          priority
+          quality={95}
+          className="object-cover object-right"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-background/95 via-background/55 via-45% to-transparent lg:from-background/95 lg:via-background/30 lg:via-40% lg:to-transparent"
+        />
+
+        <div className="relative mx-auto flex min-h-[540px] w-full max-w-6xl items-center px-4 py-14 sm:min-h-[600px] sm:px-6 sm:py-16 lg:min-h-[calc(100vh-4.75rem)] lg:px-8 lg:py-20">
+          <div className="min-w-0 max-w-[520px]">
             <h1 className="max-w-[490px] font-serif text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-5xl xl:text-[56px]">
               Take Control of Your Stock.{" "}
               <span className="italic text-primary">Grow Your Business.</span>
@@ -61,8 +78,6 @@ export default function LandingPage() {
               <span>Simple stock management for growing businesses.</span>
             </p>
           </div>
-
-          <HeroStorefrontVisual />
         </div>
       </section>
 

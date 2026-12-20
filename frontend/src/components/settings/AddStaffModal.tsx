@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
 import type { CreateStaffResponse } from "@/lib/hooks/platform/use-settings";
 import {
@@ -44,6 +45,7 @@ export function AddStaffModal({
   const {
     register,
     control,
+    setValue,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
@@ -59,6 +61,7 @@ export function AddStaffModal({
 
   const selectedRole = (useWatch({ control, name: "role" }) ??
     "STOREKEEPER") as AssignableStaffRole;
+  const selectedLocationId = useWatch({ control, name: "locationId" }) ?? "";
 
   function handleExplicitClose() {
     setCreatedResult(null);
@@ -155,14 +158,19 @@ export function AddStaffModal({
 
           <div className="space-y-1.5">
             <Label htmlFor="staff-role">Role</Label>
-            <select
+            <Select
               id="staff-role"
-              className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              {...register("role")}
+              value={selectedRole}
+              onValueChange={(value) =>
+                setValue("role", value as AssignableStaffRole, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
             >
               <option value="STOREKEEPER">Storekeeper</option>
               <option value="SALES_REP">Sales Representative</option>
-            </select>
+            </Select>
             <p className="text-xs text-muted-foreground">
               {STAFF_ROLE_META[selectedRole].description}
             </p>
@@ -174,17 +182,22 @@ export function AddStaffModal({
           {isMultiBranch && (
             <div className="space-y-1.5">
               <Label htmlFor="staff-branch">Branch</Label>
-              <select
+              <Select
                 id="staff-branch"
-                className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                {...register("locationId")}
+                value={selectedLocationId}
+                onValueChange={(value) =>
+                  setValue("locationId", value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }
               >
                 {branches.map((branch) => (
                   <option key={branch.id} value={branch.id}>
                     {branch.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
 

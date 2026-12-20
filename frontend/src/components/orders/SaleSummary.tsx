@@ -3,6 +3,7 @@
 import { ErrorMessage } from "@/components/feedback/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { formatMoney, formatQuantity } from "@/lib/formatters";
 import type { Location } from "@/types/platform";
 
@@ -39,12 +40,12 @@ export function SaleSummary({
         {isMultiBranch && (
           <div>
             <Label htmlFor="sale-location">Branch</Label>
-            <select
+            <Select
               id="sale-location"
               value={locationId}
               disabled={locked}
-              onChange={(e) => onChangeLocation(e.target.value)}
-              className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-75"
+              onValueChange={onChangeLocation}
+              className="mt-1.5"
             >
               {locations.length === 0 ? (
                 <option value="">No branches available</option>
@@ -55,7 +56,7 @@ export function SaleSummary({
                   </option>
                 ))
               )}
-            </select>
+            </Select>
           </div>
         )}
 

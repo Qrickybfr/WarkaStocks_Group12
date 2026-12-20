@@ -67,7 +67,6 @@ export interface BusinessRegistrationData {
   companyWebsite?: string;
   registeredAddress: string;
   city: string;
-  postalCode: string;
   country: string;
   tradeLicenseNumber?: string;
   tradeLicenseExpiry?: string;

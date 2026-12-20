@@ -76,14 +76,14 @@ export function PublicNavbar({
   }
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-card/95 backdrop-blur">
-      <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-8 lg:px-10">
+    <header className="sticky top-0 z-40 w-full px-3 pt-3 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 rounded-full border border-border/80 bg-card/85 px-4 shadow-[0_8px_30px_rgba(16,35,26,0.06)] backdrop-blur-md sm:h-16 sm:px-6">
         <Link
           href="/"
-          className="flex items-center gap-2.5"
+          className="flex items-center gap-2.5 pl-1"
           onClick={() => setMobileOpen(false)}
         >
-          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full">
             <Image
               src={logo}
               alt="Warka Stocks logo"
@@ -94,14 +94,14 @@ export function PublicNavbar({
             />
           </div>
 
-          <span className="font-serif text-lg font-bold tracking-tight text-foreground">
+          <span className="font-serif text-base font-bold tracking-tight text-foreground sm:text-lg">
             Warka Stocks
           </span>
         </Link>
 
         <nav
           aria-label="Public navigation"
-          className="hidden items-center gap-7 md:flex"
+          className="hidden items-center gap-1 md:flex"
         >
           {PUBLIC_NAV_LINKS.map((item) => {
             const active =
@@ -116,30 +116,23 @@ export function PublicNavbar({
                 onClick={(e) => handleNavClick(e, item.sectionId)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative py-1 text-sm transition-colors",
+                  "rounded-full px-3.5 py-1.5 text-sm transition-colors",
                   active
-                    ? "font-semibold text-primary"
-                    : "font-medium text-muted-foreground hover:text-primary",
+                    ? "bg-secondary/85 font-semibold text-primary"
+                    : "font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                 )}
               >
                 {item.label}
-
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-1 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-primary"
-                  />
-                )}
               </Link>
             );
           })}
         </nav>
 
-        <div className="hidden items-center gap-5 md:flex">
+        <div className="hidden items-center gap-2 md:flex">
           {dashboardHref ? (
             <Link
               href={dashboardHref}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
             >
               <span>Dashboard</span>
               <ArrowRight className="size-4" />
@@ -148,14 +141,14 @@ export function PublicNavbar({
             <>
               <Link
                 href="/select-role"
-                className="text-sm font-medium text-foreground transition-colors hover:text-primary"
+                className="inline-flex h-10 items-center rounded-full px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 hover:text-primary"
               >
                 Log In
               </Link>
 
               <Link
                 href="/select-role"
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
               >
                 <span>Get Started</span>
                 <ArrowRight className="size-4" />
@@ -169,14 +162,14 @@ export function PublicNavbar({
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileOpen}
-          className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:hidden"
+          className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted md:hidden"
         >
           {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
         </button>
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-border bg-card px-4 py-4 md:hidden">
+        <div className="mx-auto mt-2 max-w-7xl rounded-2xl border border-border/80 bg-card/95 p-4 shadow-lg backdrop-blur-md md:hidden">
           <nav
             className="flex flex-col gap-1"
             aria-label="Mobile navigation"

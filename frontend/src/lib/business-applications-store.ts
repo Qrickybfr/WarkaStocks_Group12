@@ -29,7 +29,7 @@ export interface BusinessApplicationRecord {
   companyWebsite?: string;
   registeredAddress: string;
   city: string;
-  postalCode: string;
+  postalCode?: string;
   country: string;
   tradeLicenseNumber?: string;
   tradeLicenseExpiry?: string;
@@ -119,7 +119,6 @@ export function addBusinessApplication(
     companyWebsite: data.companyWebsite || undefined,
     registeredAddress: data.registeredAddress,
     city: data.city,
-    postalCode: data.postalCode,
     country: data.country,
     tradeLicenseNumber: data.tradeLicenseNumber || undefined,
     tradeLicenseExpiry: data.tradeLicenseExpiry || undefined,

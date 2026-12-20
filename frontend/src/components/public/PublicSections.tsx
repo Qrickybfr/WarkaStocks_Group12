@@ -14,8 +14,9 @@ import {
   UserPlus,
   Warehouse,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
-import { ShelfInventoryVisual } from "@/components/public/PublicIllustrations";
+import aboutUsImage from "@/assets/about_us.jpg";
 import { cn } from "@/lib/utils";
 
 const FEATURES = [
@@ -201,7 +202,7 @@ export function HowItWorksSection({ id }: { id?: string }) {
   return (
     <section id={id} className="scroll-mt-20 bg-background">
       <SectionBanner
-        eyebrow="A Simple 4-Step Process"
+        eyebrow=""
         titleStart="From getting started to "
         titleAccent="staying organized."
         description="A few straightforward steps bring you closer to a business with better stock control and less daily busywork."
@@ -262,12 +263,23 @@ export function AboutSection({ id }: { id?: string }) {
       />
       <div className="mx-auto w-full max-w-7xl px-6 py-14 sm:py-16 lg:px-10">
         <div className="grid items-center gap-10 lg:grid-cols-[1.08fr_1fr] lg:gap-16">
-          <ShelfInventoryVisual />
+          <div className="relative overflow-hidden rounded-3xl border border-border bg-secondary/40 shadow-[0_14px_40px_rgba(16,35,26,0.08)]">
+            <div className="relative aspect-[4/3] w-full">
+              <Image
+                src={aboutUsImage}
+                alt="Warka Stocks inventory and warehouse operations"
+                fill
+                quality={92}
+                className="object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-tr from-primary/10 via-transparent to-transparent"
+              />
+            </div>
+          </div>
 
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
-              Made For Real Businesses
-            </p>
             <h3 className="mt-2.5 font-serif text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
               Big ambitions.{" "}
               <span className="italic text-primary">
@@ -285,10 +297,6 @@ export function AboutSection({ id }: { id?: string }) {
               forward.
             </p>
 
-            <div className="mt-5 flex items-center gap-2 text-xs font-semibold text-foreground">
-              <CheckCircle2 className="size-4 text-primary" />
-              <span>Simple to understand. Easy to stay organized.</span>
-            </div>
 
             <Link
               href="/#features"

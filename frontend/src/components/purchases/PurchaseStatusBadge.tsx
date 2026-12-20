@@ -5,16 +5,8 @@ const STATUS_META: Record<
   PurchaseOrderStatus,
   { label: string; className: string }
 > = {
-  DRAFT: {
-    label: "Draft",
-    className: "bg-muted text-muted-foreground",
-  },
-  ISSUED: {
-    label: "Issued",
-    className: "bg-info-soft text-info",
-  },
-  PARTIALLY_RECEIVED: {
-    label: "Partially received",
+  PENDING: {
+    label: "Pending",
     className: "bg-warning-soft text-warning",
   },
   RECEIVED: {
@@ -34,7 +26,7 @@ export function PurchaseStatusBadge({
   status: PurchaseOrderStatus;
   className?: string;
 }) {
-  const meta = STATUS_META[status];
+  const meta = STATUS_META[status] ?? STATUS_META.PENDING;
   return (
     <span
       className={cn(
@@ -47,4 +39,3 @@ export function PurchaseStatusBadge({
     </span>
   );
 }
-

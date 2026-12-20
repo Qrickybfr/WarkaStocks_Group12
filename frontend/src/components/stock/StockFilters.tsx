@@ -1,4 +1,5 @@
 
+import { Select } from "@/components/ui/select";
 import type { Location } from "@/types/platform";
 
 type StockFiltersProps = {
@@ -18,10 +19,10 @@ export function StockFilters({
 }: StockFiltersProps) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-      <select
+      <Select
         value={selectedLocation}
-        onChange={(event) => onLocationChange(event.target.value)}
-        className="h-10 rounded-md border bg-background px-3 text-sm"
+        onValueChange={onLocationChange}
+        className="sm:w-52"
         aria-label="Filter by location"
       >
         <option value="all">All locations</option>
@@ -30,7 +31,7 @@ export function StockFilters({
             {location.name}
           </option>
         ))}
-      </select>
+      </Select>
 
       <label className="flex items-center gap-2 text-sm">
         <input

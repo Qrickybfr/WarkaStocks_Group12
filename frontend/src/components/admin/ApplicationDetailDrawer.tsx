@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import {
   isPendingStatus,
   type BusinessApplicationRecord,
@@ -202,7 +203,7 @@ export function ApplicationDetailDrawer({
                 <dt className="text-[#667085]">Registered Address</dt>
                 <dd className="mt-1 font-medium text-[#101828]">
                   {application.registeredAddress}, {application.city},{" "}
-                  {application.postalCode}, {application.country}
+                  {application.country}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3">
@@ -274,94 +275,6 @@ export function ApplicationDetailDrawer({
               </div>
             )}
           </section>
-
-          {confirmAction === "approve" && canApprove && (
-            <div
-              role="alertdialog"
-              aria-labelledby="confirm-approve-title"
-              className="rounded-xl border border-primary/25 bg-secondary/60 p-4"
-            >
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
-                <div>
-                  <h4
-                    id="confirm-approve-title"
-                    className="text-xs font-bold text-[#0d3b29]"
-                  >
-                    Confirm Application Approval
-                  </h4>
-                  <p className="mt-1 text-xs leading-relaxed text-[#475467]">
-                    Approving{" "}
-                    <strong>{application.legalCompanyName}</strong> activates
-                    its workspace and moves it to the Businesses list as Active.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => onApprove(application)}
-                      className="h-8 bg-[#0d3b29] px-3 text-xs font-semibold text-white hover:bg-primary"
-                    >
-                      Confirm Approve
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setConfirmAction(null)}
-                      className="h-8 bg-card px-3 text-xs"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {confirmAction === "reject" && pending && (
-            <div
-              role="alertdialog"
-              aria-labelledby="confirm-reject-title"
-              className="rounded-xl border border-danger/30 bg-danger-soft p-4"
-            >
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
-                <div>
-                  <h4
-                    id="confirm-reject-title"
-                    className="text-xs font-bold text-danger"
-                  >
-                    Confirm Application Rejection
-                  </h4>
-                  <p className="mt-1 text-xs leading-relaxed text-[#475467]">
-                    Are you sure you want to reject{" "}
-                    <strong>{application.legalCompanyName}</strong>? It will be
-                    removed from the pending queue.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => onReject(application)}
-                      className="h-8 bg-destructive px-3 text-xs font-semibold text-white hover:bg-destructive/90"
-                    >
-                      Confirm Reject
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setConfirmAction(null)}
-                      className="h-8 bg-card px-3 text-xs"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Fixed Drawer Footer */}
@@ -411,6 +324,95 @@ export function ApplicationDetailDrawer({
           )}
         </div>
       </aside>
+
+      <Dialog
+        open={
+          (confirmAction === "approve" && canApprove) ||
+          (confirmAction === "reject" && pending)
+        }
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null);
+        }}
+        title={
+          confirmAction === "approve"
+            ? "Confirm Application Approval"
+            : "Confirm Application Rejection"
+        }
+      >
+        {confirmAction === "approve" && canApprove ? (
+          <div className="space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
+                <CheckCircle2 className="size-5" aria-hidden="true" />
+              </div>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Approving{" "}
+                <strong className="text-foreground">
+                  {application.legalCompanyName}
+                </strong>{" "}
+                activates its workspace and moves it to the Businesses list as
+                Active.
+              </p>
+            </div>
+            <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmAction(null)}
+                className="min-h-11"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setConfirmAction(null);
+                  onApprove(application);
+                }}
+                className="min-h-11 bg-[#0d3b29] text-white hover:bg-primary"
+              >
+                Confirm Approve
+              </Button>
+            </div>
+          </div>
+        ) : confirmAction === "reject" && pending ? (
+          <div className="space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
+                <AlertTriangle className="size-5" aria-hidden="true" />
+              </div>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Are you sure you want to reject{" "}
+                <strong className="text-foreground">
+                  {application.legalCompanyName}
+                </strong>
+                ? It will be removed from the pending queue.
+              </p>
+            </div>
+            <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmAction(null)}
+                className="min-h-11"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => {
+                  setConfirmAction(null);
+                  onReject(application);
+                }}
+                className="min-h-11"
+              >
+                Confirm Reject
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

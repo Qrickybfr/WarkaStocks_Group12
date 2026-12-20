@@ -5,6 +5,7 @@ import { Package, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/types/inventory";
 
@@ -39,13 +40,13 @@ export function ProductsTable({
             onClick={() => setActiveProduct(product)}
             className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <div className="flex h-44 w-full shrink-0 items-center justify-center overflow-hidden border-b border-border bg-muted/30">
+            <div className="flex h-44 w-full shrink-0 items-center justify-center overflow-hidden border-b border-border bg-muted/20 p-2">
               {product.imageUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={product.imageUrl}
                   alt={product.name}
-                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                  className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
                 />
               ) : (
                 <div className="flex size-14 items-center justify-center rounded-full bg-secondary text-primary">
@@ -99,6 +100,20 @@ export function ProductsTable({
                 <dt className="text-xs text-muted-foreground">Stock</dt>
                 <dd className="mt-0.5 font-medium tabular-nums text-foreground">
                   {activeProduct.totalStock} {activeProduct.unit}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs text-muted-foreground">Cost Price</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+                  {formatMoney(activeProduct.costPrice)}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs text-muted-foreground">Selling Price</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+                  {formatMoney(activeProduct.price)}
                 </dd>
               </div>
 

@@ -2,9 +2,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Package } from "lucide-react";
+import { Plus, Package, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -35,6 +36,7 @@ export function ProductsPage({ role }: ProductsPageProps) {
     addProduct,
     updateProduct,
     deactivateProduct,
+    addCategory,
     retry,
   } = useProducts();
 
@@ -51,13 +53,20 @@ export function ProductsPage({ role }: ProductsPageProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] =
     useState<Product | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<Product | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const [successMessage, setSuccessMessage] = useState("");
 
   const canManage = role === "STOREKEEPER";
 
+  const activeProducts = useMemo(
+    () => products.filter((p) => p.isActive !== false),
+    [products],
+  );
+
   const productRows = useMemo(() => {
-    return products.map((product) => {
+    return activeProducts.map((product) => {
       const category = categories.find(
         (item) => item.id === product.categoryId
       );
@@ -75,7 +84,7 @@ export function ProductsPage({ role }: ProductsPageProps) {
       };
     });
   }, [
-    products,
+    activeProducts,
     categories,
     canManage,
     mode,
@@ -115,27 +124,32 @@ export function ProductsPage({ role }: ProductsPageProps) {
     setDrawerOpen(true);
   };
 
-  const handleSave = (
+  const handleSave = async (
     values: Parameters<typeof addProduct>[0]
   ) => {
     if (selectedProduct) {
-      updateProduct(selectedProduct.id, values);
+      await updateProduct(selectedProduct.id, values);
       setSuccessMessage("Product updated successfully.");
     } else {
-      addProduct(values);
+      await addProduct(values);
       setSuccessMessage("Product created successfully.");
     }
   };
 
   const handleDeactivate = (product: Product) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to deactivate "${product.name}"?`
-    );
+    setRemoveTarget(product);
+  };
 
-    if (!confirmed) return;
-
-    deactivateProduct(product.id);
-    setSuccessMessage(`${product.name} was deactivated.`);
+  const handleConfirmRemove = async () => {
+    if (!removeTarget) return;
+    setRemoving(true);
+    try {
+      await deactivateProduct(removeTarget.id);
+      setSuccessMessage(`${removeTarget.name} was removed.`);
+      setRemoveTarget(null);
+    } finally {
+      setRemoving(false);
+    }
   };
 
   const resetFilters = () => {
@@ -151,7 +165,7 @@ export function ProductsPage({ role }: ProductsPageProps) {
           <div className="flex items-center gap-2">
             <Package className="size-5 text-primary" />
             <h1 className="text-2xl font-bold tracking-tight">Products</h1>
-            {!isLoading && !error && products.length > 0 && (
+            {!isLoading && !error && activeProducts.length > 0 && (
               <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                 {filteredProducts.length}
               </span>
@@ -209,7 +223,7 @@ export function ProductsPage({ role }: ProductsPageProps) {
           description={error}
           onRetry={() => void retry()}
         />
-      ) : products.length === 0 ? (
+      ) : activeProducts.length === 0 ? (
         <EmptyState
           title="No products yet"
           description="Start by adding your first product to the catalogue."
@@ -249,9 +263,56 @@ export function ProductsPage({ role }: ProductsPageProps) {
         onOpenChange={setDrawerOpen}
         product={selectedProduct}
         categories={categories}
-        existingProducts={products}
+        existingProducts={activeProducts}
         onSave={handleSave}
+        onCreateCategory={addCategory}
       />
+
+      <Dialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !removing) setRemoveTarget(null);
+        }}
+        title="Remove product?"
+      >
+        {removeTarget && (
+          <div className="space-y-5">
+            <div className="flex items-start gap-3.5">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
+                <Trash2 className="size-5" aria-hidden="true" />
+              </div>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Are you sure you want to remove{" "}
+                <span className="font-semibold text-foreground">
+                  {removeTarget.name}
+                </span>
+                ? It will be removed from your Products and Stock pages.
+              </p>
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={removing}
+                onClick={() => setRemoveTarget(null)}
+                className="min-h-11"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={removing}
+                onClick={() => void handleConfirmRemove()}
+                className="min-h-11"
+              >
+                {removing ? "Removing..." : "Yes, Remove"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

@@ -96,7 +96,6 @@ export const businessLicenseSchema = z.object({
     .trim()
     .min(4, "Registered business address is required"),
   city: z.string().trim().min(1, "City is required"),
-  postalCode: z.string().trim().min(2, "Postal code is required"),
   country: z.string().min(1, "Country is required"),
   tradeLicenseNumber: z.string().trim(),
   tradeLicenseExpiry: z.string().trim(),

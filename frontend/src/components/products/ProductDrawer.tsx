@@ -1,56 +1,43 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ImagePlus, X } from "lucide-react";
 
+import { ErrorMessage } from "@/components/feedback/ErrorMessage";
 import { Dialog } from "@/components/ui/dialog";
+import { getErrorMessage } from "@/lib/errors";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import {
+  ProductFormFields,
+  normalizeProductName,
+  productCoreSchema,
+  type ProductFieldValues,
+} from "@/components/products/ProductFormFields";
 
-import type {
-  Category,
-  Product,
-} from "@/types/inventory";
-
-import type {
-  ProductFormValues,
-} from "@/lib/hooks/inventory/use-products";
+import type { Category, Product } from "@/types/inventory";
+import type { ProductFormValues } from "@/lib/hooks/inventory/use-products";
 import { useStockSettings } from "@/lib/hooks/platform/use-settings";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
 
-const productSchema = z.object({
-  categoryId: z.string().nullable(),
-
-  sku: z.string().trim().min(1, "SKU is required"),
-
-  name: z.string().trim().min(2, "Product name must contain at least 2 characters"),
-
-  unit: z.string().trim().min(1, "Unit is required"),
-
-  price: z.string().refine(
-    (value) =>
-      value.trim() !== "" &&
-      Number.isFinite(Number(value)) &&
-      Number(value) >= 0,
-    "Enter a valid non-negative selling price"
-  ),
-
-  costPrice: z.string().refine(
-    (value) =>
-      value.trim() !== "" &&
-      Number.isFinite(Number(value)) &&
-      Number(value) >= 0,
-    "Enter a valid non-negative cost price"
-  ),
-
-  reorderPoint: z.number().int().min(0, "Reorder point cannot be negative"),
-
+export const productSchema = productCoreSchema.extend({
   leadTimeDays: z.number().int().min(0, "Lead time cannot be negative"),
+  openingStock: z
+    .string()
+    .optional()
+    .refine((value) => {
+      if (!value || value.trim() === "") return true;
+      const num = Number(value);
+      return Number.isInteger(num) && num >= 0;
+    }, "Opening stock must be a non-negative whole number"),
+  openingLocationId: z.string().optional(),
 });
 
-type ProductFormData = z.infer<typeof productSchema>;
+type ProductFormInput = z.input<typeof productSchema>;
+type ProductFormData = z.output<typeof productSchema>;
 
 interface ProductDrawerProps {
   open: boolean;
@@ -58,7 +45,8 @@ interface ProductDrawerProps {
   product: Product | null;
   categories: Category[];
   existingProducts: Product[];
-  onSave: (values: ProductFormValues) => void;
+  onSave: (values: ProductFormValues) => Promise<void> | void;
+  onCreateCategory?: (name: string) => Promise<Category>;
 }
 
 export function ProductDrawer({
@@ -68,21 +56,27 @@ export function ProductDrawer({
   categories,
   existingProducts,
   onSave,
+  onCreateCategory,
 }: ProductDrawerProps) {
   const isEditing = !!product;
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [imageUrl, setImageUrl] = useState<string>("");
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const stockSettingsQuery = useStockSettings();
   const defaultUnit = stockSettingsQuery.data?.defaultUnit ?? "";
   const defaultReorderPoint = stockSettingsQuery.data?.defaultReorderPoint ?? 0;
+  const { branches, mode, defaultBranchId, currentBranchId, canChooseBranch } =
+    useBranches();
+  const isMultiBranch = mode === "multi";
+  const preferredBranchId = currentBranchId ?? defaultBranchId ?? "";
 
   const {
+    control,
     register,
     handleSubmit,
     reset,
+    setValue,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<ProductFormData>({
+  } = useForm<ProductFormInput, unknown, ProductFormData>({
     resolver: zodResolver(productSchema),
     defaultValues: {
       categoryId: "",
@@ -93,8 +87,13 @@ export function ProductDrawer({
       costPrice: "",
       reorderPoint: 0,
       leadTimeDays: 0,
+      imageUrl: "",
+      openingStock: "",
+      openingLocationId: "",
     },
   });
+
+  const watchedValues = useWatch({ control });
 
   useEffect(() => {
     if (open) {
@@ -107,34 +106,26 @@ export function ProductDrawer({
         costPrice: product?.costPrice ?? "",
         reorderPoint: product?.reorderPoint ?? defaultReorderPoint,
         leadTimeDays: product?.leadTimeDays ?? 0,
+        imageUrl: product?.imageUrl ?? "",
+        openingStock: "",
+        openingLocationId: preferredBranchId,
       });
     }
-  }, [open, product, defaultUnit, defaultReorderPoint, reset]);
+  }, [open, product, defaultUnit, defaultReorderPoint, preferredBranchId, reset]);
 
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
-      setImageUrl(product?.imageUrl ?? "");
+      setSubmitError(null);
     }
     onOpenChange(nextOpen);
   }
 
-  function handleImageSelect(file?: File) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setImageUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
-  const submitForm = (values: ProductFormData) => {
+  const submitForm = async (values: ProductFormData) => {
+    setSubmitError(null);
     const duplicateSku = existingProducts.some(
       (existing) =>
-        existing.sku.trim().toLowerCase() ===
-          values.sku.trim().toLowerCase() &&
-        existing.id !== product?.id
+        existing.sku.trim().toLowerCase() === values.sku.trim().toLowerCase() &&
+        existing.id !== product?.id,
     );
 
     if (duplicateSku) {
@@ -145,21 +136,67 @@ export function ProductDrawer({
       return;
     }
 
-    onSave({
-      ...values,
-      categoryId: values.categoryId || null,
-      sku: values.sku.trim(),
-      name: values.name.trim(),
-      unit: values.unit.trim(),
-      price: values.price.trim(),
-      costPrice: values.costPrice.trim(),
-      imageUrl: imageUrl || undefined,
-    });
+    const normalizedName = normalizeProductName(values.name);
+    const duplicateName = existingProducts.some(
+      (existing) =>
+        normalizeProductName(existing.name) === normalizedName &&
+        existing.id !== product?.id,
+    );
 
-    onOpenChange(false);
-    setImageUrl("");
-    reset();
+    if (duplicateName) {
+      setError("name", {
+        type: "manual",
+        message: "A product with this name already exists.",
+      });
+      return;
+    }
+
+    const parsedOpeningStock =
+      !isEditing && values.openingStock && values.openingStock.trim() !== ""
+        ? Number(values.openingStock.trim())
+        : 0;
+
+    try {
+      await onSave({
+        categoryId: values.categoryId || null,
+        sku: values.sku.trim(),
+        name: values.name.trim(),
+        unit: values.unit.trim(),
+        price: values.price.trim(),
+        costPrice: values.costPrice.trim(),
+        reorderPoint: values.reorderPoint,
+        leadTimeDays: values.leadTimeDays,
+        imageUrl: values.imageUrl || undefined,
+        ...(!isEditing
+          ? {
+              openingStock: parsedOpeningStock,
+              openingLocationId:
+                parsedOpeningStock > 0
+                  ? values.openingLocationId || preferredBranchId || null
+                  : null,
+            }
+          : {}),
+      });
+
+      onOpenChange(false);
+      reset();
+    } catch (err) {
+      setSubmitError(getErrorMessage(err));
+    }
   };
+
+  const fieldValues: ProductFieldValues = {
+    categoryId: watchedValues.categoryId ?? "",
+    sku: watchedValues.sku ?? "",
+    name: watchedValues.name ?? "",
+    unit: watchedValues.unit ?? "",
+    price: watchedValues.price ?? "",
+    costPrice: watchedValues.costPrice ?? "",
+    reorderPoint: Number(watchedValues.reorderPoint ?? 0),
+    imageUrl: watchedValues.imageUrl ?? "",
+  };
+
+  const unitLabel = (watchedValues.unit ?? "").trim();
 
   return (
     <Dialog
@@ -175,217 +212,84 @@ export function ProductDrawer({
       <form
         onSubmit={handleSubmit(submitForm)}
         className="max-h-[75vh] space-y-4 overflow-y-auto pr-1"
-        noValidate
       >
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Product Image (optional)</label>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => handleImageSelect(e.target.files?.[0])}
-          />
+        {submitError && <ErrorMessage message={submitError} />}
+        <ProductFormFields
+          values={fieldValues}
+          errors={{
+            sku: errors.sku?.message,
+            name: errors.name?.message,
+            categoryId: errors.categoryId?.message,
+            unit: errors.unit?.message,
+            price: errors.price?.message,
+            costPrice: errors.costPrice?.message,
+            reorderPoint: errors.reorderPoint?.message,
+          }}
+          categories={categories}
+          onCreateCategory={onCreateCategory}
+          onChange={(field, value) => {
+            setValue(field, value as never, {
+              shouldDirty: true,
+              shouldValidate: true,
+            });
+          }}
+        />
 
-          {imageUrl ? (
-            <div className="relative overflow-hidden rounded-lg border border-border bg-muted/30 p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imageUrl}
-                alt="Product preview"
-                className="mx-auto h-36 w-full rounded-md object-contain"
+        {!isEditing && (
+          <div className={isMultiBranch ? "grid grid-cols-2 gap-3" : ""}>
+            <div className="space-y-2">
+              <label htmlFor="openingStock" className="text-sm font-medium">
+                Opening stock{unitLabel ? ` (${unitLabel})` : ""}
+              </label>
+
+              <Input
+                id="openingStock"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="0"
+                {...register("openingStock")}
+                aria-invalid={!!errors.openingStock}
               />
-              <button
-                type="button"
-                onClick={() => setImageUrl("")}
-                aria-label="Remove product image"
-                className="absolute right-3 top-3 flex size-7 cursor-pointer items-center justify-center rounded-full bg-card text-foreground shadow-sm hover:bg-muted"
-              >
-                <X className="size-4" />
-              </button>
+
+              {errors.openingStock && (
+                <p className="text-xs text-destructive" role="alert">
+                  {errors.openingStock.message}
+                </p>
+              )}
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex min-h-24 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-4 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-secondary/40"
-            >
-              <ImagePlus className="size-5 text-primary" />
-              <span>Upload product image (JPEG, PNG, WebP)</span>
-            </button>
-          )}
-        </div>
 
-        <div className="space-y-2">
-          <label htmlFor="sku" className="text-sm font-medium">
-            SKU *
-          </label>
+            {isMultiBranch && (
+              <div className="space-y-2">
+                <label
+                  htmlFor="openingLocationId"
+                  className="text-sm font-medium"
+                >
+                  Branch
+                </label>
 
-          <Input
-            id="sku"
-            placeholder="e.g. ELEC-001"
-            {...register("sku")}
-            aria-invalid={!!errors.sku}
-          />
-
-          {errors.sku && (
-            <p className="text-sm text-destructive" role="alert">
-              {errors.sku.message}
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="name" className="text-sm font-medium">
-            Product Name *
-          </label>
-
-          <Input
-            id="name"
-            placeholder="Enter product name"
-            {...register("name")}
-            aria-invalid={!!errors.name}
-          />
-
-          {errors.name && (
-            <p className="text-sm text-destructive" role="alert">
-              {errors.name.message}
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="categoryId" className="text-sm font-medium">
-            Category
-          </label>
-
-          <select
-            id="categoryId"
-            {...register("categoryId")}
-            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm"
-          >
-            <option value="">Uncategorized</option>
-
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="unit" className="text-sm font-medium">
-            Unit *
-          </label>
-
-          <Input
-            id="unit"
-            placeholder="e.g. Piece, Carton, Bottle"
-            {...register("unit")}
-            aria-invalid={!!errors.unit}
-          />
-
-          {errors.unit && (
-            <p className="text-sm text-destructive" role="alert">
-              {errors.unit.message}
-            </p>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-2">
-            <label htmlFor="price" className="text-sm font-medium">
-              Selling Price *
-            </label>
-
-            <Input
-              id="price"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-              {...register("price")}
-              aria-invalid={!!errors.price}
-            />
-
-            {errors.price && (
-              <p className="text-xs text-destructive" role="alert">
-                {errors.price.message}
-              </p>
+                <Select
+                  id="openingLocationId"
+                  value={watchedValues.openingLocationId || preferredBranchId}
+                  disabled={!canChooseBranch}
+                  onValueChange={(value) =>
+                    setValue("openingLocationId", value, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  aria-label="Opening stock branch"
+                >
+                  {branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             )}
           </div>
-
-          <div className="space-y-2">
-            <label htmlFor="costPrice" className="text-sm font-medium">
-              Cost Price *
-            </label>
-
-            <Input
-              id="costPrice"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-              {...register("costPrice")}
-              aria-invalid={!!errors.costPrice}
-            />
-
-            {errors.costPrice && (
-              <p className="text-xs text-destructive" role="alert">
-                {errors.costPrice.message}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-2">
-            <label htmlFor="reorderPoint" className="text-sm font-medium">
-              Reorder Point *
-            </label>
-
-            <Input
-              id="reorderPoint"
-              type="number"
-              min="0"
-              step="1"
-              {...register("reorderPoint", {
-                valueAsNumber: true,
-              })}
-              aria-invalid={!!errors.reorderPoint}
-            />
-
-            {errors.reorderPoint && (
-              <p className="text-xs text-destructive" role="alert">
-                {errors.reorderPoint.message}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <label htmlFor="leadTimeDays" className="text-sm font-medium">
-              Lead Time (Days) *
-            </label>
-
-            <Input
-              id="leadTimeDays"
-              type="number"
-              min="0"
-              step="1"
-              {...register("leadTimeDays", {
-                valueAsNumber: true,
-              })}
-              aria-invalid={!!errors.leadTimeDays}
-            />
-
-            {errors.leadTimeDays && (
-              <p className="text-xs text-destructive" role="alert">
-                {errors.leadTimeDays.message}
-              </p>
-            )}
-          </div>
-        </div>
+        )}
 
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
           <Button

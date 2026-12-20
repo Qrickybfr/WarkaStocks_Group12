@@ -33,25 +33,29 @@ export interface Supplier {
   leadTimeDays: number;
 }
 
-export type PurchaseOrderStatus =
-  | "DRAFT"
-  | "ISSUED"
-  | "PARTIALLY_RECEIVED"
-  | "RECEIVED"
-  | "CANCELLED";
+export type PurchaseOrderStatus = "PENDING" | "RECEIVED" | "CANCELLED";
 
 export interface PurchaseOrderItem {
-  productId: string;
-  quantityOrdered: number;
-  quantityReceived: number;
+  productId?: string;
+  name: string;
+  sku: string;
+  categoryId: string | null;
+  unit: string;
+  price: string;
   unitCost: string;
+  reorderPoint: number;
+  leadTimeDays?: number;
+  imageUrl?: string;
+  quantityOrdered: number;
 }
 
 export interface PurchaseOrder {
   id: string;
   poNo: string;
   supplierId: string;
+  locationId: string;
   status: PurchaseOrderStatus;
   expectedAt?: string;
+  receivedAt?: string;
   items: PurchaseOrderItem[];
 }

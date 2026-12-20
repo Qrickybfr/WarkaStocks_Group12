@@ -4,6 +4,7 @@
 import { Search, RotateCcw } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import type { Category } from "@/types/inventory";
 
 interface ProductsFiltersProps {
@@ -42,11 +43,11 @@ export function ProductsFilters({
         />
       </div>
 
-      <select
+      <Select
         value={categoryId}
-        onChange={(event) => onCategoryChange(event.target.value)}
+        onValueChange={onCategoryChange}
         aria-label="Filter by category"
-        className="h-11 w-full rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:w-48"
+        className="bg-card sm:w-48"
       >
         <option value="">All categories</option>
 
@@ -55,7 +56,7 @@ export function ProductsFilters({
             {category.name}
           </option>
         ))}
-      </select>
+      </Select>
 
       <label className="flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-input bg-card px-3.5 text-sm whitespace-nowrap">
         <input

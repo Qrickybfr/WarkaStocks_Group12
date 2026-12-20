@@ -133,7 +133,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Products", href: "/products", icon: "products", roles: ["STOREKEEPER"] },
   { label: "Stock", href: "/stock", icon: "stock", roles: ["STOREKEEPER"] },
   { label: "Transfer", href: "/stock/transfer", icon: "transfer", roles: ["STOREKEEPER"] },
-  { label: "Adjust", href: "/stock/adjust", icon: "adjust", roles: ["STOREKEEPER"] },
   { label: "Purchasing", href: "/purchases", icon: "purchases", roles: ["STOREKEEPER"] },
   { label: "Import from Photo", href: "/ai/import", icon: "import", roles: ["STOREKEEPER"] },
   { label: "Restock", href: "/ai/restock", icon: "restock", roles: ["STOREKEEPER"] },

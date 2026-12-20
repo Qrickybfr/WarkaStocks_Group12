@@ -1,5 +1,6 @@
 import { StatCards } from "@/components/dashboard/StatCards";
 import { WeeklyThroughputChart } from "@/components/dashboard/WeeklyThroughputChart";
+import { Select } from "@/components/ui/select";
 import type { OwnerDashboardData } from "@/lib/temp-store/store-api";
 import type { Location, Role } from "@/types/platform";
 
@@ -45,15 +46,13 @@ export function ExecutiveDashboard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isMultiBranch && (
-            <select
+        {isMultiBranch && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Select
               aria-label="Filter dashboard by branch"
               value={branchFilter ?? ""}
-              onChange={(e) =>
-                onBranchFilterChange?.(e.target.value || null)
-              }
-              className="h-9 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onValueChange={(value) => onBranchFilterChange?.(value || null)}
+              className="h-9 w-44 bg-card text-xs font-medium"
             >
               <option value="">All branches</option>
               {branches.map((branch) => (
@@ -61,14 +60,9 @@ export function ExecutiveDashboard({
                   {branch.name}
                 </option>
               ))}
-            </select>
-          )}
-
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#bce3ce] bg-success-soft px-3.5 py-1.5 text-xs font-semibold text-success">
-            <span className="size-2 rounded-full bg-success" />
-            <span>{summary.policyStatus}</span>
-          </span>
-        </div>
+            </Select>
+          </div>
+        )}
       </div>
 
       <StatCards stats={summary.stats} />

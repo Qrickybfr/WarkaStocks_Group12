@@ -1,52 +1,32 @@
+import Image from "next/image";
+import logo from "@/assets/Warks_stocks_logo.png";
+
 export function WarkaBoxMark() {
   return (
-    <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        className="size-5"
-        aria-hidden="true"
-      >
-        <rect
-          x="4"
-          y="4.5"
-          width="16"
-          height="15"
-          rx="2.5"
-          stroke="currentColor"
-          strokeWidth="1.9"
-        />
-        <path
-          d="M4 9.5H20"
-          stroke="currentColor"
-          strokeWidth="1.9"
-        />
-        <path
-          d="M9.5 13H14.5"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-        />
-      </svg>
+    <div className="flex size-10 items-center justify-center overflow-hidden rounded-xl">
+      <Image
+        src={logo}
+        alt="Warka Stocks logo"
+        width={40}
+        height={40}
+        className="h-full w-full scale-[1.85] object-contain"
+        priority
+      />
     </div>
   );
 }
 
 export function WarkaLogoMark() {
   return (
-    <div className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        className="size-6"
-        aria-hidden="true"
-      >
-        <path
-          d="M3.75 10.5L12 3.75L20.25 10.5V19.25C20.25 19.8023 19.8023 20.25 19.25 20.25H4.75C4.19772 20.25 3.75 19.8023 3.75 19.25V10.5Z"
-          fill="currentColor"
-        />
-        <rect x="9.5" y="13" width="5" height="7.25" rx="0.75" fill="#0b5d3f" />
-      </svg>
+    <div className="flex size-12 items-center justify-center overflow-hidden rounded-xl">
+      <Image
+        src={logo}
+        alt="Warka Stocks logo"
+        width={48}
+        height={48}
+        className="h-full w-full scale-[1.85] object-contain"
+        priority
+      />
     </div>
   );
 }

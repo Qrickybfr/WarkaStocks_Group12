@@ -2,29 +2,35 @@
 "use client";
 
 import { useState } from "react";
+import { getErrorMessage } from "@/lib/errors";
 import type { Product } from "@/types/inventory";
 import type { Location } from "@/types/platform";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 
 type StockAdjustmentFormProps = {
   products: Product[];
   locations: Location[];
+  defaultLocationId?: string | null;
   lockedLocationId?: string | null;
   isMultiBranch?: boolean;
+  getStock?: (productId: string, locationId: string) => number;
   onSubmit: (data: {
     productId: string;
     locationId: string;
     quantity: number;
     type: "COUNT" | "DAMAGE";
     reason: string;
-  }) => void;
+  }) => void | Promise<void>;
 };
 
 export function StockAdjustmentForm({
   products,
   locations,
+  defaultLocationId = null,
   lockedLocationId = null,
   isMultiBranch = false,
+  getStock,
   onSubmit,
 }: StockAdjustmentFormProps) {
   const [productId, setProductId] = useState("");
@@ -39,9 +45,17 @@ export function StockAdjustmentForm({
     lockedLocationId ??
     (locationId && locations.some((l) => l.id === locationId)
       ? locationId
-      : (locations[0]?.id ?? ""));
+      : (defaultLocationId && locations.some((l) => l.id === defaultLocationId)
+          ? defaultLocationId
+          : (locations[0]?.id ?? "")));
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  const selectedProduct = products.find((p) => p.id === productId) ?? null;
+  const currentBranchStock =
+    productId && effectiveLocationId && getStock
+      ? getStock(productId, effectiveLocationId)
+      : null;
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
@@ -57,6 +71,17 @@ export function StockAdjustmentForm({
       return;
     }
 
+    if (
+      type === "DAMAGE" &&
+      currentBranchStock !== null &&
+      parsedQuantity > currentBranchStock
+    ) {
+      setError(
+        `Cannot record ${parsedQuantity} damaged when only ${currentBranchStock} available in this branch.`,
+      );
+      return;
+    }
+
     if (!reason.trim()) {
       setError("Please provide a reason for this adjustment.");
       return;
@@ -65,7 +90,7 @@ export function StockAdjustmentForm({
     setSubmitting(true);
 
     try {
-      onSubmit({
+      await onSubmit({
         productId,
         locationId: effectiveLocationId,
         quantity: parsedQuantity,
@@ -73,7 +98,7 @@ export function StockAdjustmentForm({
         reason: reason.trim(),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Adjustment failed.");
+      setError(getErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -83,11 +108,10 @@ export function StockAdjustmentForm({
     <form onSubmit={handleSubmit} className="space-y-5">
       <div>
         <label className="mb-1 block text-sm font-medium">Product</label>
-        <select
+        <Select
           value={productId}
-          onChange={(event) => setProductId(event.target.value)}
-          className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-          required
+          onValueChange={setProductId}
+          aria-label="Product"
         >
           <option value="">Select product</option>
           {products.map((product) => (
@@ -95,18 +119,17 @@ export function StockAdjustmentForm({
               {product.name} ({product.sku})
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {isMultiBranch && (
         <div>
           <label className="mb-1 block text-sm font-medium">Branch</label>
-          <select
+          <Select
             value={effectiveLocationId}
             disabled={Boolean(lockedLocationId)}
-            onChange={(event) => setLocationId(event.target.value)}
-            className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-75"
-            required
+            onValueChange={setLocationId}
+            aria-label="Branch"
           >
             <option value="">Select branch</option>
             {locations.map((location) => (
@@ -114,22 +137,36 @@ export function StockAdjustmentForm({
                 {location.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
+      )}
+
+      {selectedProduct && currentBranchStock !== null && (
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          Current stock in{" "}
+          {isMultiBranch
+            ? (locations.find((l) => l.id === effectiveLocationId)?.name ??
+              "this branch")
+            : "stock"}
+          :{" "}
+          <span className="font-semibold text-foreground">
+            {currentBranchStock} {selectedProduct.unit}
+          </span>
+        </p>
       )}
 
       <div>
         <label className="mb-1 block text-sm font-medium">
           Adjustment type
         </label>
-        <select
+        <Select
           value={type}
-          onChange={(event) => setType(event.target.value as "COUNT" | "DAMAGE")}
-          className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+          onValueChange={(value) => setType(value as "COUNT" | "DAMAGE")}
+          aria-label="Adjustment type"
         >
           <option value="COUNT">Physical stock count</option>
           <option value="DAMAGE">Damaged stock</option>
-        </select>
+        </Select>
       </div>
 
       <div>

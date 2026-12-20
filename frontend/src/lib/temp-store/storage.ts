@@ -95,7 +95,7 @@ const SUPER_ADMIN_USER: TempUserRecord = {
   isActive: true,
 };
 
-function createEmptyDatabase(): TempDatabase {
+export function createEmptyDatabase(): TempDatabase {
   return {
     businesses: [],
     applications: [],
@@ -181,6 +181,7 @@ export function writeTempSession(session: TempSessionRecord | null): void {
 }
 
 export async function tempDelay(ms = 300): Promise<void> {
+  if (process.env.NODE_ENV === "test") return;
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 

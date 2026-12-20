@@ -20,6 +20,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -91,7 +92,7 @@ export function RestockPage({ role }: RestockPageProps) {
     setApprovalId("");
     setSupplierId("");
     setMessage(
-      `Draft purchase order created for ${card.productName}.`
+      `Pending purchase order created for ${card.productName}.`
     );
   }
 
@@ -270,12 +271,10 @@ export function RestockPage({ role }: RestockPageProps) {
                             <label className="block text-sm font-medium">
                               Supplier
                             </label>
-                            <select
+                            <Select
                               value={supplierId}
-                              onChange={(event) =>
-                                setSupplierId(event.target.value)
-                              }
-                              className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                              onValueChange={setSupplierId}
+                              aria-label="Supplier"
                             >
                               <option value="">Choose supplier</option>
                               {SUPPLIERS.map((supplier) => (
@@ -286,7 +285,7 @@ export function RestockPage({ role }: RestockPageProps) {
                                   {supplier.name}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                             <div className="flex gap-2">
                               <Button
                                 type="button"

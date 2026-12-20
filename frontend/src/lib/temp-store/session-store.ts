@@ -261,7 +261,6 @@ export async function registerTempBusiness(
     companyWebsite: data.companyWebsite,
     registeredAddress: data.registeredAddress,
     city: data.city,
-    postalCode: data.postalCode,
     country: data.country,
     tradeLicenseNumber: data.tradeLicenseNumber,
     tradeLicenseExpiry: data.tradeLicenseExpiry,

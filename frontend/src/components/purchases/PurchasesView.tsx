@@ -6,6 +6,10 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { lineTotal, sum } from "@/components/orders/cents";
+import {
+  CancelOrderDialog,
+  ReceiveConfirmDialog,
+} from "@/components/purchases/PurchaseActionDialogs";
 import { PurchaseStatusBadge } from "@/components/purchases/PurchaseStatusBadge";
 import { SuppliersPanel } from "@/components/suppliers/SuppliersPanel";
 import { SupplierSelect } from "@/components/suppliers/SupplierSelect";
@@ -13,7 +17,6 @@ import { DataTable, type Column } from "@/components/tables/DataTable";
 import { Pagination } from "@/components/tables/Pagination";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
 import { formatDate, formatMoney, formatQuantity } from "@/lib/formatters";
@@ -24,6 +27,7 @@ import type {
   Supplier,
 } from "@/types/commerce";
 import type { Product } from "@/types/inventory";
+import type { Location } from "@/types/platform";
 
 export interface PurchaseOrderFilters {
   status: PurchaseOrderStatus | "ALL";
@@ -36,13 +40,18 @@ export interface PurchasesViewProps {
   purchaseOrders?: PurchaseOrder[];
   suppliers?: Supplier[];
   products?: Product[];
+  locations?: Location[];
+  isMultiBranch?: boolean;
   isLoading?: boolean;
   loadError?: unknown;
   page?: number;
   pageSize?: number;
   totalCount?: number;
+  savingAction?: boolean;
   onPageChange?: (page: number) => void;
   onFiltersChange?: (filters: PurchaseOrderFilters) => void;
+  onReceiveOrder?: (id: string, idempotencyKey: string) => Promise<void> | void;
+  onCancelOrder?: (id: string) => Promise<void> | void;
   onExportCsv?: () => void;
   onRetry?: () => void;
   suppliersLoading?: boolean;
@@ -57,27 +66,22 @@ export interface PurchasesViewProps {
 
 const STATUS_TABS: { value: PurchaseOrderStatus | "ALL"; label: string }[] = [
   { value: "ALL", label: "All" },
-  { value: "DRAFT", label: "Draft" },
-  { value: "ISSUED", label: "Issued" },
-  { value: "PARTIALLY_RECEIVED", label: "Partially received" },
+  { value: "PENDING", label: "Pending" },
   { value: "RECEIVED", label: "Received" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
-function computeOrderTotals(po: PurchaseOrder) {
+export function computeOrderTotals(po: PurchaseOrder) {
   let orderedUnits = 0;
-  let receivedUnits = 0;
   const lineTotals: string[] = [];
 
   for (const item of po.items) {
     orderedUnits += item.quantityOrdered;
-    receivedUnits += item.quantityReceived;
     lineTotals.push(lineTotal(item.unitCost, item.quantityOrdered));
   }
 
   return {
     orderedUnits,
-    receivedUnits,
     amount: sum(lineTotals),
   };
 }
@@ -85,14 +89,19 @@ function computeOrderTotals(po: PurchaseOrder) {
 export function PurchasesView({
   purchaseOrders = [],
   suppliers = [],
-  products: _products = [],
+  products = [],
+  locations = [],
+  isMultiBranch = false,
   isLoading = false,
   loadError = null,
   page = 1,
   pageSize = 20,
   totalCount,
+  savingAction = false,
   onPageChange,
   onFiltersChange,
+  onReceiveOrder,
+  onCancelOrder,
   onExportCsv,
   onRetry,
   suppliersLoading = false,
@@ -100,7 +109,6 @@ export function PurchasesView({
   savingSupplier = false,
   onCreateSupplier,
 }: PurchasesViewProps) {
-  void _products;
   const [activeTab, setActiveTab] = useState<"orders" | "suppliers">("orders");
   const [filters, setFilters] = useState<PurchaseOrderFilters>({
     status: "ALL",
@@ -108,6 +116,12 @@ export function PurchasesView({
     expectedFrom: "",
     expectedTo: "",
   });
+
+  const [receiveTarget, setReceiveTarget] = useState<PurchaseOrder | null>(null);
+  const [receiveIdemKey, setReceiveIdemKey] = useState<string>("");
+  const [cancelTarget, setCancelTarget] = useState<PurchaseOrder | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [localSaving, setLocalSaving] = useState(false);
 
   const supplierNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -120,14 +134,16 @@ export function PurchasesView({
   const statusCounts = useMemo(() => {
     const counts: Record<PurchaseOrderStatus | "ALL", number> = {
       ALL: purchaseOrders.length,
-      DRAFT: 0,
-      ISSUED: 0,
-      PARTIALLY_RECEIVED: 0,
+      PENDING: 0,
       RECEIVED: 0,
       CANCELLED: 0,
     };
     for (const po of purchaseOrders) {
-      counts[po.status] += 1;
+      if (po.status in counts) {
+        counts[po.status] += 1;
+      } else {
+        counts.PENDING += 1;
+      }
     }
     return counts;
   }, [purchaseOrders]);
@@ -141,10 +157,16 @@ export function PurchasesView({
         return false;
       }
       const expectedDate = po.expectedAt ? po.expectedAt.slice(0, 10) : "";
-      if (filters.expectedFrom && (!expectedDate || expectedDate < filters.expectedFrom)) {
+      if (
+        filters.expectedFrom &&
+        (!expectedDate || expectedDate < filters.expectedFrom)
+      ) {
         return false;
       }
-      if (filters.expectedTo && (!expectedDate || expectedDate > filters.expectedTo)) {
+      if (
+        filters.expectedTo &&
+        (!expectedDate || expectedDate > filters.expectedTo)
+      ) {
         return false;
       }
       return true;
@@ -172,7 +194,39 @@ export function PurchasesView({
   }
 
   const effectiveTotal = totalCount ?? filteredOrders.length;
-  const totalPages = Math.max(1, Math.ceil(effectiveTotal / Math.max(1, pageSize)));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(effectiveTotal / Math.max(1, pageSize)),
+  );
+  const isBusy = savingAction || localSaving;
+
+  async function handleConfirmReceive() {
+    if (!receiveTarget) return;
+    setDialogError(null);
+    setLocalSaving(true);
+    try {
+      await onReceiveOrder?.(receiveTarget.id, receiveIdemKey);
+      setReceiveTarget(null);
+    } catch (error) {
+      setDialogError(getErrorMessage(error));
+    } finally {
+      setLocalSaving(false);
+    }
+  }
+
+  async function handleConfirmCancel() {
+    if (!cancelTarget) return;
+    setDialogError(null);
+    setLocalSaving(true);
+    try {
+      await onCancelOrder?.(cancelTarget.id);
+      setCancelTarget(null);
+    } catch (error) {
+      setDialogError(getErrorMessage(error));
+    } finally {
+      setLocalSaving(false);
+    }
+  }
 
   const columns: Column<PurchaseOrder>[] = [
     {
@@ -198,7 +252,7 @@ export function PurchasesView({
       key: "expectedAt",
       header: "Expected",
       render: (row) => (
-        <span className="text-muted-foreground">
+        <span className="whitespace-nowrap text-muted-foreground">
           {formatDate(row.expectedAt)}
         </span>
       ),
@@ -208,23 +262,19 @@ export function PurchasesView({
       header: "Ordered",
       render: (row) => {
         const { orderedUnits } = computeOrderTotals(row);
-        return <span>{formatQuantity(orderedUnits)}</span>;
+        return <span className="tabular-nums">{formatQuantity(orderedUnits)}</span>;
       },
     },
     {
-      key: "id",
-      header: "Received",
-      render: (row) => {
-        const { receivedUnits } = computeOrderTotals(row);
-        return <span>{formatQuantity(receivedUnits)}</span>;
-      },
-    },
-    {
-      key: "poNo",
+      key: "locationId",
       header: "Amount",
       render: (row) => {
         const { amount } = computeOrderTotals(row);
-        return <span className="font-semibold">{formatMoney(amount)}</span>;
+        return (
+          <span className="whitespace-nowrap font-semibold tabular-nums">
+            {formatMoney(amount)}
+          </span>
+        );
       },
     },
     {
@@ -232,11 +282,47 @@ export function PurchasesView({
       header: "Status",
       render: (row) => <PurchaseStatusBadge status={row.status} />,
     },
+    {
+      key: "id",
+      header: "Actions",
+      render: (row) =>
+        row.status === "PENDING" ? (
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="min-h-11 px-3"
+              onClick={() => {
+                setDialogError(null);
+                setReceiveIdemKey(crypto.randomUUID());
+                setReceiveTarget(row);
+              }}
+            >
+              Received
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-h-11 px-3 text-danger hover:bg-danger-soft"
+              onClick={() => {
+                setDialogError(null);
+                setCancelTarget(row);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        ) : null,
+    },
   ];
+
+  const receiveBranchName = receiveTarget
+    ? (locations.find((l) => l.id === receiveTarget.locationId)?.name ?? null)
+    : null;
 
   return (
     <div className="space-y-5">
-      {/* TODO: replace with shared Tabs */}
       <div
         role="tablist"
         aria-label="Procurement sections"
@@ -283,15 +369,12 @@ export function PurchasesView({
         />
       ) : (
         <div className="space-y-4">
-          {/* TODO: replace with shared Tabs */}
           <div className="flex flex-wrap items-center gap-1.5">
             {STATUS_TABS.map((tab) => (
               <button
                 key={tab.value}
                 type="button"
-                onClick={() =>
-                  updateFilters({ ...filters, status: tab.value })
-                }
+                onClick={() => updateFilters({ ...filters, status: tab.value })}
                 className={cn(
                   "min-h-11 cursor-pointer rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   filters.status === tab.value
@@ -365,7 +448,11 @@ export function PurchasesView({
           </div>
 
           {isLoading ? (
-            <div className="space-y-3" role="status" aria-label="Loading purchase orders">
+            <div
+              className="space-y-3"
+              role="status"
+              aria-label="Loading purchase orders"
+            >
               {[1, 2, 3].map((row) => (
                 <div
                   key={row}
@@ -414,51 +501,13 @@ export function PurchasesView({
             </div>
           ) : (
             <>
-              <div className="hidden md:block">
+              <div className="overflow-x-auto">
                 <DataTable
                   columns={columns}
                   data={filteredOrders}
                   getRowId={(row) => row.id}
                 />
               </div>
-
-              <ul className="space-y-3 md:hidden">
-                {filteredOrders.map((po) => {
-                  const { orderedUnits, receivedUnits, amount } =
-                    computeOrderTotals(po);
-                  return (
-                    <li key={po.id}>
-                      <Link
-                        href={`/purchases/${po.id}`}
-                        className="block min-h-11 rounded-xl border border-border bg-card p-4 shadow-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-primary">
-                            {po.poNo}
-                          </span>
-                          <PurchaseStatusBadge status={po.status} />
-                        </div>
-
-                        <p className="mt-1 text-sm font-medium text-foreground">
-                          {supplierNameById.get(po.supplierId) ??
-                            "Unknown supplier"}
-                        </p>
-
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                          <span>Expected: {formatDate(po.expectedAt)}</span>
-                          <span>
-                            {formatQuantity(receivedUnits)}/
-                            {formatQuantity(orderedUnits)} units
-                          </span>
-                          <span className="font-semibold text-foreground">
-                            {formatMoney(amount)}
-                          </span>
-                        </div>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted-foreground">
@@ -477,7 +526,25 @@ export function PurchasesView({
           )}
         </div>
       )}
+
+      <ReceiveConfirmDialog
+        order={receiveTarget}
+        products={products}
+        branchName={receiveBranchName}
+        isMultiBranch={isMultiBranch}
+        saving={isBusy}
+        error={dialogError}
+        onClose={() => setReceiveTarget(null)}
+        onConfirm={() => void handleConfirmReceive()}
+      />
+
+      <CancelOrderDialog
+        order={cancelTarget}
+        saving={isBusy}
+        error={dialogError}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={() => void handleConfirmCancel()}
+      />
     </div>
   );
 }
-

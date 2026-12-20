@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { Location } from "@/types/platform";
 
@@ -166,11 +167,11 @@ export function ReportToolbar({
         {showLocationFilter && (
           <div className="w-full sm:max-w-xs">
             <Label htmlFor="report-location-filter">Branch</Label>
-            <select
+            <Select
               id="report-location-filter"
               value={locationId}
-              onChange={(e) => onLocationChange?.(e.target.value)}
-              className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+              onValueChange={(value) => onLocationChange?.(value)}
+              className="mt-1.5"
             >
               <option value="">All branches</option>
               {locations.map((loc) => (
@@ -178,7 +179,7 @@ export function ReportToolbar({
                   {loc.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 

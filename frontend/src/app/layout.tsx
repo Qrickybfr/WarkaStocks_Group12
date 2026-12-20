@@ -8,11 +8,9 @@ export const metadata: Metadata = {
   description: "Stock, sales and purchasing for Addis Ababa retailers",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: [
-      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
-    ],
-    apple: [{ url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" }],
+    icon: [{ url: "/icons/warka-logo.png", type: "image/png" }],
+    shortcut: [{ url: "/icons/warka-logo.png", type: "image/png" }],
+    apple: [{ url: "/icons/warka-logo.png", type: "image/png" }],
   },
   appleWebApp: {
     capable: true,

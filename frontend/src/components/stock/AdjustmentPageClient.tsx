@@ -11,17 +11,20 @@ import { StockAdjustmentForm } from "./StockAdjustmentForm";
 export function AdjustmentPageClient() {
   const router = useRouter();
   const { products } = useProducts();
-  const { adjustStock } = useStock();
-  const { branches, mode, currentBranchId, defaultBranchId } = useBranches();
+  const { adjustStock, getStock } = useStock();
+  const { branches, mode, currentBranchId, defaultBranchId, canChooseBranch } =
+    useBranches();
+  const activeProducts = products.filter((p) => p.isActive !== false);
+  const preferredBranchId = currentBranchId ?? defaultBranchId;
 
-  function handleAdjustment(data: {
+  async function handleAdjustment(data: {
     productId: string;
     locationId: string;
     quantity: number;
     type: "COUNT" | "DAMAGE";
     reason: string;
   }) {
-    adjustStock(data);
+    await adjustStock(data);
     router.push("/stock");
   }
 
@@ -43,10 +46,12 @@ export function AdjustmentPageClient() {
 
       <div className="rounded-lg border bg-card p-5">
         <StockAdjustmentForm
-          products={products}
+          products={activeProducts}
           locations={branches}
-          lockedLocationId={currentBranchId ?? defaultBranchId}
+          defaultLocationId={preferredBranchId}
+          lockedLocationId={canChooseBranch ? null : preferredBranchId}
           isMultiBranch={mode === "multi"}
+          getStock={getStock}
           onSubmit={handleAdjustment}
         />
       </div>

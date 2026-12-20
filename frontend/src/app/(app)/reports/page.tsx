@@ -1,10 +1,12 @@
 // Owner: Lensa
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { LoadingState } from "@/components/feedback/LoadingState";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ReportsContainer } from "@/components/reports/ReportsContainer";
 import { getRole } from "@/lib/session";
 
-export default async function Page({
+async function ReportsContent({
   searchParams,
 }: {
   searchParams: Promise<{ view?: string }>;
@@ -34,5 +36,17 @@ export default async function Page({
 
       <ReportsContainer view={expectedView} />
     </div>
+  );
+}
+
+export default function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  return (
+    <Suspense fallback={<LoadingState message="Loading report..." />}>
+      <ReportsContent searchParams={searchParams} />
+    </Suspense>
   );
 }

@@ -3,6 +3,7 @@
 import { Check, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { Supplier } from "@/types/commerce";
 
@@ -39,16 +40,12 @@ export function SupplierSelect({
   if (!isSearchable) {
     return (
       <div>
-        <select
+        <Select
           value={value ?? ""}
           disabled={disabled}
-          onChange={(e) => onChange(e.target.value ? e.target.value : null)}
+          onValueChange={(next) => onChange(next ? next : null)}
           aria-invalid={!!error}
           aria-label={placeholder}
-          className={cn(
-            "h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
-            error && "border-destructive",
-          )}
         >
           <option value="">{placeholder}</option>
           {suppliers.map((supplier) => (
@@ -56,7 +53,7 @@ export function SupplierSelect({
               {supplier.name}
             </option>
           ))}
-        </select>
+        </Select>
         {error && (
           <p className="mt-1 text-xs text-destructive" role="alert">
             {error}

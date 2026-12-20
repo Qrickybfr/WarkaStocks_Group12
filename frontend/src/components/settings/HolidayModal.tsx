@@ -1,13 +1,14 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Calendar, ChevronDown, X } from "lucide-react";
+import { Calendar, X } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import type { HolidayItem } from "@/components/settings/business-settings-data";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import {
   holidaySchema,
   type HolidayFormValues,
@@ -133,18 +134,21 @@ export function HolidayModal({
               <Label htmlFor="hol-status">
                 Operating Status <span className="text-destructive">*</span>
               </Label>
-              <div className="relative mt-1.5">
-                <select
-                  id="hol-status"
-                  className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3.5 pr-9 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-ring/20"
-                  {...register("operatingStatus")}
-                >
-                  <option value="CLOSED">Closed</option>
-                  <option value="REDUCED_HOURS">Reduced Hours</option>
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]"
-                  aria-hidden="true"
+              <div className="mt-1.5">
+                <Controller
+                  control={control}
+                  name="operatingStatus"
+                  render={({ field }) => (
+                    <Select
+                      id="hol-status"
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      className="bg-card"
+                    >
+                      <option value="CLOSED">Closed</option>
+                      <option value="REDUCED_HOURS">Reduced Hours</option>
+                    </Select>
+                  )}
                 />
               </div>
             </div>

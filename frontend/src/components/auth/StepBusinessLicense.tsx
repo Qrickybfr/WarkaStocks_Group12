@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import {
   businessLicenseSchema,
   type BusinessLicenseValues,
@@ -206,7 +207,7 @@ export function StepBusinessLicense({
               )}
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <Label htmlFor="city">
                   City <span className="text-destructive">*</span>
@@ -227,44 +228,28 @@ export function StepBusinessLicense({
               </div>
 
               <div>
-                <Label htmlFor="postalCode">
-                  Postal Code <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="postalCode"
-                  type="text"
-                  placeholder="30303"
-                  aria-invalid={!!errors.postalCode}
-                  className="mt-1.5 bg-[#f3f4f8]"
-                  {...register("postalCode")}
-                />
-                {errors.postalCode && (
-                  <p className="mt-1 text-xs text-destructive">
-                    {errors.postalCode.message}
-                  </p>
-                )}
-              </div>
-
-              <div>
                 <Label htmlFor="country">
                   Country <span className="text-destructive">*</span>
                 </Label>
-                <div className="relative mt-1.5">
-                  <select
-                    id="country"
-                    aria-invalid={!!errors.country}
-                    className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-[#f3f4f8] pl-3.5 pr-9 text-sm text-foreground outline-none transition-colors focus:border-primary focus:bg-card focus:ring-2 focus:ring-ring/20"
-                    {...register("country")}
-                  >
-                    {COUNTRIES.map((country) => (
-                      <option key={country} value={country}>
-                        {country}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]"
-                    aria-hidden="true"
+                <div className="mt-1.5">
+                  <Controller
+                    control={control}
+                    name="country"
+                    render={({ field }) => (
+                      <Select
+                        id="country"
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        aria-invalid={!!errors.country}
+                        className="bg-[#f3f4f8]"
+                      >
+                        {COUNTRIES.map((country) => (
+                          <option key={country} value={country}>
+                            {country}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
                   />
                 </div>
                 {errors.country && (

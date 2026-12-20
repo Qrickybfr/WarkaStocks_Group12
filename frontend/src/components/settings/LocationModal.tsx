@@ -1,12 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Building2, Check, ChevronDown, MapPin, Phone, X } from "lucide-react";
+import { Building2, Check, MapPin, Phone, X } from "lucide-react";
 import { useForm } from "react-hook-form";
 import type { BusinessLocationItem } from "@/components/settings/business-settings-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import {
   locationSchema,
   type LocationFormValues,
@@ -23,6 +24,8 @@ export function LocationModal({
 }) {
   const {
     register,
+    watch,
+    setValue,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<LocationFormValues>({
@@ -110,20 +113,22 @@ export function LocationModal({
             <Label htmlFor="loc-type">
               Location Type <span className="text-destructive">*</span>
             </Label>
-            <div className="relative mt-1.5">
-              <select
+            <div className="mt-1.5">
+              <Select
                 id="loc-type"
                 aria-invalid={!!errors.type}
-                className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3.5 pr-9 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-ring/20"
-                {...register("type")}
+                value={watch("type")}
+                onValueChange={(value) =>
+                  setValue("type", value as "SHOWROOM" | "DEPOT", {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }
+                className="bg-card"
               >
                 <option value="SHOWROOM">Showroom</option>
                 <option value="DEPOT">Depot / Warehouse</option>
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]"
-                aria-hidden="true"
-              />
+              </Select>
             </div>
             {errors.type && (
               <p className="mt-1 text-xs text-destructive">

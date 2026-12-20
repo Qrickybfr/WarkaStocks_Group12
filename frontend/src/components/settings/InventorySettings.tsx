@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
 import {
   useStockSettings,
@@ -268,20 +269,19 @@ export function InventorySettings() {
 
             <div>
               <Label htmlFor="default-unit">Default unit</Label>
-              <div className="relative mt-1.5">
-                <select
+              <div className="mt-1.5">
+                <Select
                   id="default-unit"
                   value={defaultUnit}
-                  onChange={(e) => setDraftUnit(e.target.value)}
-                  className="min-h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card pl-3.5 pr-9 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
+                  onValueChange={setDraftUnit}
+                  className="bg-card"
                 >
                   {UNIT_OPTIONS.map((unit) => (
                     <option key={unit} value={unit}>
                       {unit}
                     </option>
                   ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#667085]" />
+                </Select>
               </div>
             </div>
           </div>

@@ -3,8 +3,9 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  Bar,
-  BarChart,
+  Area,
+  AreaChart,
+  CartesianGrid,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -335,7 +336,8 @@ export function StockReport({
           />
         </div>
       ) : (
-        <div id="report-print-area" className="space-y-5">
+        <div id="report-print-area">
+          <div className="space-y-5 print:hidden">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
               <p className="text-xs text-muted-foreground">Products</p>
@@ -377,34 +379,93 @@ export function StockReport({
             <div className="mt-4 h-[240px] min-h-[220px] w-full">
               {isClient ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
+                  <AreaChart
                     data={data.byLocation}
-                    margin={{ top: 10, right: 8, left: 0, bottom: 0 }}
+                    margin={{ top: 12, right: 16, left: 0, bottom: 0 }}
                   >
+                    <defs>
+                      <linearGradient
+                        id="stockLocationGrad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="var(--chart-1)"
+                          stopOpacity={0.18}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="var(--chart-1)"
+                          stopOpacity={0}
+                        />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      stroke="var(--border)"
+                      strokeDasharray="3 3"
+                      vertical={false}
+                    />
                     <XAxis
                       dataKey="locationName"
                       axisLine={false}
                       tickLine={false}
+                      padding={{ left: 16, right: 16 }}
                       tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                      dy={8}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
                       width={48}
+                      tickFormatter={(val: number) => formatQuantity(val)}
                       tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
                     />
                     <Tooltip
+                      cursor={{
+                        stroke: "var(--border)",
+                        strokeDasharray: "3 3",
+                      }}
+                      contentStyle={{
+                        backgroundColor: "var(--foreground)",
+                        color: "var(--background)",
+                        borderRadius: "10px",
+                        border: "none",
+                        boxShadow: "0 8px 24px rgba(16, 35, 26, 0.18)",
+                        fontSize: "12px",
+                      }}
+                      itemStyle={{ color: "var(--background)" }}
+                      labelStyle={{
+                        color: "var(--background)",
+                        fontWeight: 600,
+                      }}
                       formatter={(value) => [
                         `${formatQuantity(Number(value))} units`,
                         "Stock",
                       ]}
                     />
-                    <Bar
+                    <Area
+                      type="monotone"
                       dataKey="units"
-                      fill="var(--chart-2)"
-                      radius={[6, 6, 0, 0]}
+                      stroke="var(--chart-1)"
+                      strokeWidth={2.5}
+                      fill="url(#stockLocationGrad)"
+                      dot={{
+                        r: 4.5,
+                        fill: "var(--card)",
+                        stroke: "var(--chart-1)",
+                        strokeWidth: 2.5,
+                      }}
+                      activeDot={{
+                        r: 6,
+                        fill: "var(--chart-1)",
+                        stroke: "var(--card)",
+                        strokeWidth: 2,
+                      }}
                     />
-                  </BarChart>
+                  </AreaChart>
                 </ResponsiveContainer>
               ) : (
                 <div className="h-full w-full rounded-lg bg-muted/40" />
@@ -527,6 +588,114 @@ export function StockReport({
               </>
             )}
           </section>
+          </div>
+
+          <div className="hidden space-y-5 text-sm print:block">
+            <header className="flex items-start justify-between border-b-2 border-foreground/20 pb-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  Warka Stocks
+                </p>
+                <h1 className="mt-1 text-xl font-bold tracking-tight">
+                  Stock Summary Report
+                </h1>
+              </div>
+              <div className="text-right text-xs text-muted-foreground">
+                <p>Date: {getAddisDateString()}</p>
+                {isMultiBranch && (
+                  <p className="mt-0.5">
+                    Branch: {selectedLocationName || "All branches"}
+                  </p>
+                )}
+              </div>
+            </header>
+
+            <section className="rounded-lg border border-border p-4">
+              <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Total Products</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatQuantity(data.summary.productCount)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Total Units</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatQuantity(data.summary.totalUnits)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Low Stock Items</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatQuantity(data.summary.lowStockCount)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Out of Stock</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatQuantity(data.summary.outOfStockCount)}
+                  </span>
+                </div>
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t border-dashed border-border pt-2.5 text-sm font-bold">
+                <span>Total Stock Value (at cost)</span>
+                <span className="tabular-nums">
+                  {formatMoney(data.summary.stockValueAtCost)}
+                </span>
+              </div>
+            </section>
+
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b-2 border-foreground/20 text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <th className="py-2 pr-3 font-semibold">Product</th>
+                  <th className="py-2 pr-3 font-semibold">SKU</th>
+                  {isMultiBranch && (
+                    <th className="py-2 pr-3 font-semibold">Branch</th>
+                  )}
+                  <th className="py-2 pr-3 text-right font-semibold">Qty</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Reorder</th>
+                  <th className="py-2 pr-3 font-semibold">Status</th>
+                  <th className="py-2 text-right font-semibold">Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filteredRows.map((row) => {
+                  const status = getStockStatus(row.quantity, row.reorderPoint);
+                  const lineValue = fromCents(
+                    toCents(row.costPrice) * Math.max(0, row.quantity),
+                  );
+                  return (
+                    <tr key={`${row.productId}-${row.locationName}`}>
+                      <td className="py-2 pr-3 font-medium">{row.name}</td>
+                      <td className="py-2 pr-3 text-muted-foreground">
+                        {row.sku}
+                      </td>
+                      {isMultiBranch && (
+                        <td className="py-2 pr-3 text-muted-foreground">
+                          {row.locationName}
+                        </td>
+                      )}
+                      <td className="py-2 pr-3 text-right tabular-nums">
+                        {formatQuantity(row.quantity)}
+                      </td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">
+                        {formatQuantity(row.reorderPoint)}
+                      </td>
+                      <td className="py-2 pr-3 font-medium">{status.label}</td>
+                      <td className="py-2 text-right font-medium tabular-nums">
+                        {formatMoney(lineValue)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            <footer className="border-t border-dashed border-border pt-3 text-center text-[11px] text-muted-foreground">
+              Generated by Warka Stocks &bull; {getAddisDateString()}
+            </footer>
+          </div>
         </div>
       )}
     </div>

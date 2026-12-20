@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
 import { useProducts } from "@/lib/hooks/inventory/use-products";
 import { useStock } from "@/lib/hooks/inventory/use-stocks";
@@ -220,18 +221,17 @@ export function ReviewImportClient({ jobId }: { jobId: string }) {
 
                 <div className="space-y-1">
                   <label className="text-xs font-medium">Match</label>
-                  <select
+                  <Select
                     value={row.action}
-                    onChange={(event) =>
+                    onValueChange={(value) =>
                       updateRow(row.id, {
-                        action: event.target.value as "UPDATE" | "CREATE",
+                        action: value as "UPDATE" | "CREATE",
                       })
                     }
-                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm"
                   >
                     <option value="UPDATE">Existing product</option>
                     <option value="CREATE">Create new product</option>
-                  </select>
+                  </Select>
                   {lowConfidence && (
                     <span className="inline-flex rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-700">
                       Low confidence
