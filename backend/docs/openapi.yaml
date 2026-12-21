@@ -1227,6 +1227,64 @@ paths:
           description: Purchase order not found
         '409':
           description: PO not cancellable (PO_NOT_CANCELLABLE)
+  /dashboard/summary:
+    get:
+      summary: Get dashboard summary for the signed-in business (reports:stock)
+      tags: [Dashboard]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string }
+        - in: query
+          name: to
+          schema: { type: string }
+      responses:
+        '200':
+          description: Full summary for BUSINESS_ADMIN, stock-only for STOREKEEPER
+        '403':
+          description: Forbidden
+  /reports/sales:
+    get:
+      summary: Paginated sales report (BUSINESS_ADMIN only)
+      tags: [Reports]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Paginated sales report with summary
+        '403':
+          description: Forbidden
+  /reports/stock:
+    get:
+      summary: Paginated per-location stock report (reports:stock)
+      tags: [Reports]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Paginated stock report
+        '403':
+          description: Forbidden
+  /reports/sales.csv:
+    get:
+      summary: Stream sales report as UTF-8 BOM CSV (BUSINESS_ADMIN only)
+      tags: [Reports]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: CSV attachment
+  /reports/stock.csv:
+    get:
+      summary: Stream stock report as UTF-8 BOM CSV (reports:stock)
+      tags: [Reports]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: CSV attachment
 components:
   securitySchemes:
     cookieAuth:
