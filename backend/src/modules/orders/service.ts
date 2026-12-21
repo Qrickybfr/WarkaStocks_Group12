@@ -41,12 +41,31 @@ const orderSelect = {
 
 type SelectedOrder = Prisma.SalesOrderGetPayload<{ select: typeof orderSelect }>;
 
-function toDTO(order: SelectedOrder): OrderDTO {
+type DbClient = Prisma.TransactionClient | typeof prisma;
+
+async function findOrderLocationId(
+  ctx: TenantCtx,
+  orderNumber: string,
+  client: DbClient = prisma
+): Promise<string | null> {
+  const movement = await client.stockMovement.findFirst({
+    where: {
+      businessId: ctx.businessId,
+      type: 'SALE',
+      reason: `Order ${orderNumber}`,
+    },
+    select: { locationId: true },
+  });
+  return movement?.locationId ?? null;
+}
+
+function toDTO(order: SelectedOrder, locationId: string | null): OrderDTO {
   return {
     id: order.id,
     orderNumber: order.orderNumber,
     status: order.status,
     total: order.total.toFixed(2),
+    locationId,
     customerId: order.customerId,
     customer: order.customer,
     createdBy: order.createdBy,
@@ -180,7 +199,7 @@ export async function createOrder(
     return order;
   });
 
-  return toDTO(created);
+  return toDTO(created, input.locationId);
 }
 
 export async function listOrders(ctx: TenantCtx, query: Record<string, unknown>) {
@@ -222,7 +241,32 @@ export async function listOrders(ctx: TenantCtx, query: Record<string, unknown>)
     prisma.salesOrder.count({ where }),
   ]);
 
-  return paginatedResponse(orders.map(toDTO), page, pageSize, total);
+  const locationByReason = new Map<string, string>();
+  if (orders.length > 0) {
+    const movements = await prisma.stockMovement.findMany({
+      where: {
+        businessId: ctx.businessId,
+        type: 'SALE',
+        reason: { in: orders.map((o) => `Order ${o.orderNumber}`) },
+      },
+      select: { reason: true, locationId: true },
+    });
+
+    for (const movement of movements) {
+      if (movement.reason && !locationByReason.has(movement.reason)) {
+        locationByReason.set(movement.reason, movement.locationId);
+      }
+    }
+  }
+
+  return paginatedResponse(
+    orders.map((order) =>
+      toDTO(order, locationByReason.get(`Order ${order.orderNumber}`) ?? null)
+    ),
+    page,
+    pageSize,
+    total
+  );
 }
 
 export async function getOrderById(ctx: TenantCtx, id: string): Promise<OrderDTO> {
@@ -235,7 +279,8 @@ export async function getOrderById(ctx: TenantCtx, id: string): Promise<OrderDTO
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Order not found');
   }
 
-  return toDTO(order);
+  const locationId = await findOrderLocationId(ctx, order.orderNumber);
+  return toDTO(order, locationId);
 }
 
 export async function completeOrder(ctx: TenantCtx, id: string): Promise<OrderDTO> {
@@ -268,13 +313,15 @@ export async function completeOrder(ctx: TenantCtx, id: string): Promise<OrderDT
 
     await writeAudit(ctx, 'COMPLETE_ORDER', 'SalesOrder', id, tx);
 
-    return tx.salesOrder.findFirstOrThrow({
+    const order = await tx.salesOrder.findFirstOrThrow({
       where: { id, businessId: ctx.businessId },
       select: orderSelect,
     });
+    const locationId = await findOrderLocationId(ctx, order.orderNumber, tx);
+    return { order, locationId };
   });
 
-  return toDTO(completed);
+  return toDTO(completed.order, completed.locationId);
 }
 
 export async function cancelOrder(ctx: TenantCtx, id: string): Promise<OrderDTO> {
@@ -348,9 +395,9 @@ export async function cancelOrder(ctx: TenantCtx, id: string): Promise<OrderDTO>
     }
 
     await writeAudit(ctx, 'CANCEL_ORDER', 'SalesOrder', id, tx);
-    return order;
+    return { order, locationId: saleMovement?.locationId ?? null };
   });
 
-  return toDTO(cancelled);
+  return toDTO(cancelled.order, cancelled.locationId);
 }
 

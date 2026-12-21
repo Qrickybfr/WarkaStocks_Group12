@@ -110,5 +110,35 @@ describe('customers module (warka_test)', () => {
     expect(crossPatch.status).toBe(404);
     expect(crossPatch.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('updates customer email and clears it with null', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const rep = await createTestUser({ businessId: biz.id, role: 'SALES_REP' });
+    const cust = await createTestCustomer(biz.id, { email: 'old@example.com' });
+    const { cookieHeader } = await loginAs('SALES_REP', {
+      businessId: biz.id,
+      userId: rep.id,
+    });
+
+    const updateRes = await request(app)
+      .patch(`/api/v1/customers/${cust.id}`)
+      .set('Cookie', cookieHeader)
+      .send({ email: 'new@example.com' });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.email).toBe('new@example.com');
+
+    const clearRes = await request(app)
+      .patch(`/api/v1/customers/${cust.id}`)
+      .set('Cookie', cookieHeader)
+      .send({ email: null });
+    expect(clearRes.status).toBe(200);
+    expect(clearRes.body.email).toBeNull();
+
+    const invalidRes = await request(app)
+      .patch(`/api/v1/customers/${cust.id}`)
+      .set('Cookie', cookieHeader)
+      .send({ email: 'not-an-email' });
+    expect(invalidRes.status).toBe(400);
+  });
 });
 

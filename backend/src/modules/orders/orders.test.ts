@@ -355,5 +355,87 @@ describe('orders module (warka_test)', () => {
     expect(crossCust.status).toBe(404);
     expect(crossCust.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('includes locationId on create, get, list across branches, complete, cancel, and null when no movement exists', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
+    const branch1 = await createTestLocation(biz.id, { name: 'Branch 1', type: 'SHOWROOM' });
+    const branch2 = await createTestLocation(biz.id, { name: 'Branch 2', type: 'SHOWROOM' });
+    const cat = await createTestCategory(biz.id);
+    const prod = await createTestProduct(biz.id, cat.id, { price: '100.00' });
+
+    await seedStock(biz.id, prod.id, branch1.id, owner.id, 10);
+    await seedStock(biz.id, prod.id, branch2.id, owner.id, 10);
+
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+
+    const ord1 = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', cookieHeader)
+      .set('Idempotency-Key', 'loc-ord-1')
+      .send({ locationId: branch1.id, items: [{ productId: prod.id, quantity: 1 }] });
+    expect(ord1.status).toBe(201);
+    expect(ord1.body.locationId).toBe(branch1.id);
+
+    const ord2 = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', cookieHeader)
+      .set('Idempotency-Key', 'loc-ord-2')
+      .send({ locationId: branch2.id, items: [{ productId: prod.id, quantity: 2 }] });
+    expect(ord2.status).toBe(201);
+    expect(ord2.body.locationId).toBe(branch2.id);
+
+    // Order with no SALE stock movement
+    const orphanOrder = await prisma.salesOrder.create({
+      data: {
+        businessId: biz.id,
+        orderNumber: 'SO-999999',
+        total: '100.00',
+        status: 'PENDING',
+        createdBy: owner.id,
+      },
+    });
+
+    const getRes = await request(app)
+      .get(`/api/v1/orders/${ord1.body.id}`)
+      .set('Cookie', cookieHeader);
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.locationId).toBe(branch1.id);
+
+    const getOrphanRes = await request(app)
+      .get(`/api/v1/orders/${orphanOrder.id}`)
+      .set('Cookie', cookieHeader);
+    expect(getOrphanRes.status).toBe(200);
+    expect(getOrphanRes.body.locationId).toBeNull();
+
+    const listRes = await request(app)
+      .get('/api/v1/orders')
+      .set('Cookie', cookieHeader);
+    expect(listRes.status).toBe(200);
+    const byId = new Map<string, string | null>(
+      listRes.body.items.map((item: { id: string; locationId: string | null }) => [
+        item.id,
+        item.locationId,
+      ])
+    );
+    expect(byId.get(ord1.body.id)).toBe(branch1.id);
+    expect(byId.get(ord2.body.id)).toBe(branch2.id);
+    expect(byId.get(orphanOrder.id)).toBeNull();
+
+    const completeRes = await request(app)
+      .post(`/api/v1/orders/${ord1.body.id}/complete`)
+      .set('Cookie', cookieHeader);
+    expect(completeRes.status).toBe(200);
+    expect(completeRes.body.locationId).toBe(branch1.id);
+
+    const cancelRes = await request(app)
+      .post(`/api/v1/orders/${ord2.body.id}/cancel`)
+      .set('Cookie', cookieHeader);
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.locationId).toBe(branch2.id);
+  });
 });
 

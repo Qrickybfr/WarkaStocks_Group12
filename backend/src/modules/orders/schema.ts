@@ -64,6 +64,7 @@ export interface OrderDTO {
   orderNumber: string;
   status: OrderStatus;
   total: string;
+  locationId: string | null;
   customerId: string | null;
   customer: OrderCustomerDTO | null;
   createdBy: string;

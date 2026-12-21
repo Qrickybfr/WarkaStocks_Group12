@@ -7,6 +7,7 @@ import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { authRouter } from './modules/auth/routes';
 import { customersRouter } from './modules/customers/routes';
+import { locationsRouter } from './modules/locations/routes';
 import { ordersRouter } from './modules/orders/routes';
 import { categoriesRouter, productsRouter } from './modules/products/routes';
 import { purchaseOrdersRouter } from './modules/purchases/routes';
@@ -40,6 +41,7 @@ export function createApp(): Express {
   });
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/locations', locationsRouter);
   app.use('/api/v1/products', productsRouter);
   app.use('/api/v1/categories', categoriesRouter);
   app.use('/api/v1/stock', stockRouter);

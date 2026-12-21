@@ -21,6 +21,7 @@ export const updateCustomerSchema = z
   .object({
     name: z.string().trim().min(1, 'Name cannot be empty').optional(),
     phone: z.string().trim().min(1, 'Phone cannot be empty').optional(),
+    email: z.string().trim().email('Valid email is required').nullable().optional(),
     address: z.string().trim().nullable().optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, {
