@@ -1,0 +1,540 @@
+{
+  "POST /api/v1/auth/register-business": {
+    "status": 201,
+    "body": {
+      "business": {
+        "id": "cmxx46sjh0000es993z022q0u",
+        "name": "Mida Mobile Demo",
+        "status": "PENDING",
+        "createdAt": "2026-12-21T10:10:46.398Z"
+      },
+      "user": {
+        "id": "cmxx46sk40001es991c7qo9y9",
+        "email": "owner1@demo.invalid",
+        "name": "Abebe Bikila",
+        "role": "BUSINESS_ADMIN",
+        "businessId": "cmxx46sjh0000es993z022q0u"
+      }
+    }
+  },
+  "POST /api/v1/auth/login (403 PENDING)": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "BUSINESS_NOT_ACTIVE",
+        "message": "Your business is waiting for approval",
+        "details": null
+      }
+    }
+  },
+  "GET /api/v1/admin/businesses": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "cmxx46sjh0000es993z022q0u",
+          "name": "Mida Mobile Demo",
+          "status": "PENDING",
+          "createdAt": "2026-12-21T10:10:46.398Z",
+          "ownerName": "Abebe Bikila",
+          "ownerEmail": "owner1@demo.invalid"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 1
+    }
+  },
+  "POST /api/v1/admin/businesses/:id/approve": {
+    "status": 200,
+    "body": {
+      "id": "cmxx46sjh0000es993z022q0u",
+      "name": "Mida Mobile Demo",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-21T10:10:46.398Z"
+    }
+  },
+  "POST /api/v1/auth/login": {
+    "status": 200,
+    "body": {
+      "user": {
+        "id": "cmxx46sk40001es991c7qo9y9",
+        "email": "owner1@demo.invalid",
+        "name": "Abebe Bikila",
+        "role": "BUSINESS_ADMIN",
+        "businessId": "cmxx46sjh0000es993z022q0u"
+      },
+      "role": "BUSINESS_ADMIN",
+      "business": {
+        "id": "cmxx46sjh0000es993z022q0u",
+        "name": "Mida Mobile Demo",
+        "status": "ACTIVE"
+      },
+      "permissions": [
+        "products:read",
+        "products:write",
+        "stock:read",
+        "stock:movements",
+        "stock:adjust",
+        "orders:create",
+        "orders:read",
+        "customers:read",
+        "customers:write",
+        "suppliers:manage",
+        "po:manage",
+        "reports:read",
+        "reports:stock",
+        "users:manage",
+        "locations:read",
+        "locations:write"
+      ]
+    },
+    "cookie": {
+      "name": "ws_session",
+      "flags": [
+        "Max-Age=43200",
+        "Path=/",
+        "HttpOnly",
+        "SameSite=Lax"
+      ]
+    }
+  },
+  "GET /api/v1/auth/me": {
+    "status": 200,
+    "body": {
+      "user": {
+        "id": "cmxx46sk40001es991c7qo9y9",
+        "email": "owner1@demo.invalid",
+        "name": "Abebe Bikila",
+        "role": "BUSINESS_ADMIN",
+        "businessId": "cmxx46sjh0000es993z022q0u"
+      },
+      "role": "BUSINESS_ADMIN",
+      "business": {
+        "id": "cmxx46sjh0000es993z022q0u",
+        "name": "Mida Mobile Demo",
+        "status": "ACTIVE"
+      },
+      "permissions": [
+        "products:read",
+        "products:write",
+        "stock:read",
+        "stock:movements",
+        "stock:adjust",
+        "orders:create",
+        "orders:read",
+        "customers:read",
+        "customers:write",
+        "suppliers:manage",
+        "po:manage",
+        "reports:read",
+        "reports:stock",
+        "users:manage",
+        "locations:read",
+        "locations:write"
+      ]
+    }
+  },
+  "POST /api/v1/categories": {
+    "status": 201,
+    "body": {
+      "id": "cmxx46tat0006es99ldk0cks2",
+      "name": "Smartphones",
+      "createdAt": "2026-12-21T10:10:47.381Z"
+    }
+  },
+  "GET /api/v1/categories": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "cmxx46tat0006es99ldk0cks2",
+          "name": "Smartphones",
+          "createdAt": "2026-12-21T10:10:47.381Z"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 1
+    }
+  },
+  "POST /api/v1/products": {
+    "status": 201,
+    "body": {
+      "id": "cmxx46te80008es99mrwkbjfa",
+      "sku": "MIDA-001",
+      "name": "Phone Model 1",
+      "categoryId": "cmxx46tat0006es99ldk0cks2",
+      "categoryName": "Smartphones",
+      "unit": "pcs",
+      "price": "11000.00",
+      "costPrice": "8500.00",
+      "reorderPoint": 5,
+      "deliveryTimeDays": 3,
+      "active": true,
+      "totalQuantity": 0,
+      "lowStock": true,
+      "stockByLocation": [],
+      "createdAt": "2026-12-21T10:10:47.504Z",
+      "updatedAt": "2026-12-21T10:10:47.504Z"
+    }
+  },
+  "POST /api/v1/locations": {
+    "status": 201,
+    "body": {
+      "id": "cmxx46tjs000ees99opdj05zr",
+      "name": "Bole Depot",
+      "type": "DEPOT",
+      "address": "Bole, Addis Ababa",
+      "active": true,
+      "createdAt": "2026-12-21T10:10:47.704Z"
+    }
+  },
+  "GET /api/v1/locations": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "cmxx46tlc000jes99ge6n0c8d",
+          "name": "Piassa Showroom",
+          "type": "SHOWROOM",
+          "address": "Piassa, Addis Ababa",
+          "active": true,
+          "createdAt": "2026-12-21T10:10:47.760Z"
+        },
+        {
+          "id": "cmxx46tjs000ees99opdj05zr",
+          "name": "Bole Depot",
+          "type": "DEPOT",
+          "address": "Bole, Addis Ababa",
+          "active": true,
+          "createdAt": "2026-12-21T10:10:47.704Z"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 2
+    }
+  },
+  "GET /api/v1/products": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "cmxx46thy000ces99jl3vr1ro",
+          "sku": "MIDA-003",
+          "name": "Phone Model 3",
+          "categoryId": "cmxx46tat0006es99ldk0cks2",
+          "categoryName": "Smartphones",
+          "unit": "pcs",
+          "price": "13000.00",
+          "costPrice": "9500.00",
+          "reorderPoint": 5,
+          "deliveryTimeDays": 3,
+          "active": true,
+          "totalQuantity": 0,
+          "lowStock": true,
+          "stockByLocation": [
+            {
+              "locationId": "cmxx46tjs000ees99opdj05zr",
+              "locationName": "Bole Depot",
+              "locationType": "DEPOT",
+              "quantity": 0
+            },
+            {
+              "locationId": "cmxx46tlc000jes99ge6n0c8d",
+              "locationName": "Piassa Showroom",
+              "locationType": "SHOWROOM",
+              "quantity": 0
+            }
+          ],
+          "createdAt": "2026-12-21T10:10:47.638Z",
+          "updatedAt": "2026-12-21T10:10:47.638Z"
+        },
+        {
+          "id": "cmxx46tgf000aes99hvzs62jq",
+          "sku": "MIDA-002",
+          "name": "Phone Model 2",
+          "categoryId": "cmxx46tat0006es99ldk0cks2",
+          "categoryName": "Smartphones",
+          "unit": "pcs",
+          "price": "12000.00",
+          "costPrice": "9000.00",
+          "reorderPoint": 5,
+          "deliveryTimeDays": 3,
+          "active": true,
+          "totalQuantity": 0,
+          "lowStock": true,
+          "stockByLocation": [
+            {
+              "locationId": "cmxx46tjs000ees99opdj05zr",
+              "locationName": "Bole Depot",
+              "locationType": "DEPOT",
+              "quantity": 0
+            },
+            {
+              "locationId": "cmxx46tlc000jes99ge6n0c8d",
+              "locationName": "Piassa Showroom",
+              "locationType": "SHOWROOM",
+              "quantity": 0
+            }
+          ],
+          "createdAt": "2026-12-21T10:10:47.583Z",
+          "updatedAt": "2026-12-21T10:10:47.583Z"
+        },
+        {
+          "id": "cmxx46te80008es99mrwkbjfa",
+          "sku": "MIDA-001",
+          "name": "Phone Model 1",
+          "categoryId": "cmxx46tat0006es99ldk0cks2",
+          "categoryName": "Smartphones",
+          "unit": "pcs",
+          "price": "11000.00",
+          "costPrice": "8500.00",
+          "reorderPoint": 5,
+          "deliveryTimeDays": 3,
+          "active": true,
+          "totalQuantity": 0,
+          "lowStock": true,
+          "stockByLocation": [
+            {
+              "locationId": "cmxx46tjs000ees99opdj05zr",
+              "locationName": "Bole Depot",
+              "locationType": "DEPOT",
+              "quantity": 0
+            },
+            {
+              "locationId": "cmxx46tlc000jes99ge6n0c8d",
+              "locationName": "Piassa Showroom",
+              "locationType": "SHOWROOM",
+              "quantity": 0
+            }
+          ],
+          "createdAt": "2026-12-21T10:10:47.504Z",
+          "updatedAt": "2026-12-21T10:10:47.504Z"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 3
+    }
+  },
+  "POST /api/v1/users": {
+    "status": 201,
+    "body": {
+      "id": "cmxx46ts2000oes99vqvea8y5",
+      "name": "Dawit Storekeeper",
+      "email": "store1@demo.invalid",
+      "role": "STOREKEEPER",
+      "active": true,
+      "createdAt": "2026-12-21T10:10:48.002Z"
+    }
+  },
+  "GET /api/v1/users": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "cmxx46tx2000qes99j2p2a6mn",
+          "name": "Sara SalesRep",
+          "email": "sales1@demo.invalid",
+          "role": "SALES_REP",
+          "active": true,
+          "createdAt": "2026-12-21T10:10:48.182Z"
+        },
+        {
+          "id": "cmxx46ts2000oes99vqvea8y5",
+          "name": "Dawit Storekeeper",
+          "email": "store1@demo.invalid",
+          "role": "STOREKEEPER",
+          "active": true,
+          "createdAt": "2026-12-21T10:10:48.002Z"
+        },
+        {
+          "id": "cmxx46sk40001es991c7qo9y9",
+          "name": "Abebe Bikila",
+          "email": "owner1@demo.invalid",
+          "role": "BUSINESS_ADMIN",
+          "active": true,
+          "createdAt": "2026-12-21T10:10:46.420Z"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 3
+    }
+  },
+  "POST /api/v1/stock/adjust": {
+    "status": 200,
+    "body": {
+      "productId": "cmxx46te80008es99mrwkbjfa",
+      "locationId": "cmxx46tjs000ees99opdj05zr",
+      "mode": "SET_COUNT",
+      "delta": 10,
+      "quantity": 10
+    }
+  },
+  "POST /api/v1/stock/transfer": {
+    "status": 200,
+    "body": {
+      "productId": "cmxx46te80008es99mrwkbjfa",
+      "fromLocationId": "cmxx46tjs000ees99opdj05zr",
+      "toLocationId": "cmxx46tlc000jes99ge6n0c8d",
+      "quantity": 4,
+      "fromQuantity": 6,
+      "toQuantity": 4
+    }
+  },
+  "POST /api/v1/stock/transfer (409 INSUFFICIENT_STOCK)": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "INSUFFICIENT_STOCK",
+        "message": "Insufficient stock at source location",
+        "details": null
+      }
+    }
+  },
+  "GET /api/v1/stock": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "productId": "cmxx46thy000ces99jl3vr1ro",
+          "sku": "MIDA-003",
+          "name": "Phone Model 3",
+          "totalQuantity": 0,
+          "locations": [
+            {
+              "locationId": "cmxx46tjs000ees99opdj05zr",
+              "locationName": "Bole Depot",
+              "locationType": "DEPOT",
+              "quantity": 0
+            },
+            {
+              "locationId": "cmxx46tlc000jes99ge6n0c8d",
+              "locationName": "Piassa Showroom",
+              "locationType": "SHOWROOM",
+              "quantity": 0
+            }
+          ]
+        },
+        {
+          "productId": "cmxx46tgf000aes99hvzs62jq",
+          "sku": "MIDA-002",
+          "name": "Phone Model 2",
+          "totalQuantity": 0,
+          "locations": [
+            {
+              "locationId": "cmxx46tjs000ees99opdj05zr",
+              "locationName": "Bole Depot",
+              "locationType": "DEPOT",
+              "quantity": 0
+            },
+            {
+              "locationId": "cmxx46tlc000jes99ge6n0c8d",
+              "locationName": "Piassa Showroom",
+              "locationType": "SHOWROOM",
+              "quantity": 0
+            }
+          ]
+        },
+        {
+          "productId": "cmxx46te80008es99mrwkbjfa",
+          "sku": "MIDA-001",
+          "name": "Phone Model 1",
+          "totalQuantity": 10,
+          "locations": [
+            {
+              "locationId": "cmxx46tjs000ees99opdj05zr",
+              "locationName": "Bole Depot",
+              "locationType": "DEPOT",
+              "quantity": 6
+            },
+            {
+              "locationId": "cmxx46tlc000jes99ge6n0c8d",
+              "locationName": "Piassa Showroom",
+              "locationType": "SHOWROOM",
+              "quantity": 4
+            }
+          ]
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 3
+    }
+  },
+  "GET /api/v1/stock/movements": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "cmxx46ub8000yes99psqkc4bn",
+          "productId": "cmxx46te80008es99mrwkbjfa",
+          "productSku": "MIDA-001",
+          "productName": "Phone Model 1",
+          "locationId": "cmxx46tlc000jes99ge6n0c8d",
+          "locationName": "Piassa Showroom",
+          "type": "TRANSFER_IN",
+          "amount": 4,
+          "reason": "Stock transfer in",
+          "userId": "cmxx46ts2000oes99vqvea8y5",
+          "userName": "Dawit Storekeeper",
+          "createdAt": "2026-12-21T10:10:48.692Z"
+        },
+        {
+          "id": "cmxx46ub8000xes99wttbmwnn",
+          "productId": "cmxx46te80008es99mrwkbjfa",
+          "productSku": "MIDA-001",
+          "productName": "Phone Model 1",
+          "locationId": "cmxx46tjs000ees99opdj05zr",
+          "locationName": "Bole Depot",
+          "type": "TRANSFER_OUT",
+          "amount": -4,
+          "reason": "Stock transfer out",
+          "userId": "cmxx46ts2000oes99vqvea8y5",
+          "userName": "Dawit Storekeeper",
+          "createdAt": "2026-12-21T10:10:48.692Z"
+        },
+        {
+          "id": "cmxx46u8w000ues99h3z4ko71",
+          "productId": "cmxx46te80008es99mrwkbjfa",
+          "productSku": "MIDA-001",
+          "productName": "Phone Model 1",
+          "locationId": "cmxx46tjs000ees99opdj05zr",
+          "locationName": "Bole Depot",
+          "type": "ADJUSTMENT",
+          "amount": 10,
+          "reason": "Initial opening stock",
+          "userId": "cmxx46ts2000oes99vqvea8y5",
+          "userName": "Dawit Storekeeper",
+          "createdAt": "2026-12-21T10:10:48.608Z"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 3
+    }
+  },
+  "GET /api/v1/stock/movements (403 FORBIDDEN)": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "You do not have permission to perform this action",
+        "details": null
+      }
+    }
+  },
+  "PATCH /api/v1/products/:id (404 NOT_FOUND)": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Product not found",
+        "details": null
+      }
+    }
+  }
+}
