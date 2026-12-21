@@ -311,6 +311,8 @@ model Supplier {
   businessId       String
   name             String
   phone            String
+  email            String?
+  address          String?
   deliveryTimeDays Int      @default(0)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt

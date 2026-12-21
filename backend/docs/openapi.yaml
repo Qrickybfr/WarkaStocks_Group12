@@ -760,6 +760,473 @@ paths:
       responses:
         '200':
           description: Updated business profile
+  /customers:
+    get:
+      summary: List customers with trigram search on name
+      tags: [Customers]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated customers
+        '403':
+          description: Forbidden
+    post:
+      summary: Create a customer
+      tags: [Customers]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phone]
+              properties:
+                name: { type: string }
+                phone: { type: string }
+                email: { type: string, format: email }
+                address: { type: string }
+      responses:
+        '201':
+          description: Created customer
+        '403':
+          description: Forbidden
+  /customers/{id}:
+    get:
+      summary: Get customer by ID
+      tags: [Customers]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Customer details
+        '404':
+          description: Customer not found
+    patch:
+      summary: Update customer name, phone, email, or address
+      tags: [Customers]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                phone: { type: string }
+                email: { type: string, format: email, nullable: true }
+                address: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Updated customer
+        '403':
+          description: Forbidden
+        '404':
+          description: Customer not found
+  /orders:
+    post:
+      summary: Create a confirmed sales order and deduct stock atomically
+      tags: [Orders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locationId, items]
+              properties:
+                locationId: { type: string }
+                customerId: { type: string }
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId: { type: string }
+                      quantity: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Created CONFIRMED order (includes locationId)
+        '400':
+          description: Validation failed (VALIDATION_FAILED)
+        '403':
+          description: Forbidden
+        '404':
+          description: Location, customer, or product not found
+        '409':
+          description: Insufficient stock (INSUFFICIENT_STOCK)
+    get:
+      summary: List orders with items and customer
+      tags: [Orders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [PENDING, CONFIRMED, COMPLETED, CANCELLED] }
+        - in: query
+          name: customerId
+          schema: { type: string }
+        - in: query
+          name: from
+          schema: { type: string, format: date-time }
+        - in: query
+          name: to
+          schema: { type: string, format: date-time }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated orders (each includes locationId, nullable)
+        '403':
+          description: Forbidden
+  /orders/{id}:
+    get:
+      summary: Get order by ID with items and customer
+      tags: [Orders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Order details (includes locationId, nullable)
+        '403':
+          description: Forbidden
+        '404':
+          description: Order not found
+  /orders/{id}/complete:
+    post:
+      summary: Complete a CONFIRMED order (CONFIRMED -> COMPLETED)
+      tags: [Orders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Completed order (includes locationId, nullable)
+        '403':
+          description: Forbidden
+        '404':
+          description: Order not found
+        '409':
+          description: Invalid status transition (INVALID_STATE_TRANSITION)
+  /orders/{id}/cancel:
+    post:
+      summary: Cancel a PENDING or CONFIRMED order and restore stock
+      tags: [Orders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Cancelled order (includes locationId, nullable)
+        '403':
+          description: Forbidden
+        '404':
+          description: Order not found
+        '409':
+          description: Order not cancellable (ORDER_NOT_CANCELLABLE)
+  /suppliers:
+    get:
+      summary: List suppliers with search on name
+      tags: [Suppliers]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated suppliers
+        '403':
+          description: Forbidden
+    post:
+      summary: Create a supplier
+      tags: [Suppliers]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phone]
+              properties:
+                name: { type: string }
+                phone: { type: string }
+                email: { type: string, format: email }
+                address: { type: string }
+                deliveryTimeDays: { type: integer, minimum: 0 }
+      responses:
+        '201':
+          description: Created supplier
+        '403':
+          description: Forbidden
+  /suppliers/{id}:
+    get:
+      summary: Get supplier by ID
+      tags: [Suppliers]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Supplier details
+        '404':
+          description: Supplier not found
+    patch:
+      summary: Update supplier
+      tags: [Suppliers]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                phone: { type: string }
+                email: { type: string, format: email, nullable: true }
+                address: { type: string, nullable: true }
+                deliveryTimeDays: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Updated supplier
+        '404':
+          description: Supplier not found
+  /purchase-orders:
+    post:
+      summary: Create a DRAFT purchase order
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [supplierId, items]
+              properties:
+                supplierId: { type: string }
+                expectedDate: { type: string, format: date-time }
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [productId, quantity, unitCost]
+                    properties:
+                      productId: { type: string }
+                      quantity: { type: integer, minimum: 1 }
+                      unitCost: { type: string }
+      responses:
+        '201':
+          description: Created DRAFT purchase order
+        '403':
+          description: Forbidden
+        '404':
+          description: Supplier or product not found
+    get:
+      summary: List purchase orders with items
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [DRAFT, ISSUED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED] }
+        - in: query
+          name: supplierId
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated purchase orders
+        '403':
+          description: Forbidden
+  /purchase-orders/{id}:
+    get:
+      summary: Get purchase order by ID with items
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Purchase order details
+        '404':
+          description: Purchase order not found
+    patch:
+      summary: Edit a DRAFT purchase order
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Updated DRAFT purchase order
+        '404':
+          description: Purchase order not found
+        '409':
+          description: Invalid status transition (INVALID_STATE_TRANSITION)
+  /purchase-orders/{id}/issue:
+    post:
+      summary: Issue a DRAFT purchase order (DRAFT -> ISSUED)
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Issued purchase order
+        '404':
+          description: Purchase order not found
+        '409':
+          description: Invalid status transition (INVALID_STATE_TRANSITION)
+  /purchase-orders/{id}/receive:
+    post:
+      summary: Receive items on an ISSUED or PARTIALLY_RECEIVED purchase order
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locationId, items]
+              properties:
+                locationId: { type: string }
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [itemId, quantity]
+                    properties:
+                      itemId: { type: string }
+                      quantity: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Updated purchase order and stock levels
+        '404':
+          description: PO, item, or location not found
+        '409':
+          description: PO_NOT_RECEIVABLE or RECEIVED_EXCEEDS_ORDERED
+  /purchase-orders/{id}/cancel:
+    post:
+      summary: Cancel a DRAFT or unreceived ISSUED purchase order
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Cancelled purchase order
+        '404':
+          description: Purchase order not found
+        '409':
+          description: PO not cancellable (PO_NOT_CANCELLABLE)
 components:
   securitySchemes:
     cookieAuth:

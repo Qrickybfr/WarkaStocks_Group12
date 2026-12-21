@@ -9,9 +9,13 @@ import {
 } from './modules/admin-businesses/routes';
 import { authRouter } from './modules/auth/routes';
 import { businessRouter } from './modules/business/routes';
+import { customersRouter } from './modules/customers/routes';
 import { locationsRouter } from './modules/locations/routes';
+import { ordersRouter } from './modules/orders/routes';
 import { categoriesRouter, productsRouter } from './modules/products/routes';
+import { purchaseOrdersRouter } from './modules/purchases/routes';
 import { stockRouter } from './modules/stock/routes';
+import { suppliersRouter } from './modules/suppliers/routes';
 import { usersRouter } from './modules/users/routes';
 import { errorHandler, notFoundHandler } from './shared/errors';
 import { healthRouter } from './shared/http/health';
@@ -51,6 +55,10 @@ export function createApp(): Express {
   app.use('/api/v1/products', productsRouter);
   app.use('/api/v1/categories', categoriesRouter);
   app.use('/api/v1/stock', stockRouter);
+  app.use('/api/v1/customers', customersRouter);
+  app.use('/api/v1/orders', ordersRouter);
+  app.use('/api/v1/suppliers', suppliersRouter);
+  app.use('/api/v1/purchase-orders', purchaseOrdersRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
