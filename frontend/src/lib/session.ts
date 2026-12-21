@@ -1,5 +1,10 @@
 import { cookies } from "next/headers";
-import { isBusinessStatus, isRole } from "@/lib/permissions";
+import {
+  getUserRoles,
+  isBusinessStatus,
+  isRole,
+  resolveActiveRole,
+} from "@/lib/permissions";
 import type { AuthSession, BusinessStatus, Role } from "@/types/platform";
 
 function normalizeStatus(value: unknown): BusinessStatus | null {
@@ -23,9 +28,15 @@ function parseSessionPayload(raw: unknown): AuthSession | null {
       : data;
 
   const rawRole = user.role ?? data.role;
-  if (typeof rawRole !== "string" || !isRole(rawRole)) {
+  const rawRealRole = user.realRole ?? data.realRole ?? rawRole;
+  if (typeof rawRealRole !== "string" || !isRole(rawRealRole)) {
     return null;
   }
+  const rawRoles = user.roles ?? data.realRoles ?? data.roles;
+  const realRoles = getUserRoles({ role: rawRealRole, roles: rawRoles });
+  const realRole: Role = realRoles[0] ?? rawRealRole;
+  const rawActiveRole = user.activeRole ?? data.activeRole ?? rawRole;
+  const effectiveRole = resolveActiveRole(realRole, rawActiveRole, realRoles);
 
   const rawBusiness =
     data.business && typeof data.business === "object"
@@ -68,7 +79,9 @@ function parseSessionPayload(raw: unknown): AuthSession | null {
         : null;
 
   return {
-    role: rawRole,
+    role: effectiveRole,
+    realRole,
+    realRoles,
     userName: rawUserName?.trim() || undefined,
     locationId: rawLocationId,
     mustChangePassword: Boolean(

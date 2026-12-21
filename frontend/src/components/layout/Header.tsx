@@ -1,27 +1,41 @@
 "use client";
 
-import { ArrowLeft, Bell, Building2, LogOut, Menu, Search } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Bell,
+  Building2,
+  LogOut,
+  Menu,
+  Search,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { logoutSession } from "@/components/auth/auth-api";
+import { logoutSession, switchActiveRole } from "@/components/auth/auth-api";
 import { Select } from "@/components/ui/select";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
-import { ROLE_LABEL } from "@/lib/permissions";
+import { ROLE_HOME, ROLE_LABEL } from "@/lib/permissions";
 import type { Role } from "@/types/platform";
 
 export function Header({
   role,
+  realRole,
   businessName,
   onMenuClick,
 }: {
   role: Role;
+  realRole?: Role;
+  realRoles?: Role[];
   businessName?: string | null;
   onMenuClick: () => void;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
   const {
     branches,
     mode,
@@ -31,13 +45,39 @@ export function Header({
     setCurrentBranch,
   } = useBranches();
 
+  const effectiveRealRole = realRole ?? role;
+  const isRealOwner = effectiveRealRole === "BUSINESS_ADMIN";
+  const isWorkingAsStaff = isRealOwner && role !== "BUSINESS_ADMIN";
+
   async function handleSignOut() {
     setSigningOut(true);
     setAccountMenuOpen(false);
     await logoutSession();
+    queryClient.clear();
     router.push("/select-role");
     router.refresh();
   }
+
+  async function handleSwitchRole(
+    targetRole: Role,
+    branchId?: string | null,
+  ) {
+    if (switchingRole) return;
+    setSwitchingRole(true);
+    try {
+      await switchActiveRole(targetRole, branchId);
+      queryClient.clear();
+      router.push(ROLE_HOME[targetRole]);
+      router.refresh();
+    } finally {
+      setSwitchingRole(false);
+    }
+  }
+
+  const workingAsText =
+    mode === "multi" && currentBranch
+      ? `Working as ${ROLE_LABEL[role]} · ${currentBranch.name}`
+      : `Working as ${ROLE_LABEL[role]}`;
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur sm:gap-3 sm:px-6">
@@ -50,15 +90,38 @@ export function Header({
         <Menu className="size-5" />
       </button>
 
-      <div className="relative hidden min-w-0 max-w-sm flex-1 sm:block">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          type="search"
-          placeholder="Search..."
-          aria-label="Search"
-          className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-        />
-      </div>
+      {isWorkingAsStaff && (
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span
+            className="inline-flex max-w-[155px] items-center truncate rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary sm:max-w-none sm:px-3"
+            title={workingAsText}
+          >
+            <span className="truncate">{workingAsText}</span>
+          </span>
+          <button
+            type="button"
+            disabled={switchingRole}
+            onClick={() => void handleSwitchRole("BUSINESS_ADMIN", null)}
+            className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3"
+          >
+            <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Back to Business Owner</span>
+            <span className="sm:hidden">Owner</span>
+          </button>
+        </div>
+      )}
+
+      {!isWorkingAsStaff && (
+        <div className="relative hidden min-w-0 max-w-sm flex-1 sm:block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            placeholder="Search..."
+            aria-label="Search"
+            className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          />
+        </div>
+      )}
 
       <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-3">
         {role === "BUSINESS_ADMIN" && (

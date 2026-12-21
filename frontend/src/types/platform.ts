@@ -4,6 +4,8 @@ export type BusinessStatus = "PENDING" | "ACTIVE" | "SUSPENDED";
 
 export interface AuthSession {
   role: Role;
+  realRole?: Role;
+  realRoles?: Role[];
   userName?: string;
   locationId?: string | null;
   mustChangePassword?: boolean;
@@ -32,6 +34,7 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  roles?: Role[];
   isActive: boolean;
   createdAt?: string;
 }

@@ -33,6 +33,8 @@ export default async function Layout({
   return (
     <AppShell
       role={session.role}
+      realRole={session.realRole ?? session.role}
+      realRoles={session.realRoles}
       userName={session.userName ?? null}
       businessName={session.business?.name ?? null}
     >

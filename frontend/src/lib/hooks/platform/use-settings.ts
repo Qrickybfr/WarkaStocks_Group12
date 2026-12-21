@@ -85,7 +85,13 @@ export function useCreateStaffUser() {
   return useMutation<
     CreateStaffResponse,
     unknown,
-    { name: string; email: string; role: Role; locationId?: string | null }
+    {
+      name: string;
+      email: string;
+      role?: Role;
+      roles?: Role[];
+      locationId?: string | null;
+    }
   >({
     mutationFn: (input) => createTempStaffUser(input),
     onSuccess: async () => {
@@ -168,6 +174,7 @@ export function useUpdateStaffUser() {
       input: Partial<{
         name: string;
         role: Role;
+        roles: Role[];
         isActive: boolean;
         locationId: string | null;
       }>;

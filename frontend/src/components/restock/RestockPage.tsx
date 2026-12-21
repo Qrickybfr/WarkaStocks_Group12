@@ -24,7 +24,13 @@ import { Select } from "@/components/ui/select";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
+import { getErrorMessage } from "@/lib/errors";
+import {
+  useCreatePurchaseOrder,
+  useSuppliers,
+} from "@/lib/hooks/commerce/use-purchases";
 import { useProducts } from "@/lib/hooks/inventory/use-products";
+import { useBranches } from "@/lib/hooks/platform/use-branches";
 import type { RestockRecommendation } from "@/types/inventory";
 import type { Role } from "@/types/platform";
 
@@ -41,8 +47,6 @@ interface RestockCard {
   insufficientHistory: boolean;
 }
 
-const SUPPLIERS: { id: string; name: string }[] = [];
-
 const FORECAST_DATA: { week: string; forecast: number; stock: number }[] = [];
 
 export function RestockPage({ role }: RestockPageProps) {
@@ -53,8 +57,12 @@ export function RestockPage({ role }: RestockPageProps) {
     getTotalStock,
     retry,
   } = useProducts();
+  const suppliersQuery = useSuppliers();
+  const createOrder = useCreatePurchaseOrder();
+  const { defaultBranchId, currentBranchId } = useBranches();
+  const suppliers = suppliersQuery.data ?? [];
 
-  const [cards, setCards] = useState<RestockCard[]>([]);
+  const [handledIds, setHandledIds] = useState<Record<string, "APPROVED" | "DISMISSED">>({});
   const [approvalId, setApprovalId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [dismissalId, setDismissalId] = useState("");
@@ -62,38 +70,91 @@ export function RestockPage({ role }: RestockPageProps) {
   const [message, setMessage] = useState("");
   const [actionError, setActionError] = useState("");
 
-  const canApprove = role === "STOREKEEPER";
-  const openCards = cards.filter(
-    (card) => card.recommendation.status === "OPEN"
-  );
+  const canApprove = role === "BUSINESS_ADMIN";
 
-  function approve(card: RestockCard) {
+  const derivedCards: RestockCard[] = products
+    .filter(
+      (p) =>
+        p.isActive !== false &&
+        getTotalStock(p.id) <= p.reorderPoint &&
+        !(p.id in handledIds),
+    )
+    .map((p) => {
+      const totalStock = getTotalStock(p.id);
+      const suggestedQty = Math.max(1, p.reorderPoint * 2 - totalStock);
+      return {
+        recommendation: {
+          id: p.id,
+          productId: p.id,
+          suggestedQty,
+          reason:
+            totalStock <= 0
+              ? "Out of stock — replenishment needed."
+              : `Stock (${totalStock} ${p.unit}) is at or below reorder point (${p.reorderPoint}).`,
+          status: "OPEN",
+        },
+        productName: p.name,
+        unit: p.unit,
+        totalStock,
+        dailySales: 0,
+        insufficientHistory: false,
+      };
+    });
+
+  const openCards = derivedCards;
+
+  async function approve(card: RestockCard) {
     setActionError("");
 
-    if (!supplierId) {
+    const chosenSupplier = suppliers.find((s) => s.id === supplierId);
+    if (!chosenSupplier) {
       setActionError("Choose a supplier before approving.");
       return;
     }
 
-    setCards((current) =>
-      current.map((item) =>
-        item.recommendation.id === card.recommendation.id
-          ? {
-              ...item,
-              recommendation: {
-                ...item.recommendation,
-                status: "APPROVED",
-                poId: `PO-${Date.now()}`,
-              },
-            }
-          : item
-      )
+    const product = products.find(
+      (p) => p.id === card.recommendation.productId,
     );
-    setApprovalId("");
-    setSupplierId("");
-    setMessage(
-      `Pending purchase order created for ${card.productName}.`
-    );
+    if (!product) {
+      setActionError("Product not found.");
+      return;
+    }
+
+    try {
+      const po = await createOrder.mutateAsync({
+        supplierName: chosenSupplier.name,
+        supplierId: chosenSupplier.id,
+        locationId: currentBranchId ?? defaultBranchId ?? null,
+        expectedAt: null,
+        items: [
+          {
+            productId: product.id,
+            name: product.name,
+            sku: product.sku,
+            categoryId: product.categoryId,
+            unit: product.unit,
+            price: product.price,
+            unitCost: product.costPrice,
+            reorderPoint: product.reorderPoint,
+            leadTimeDays: product.leadTimeDays,
+            imageUrl: product.imageUrl,
+            quantityOrdered: card.recommendation.suggestedQty,
+          },
+        ],
+      });
+
+      setHandledIds((prev) => ({
+        ...prev,
+        [card.recommendation.id]: "APPROVED",
+      }));
+      setApprovalId("");
+      setSupplierId("");
+      setMessage(
+        `Pending purchase order ${po.poNo} created for ${card.productName}.`,
+      );
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    }
   }
 
   function dismiss(card: RestockCard) {
@@ -104,39 +165,16 @@ export function RestockPage({ role }: RestockPageProps) {
       return;
     }
 
-    setCards((current) =>
-      current.map((item) =>
-        item.recommendation.id === card.recommendation.id
-          ? {
-              ...item,
-              recommendation: {
-                ...item.recommendation,
-                status: "DISMISSED",
-                reason: dismissReason.trim(),
-              },
-            }
-          : item
-      )
-    );
+    setHandledIds((prev) => ({
+      ...prev,
+      [card.recommendation.id]: "DISMISSED",
+    }));
     setDismissalId("");
     setDismissReason("");
     setMessage(`${card.productName} recommendation dismissed.`);
   }
 
-  const syncedCards = cards.map((card) => {
-    const product = products.find(
-      (item) => item.id === card.recommendation.productId
-    );
-
-    if (!product) return card;
-
-    return {
-      ...card,
-      productName: product.name,
-      unit: product.unit,
-      totalStock: getTotalStock(product.id),
-    };
-  });
+  const syncedCards = derivedCards;
 
   return (
     <div className="space-y-6 p-4 md:p-6">
@@ -197,7 +235,7 @@ export function RestockPage({ role }: RestockPageProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setCards((current) => [...current])}
+              onClick={() => void retry()}
             >
               <RotateCcw className="size-4" />
               Refresh
@@ -277,7 +315,7 @@ export function RestockPage({ role }: RestockPageProps) {
                               aria-label="Supplier"
                             >
                               <option value="">Choose supplier</option>
-                              {SUPPLIERS.map((supplier) => (
+                              {suppliers.map((supplier) => (
                                 <option
                                   key={supplier.id}
                                   value={supplier.id}
@@ -290,10 +328,11 @@ export function RestockPage({ role }: RestockPageProps) {
                               <Button
                                 type="button"
                                 className="flex-1"
-                                onClick={() => approve(card)}
+                                disabled={createOrder.isPending}
+                                onClick={() => void approve(card)}
                               >
                                 <Check className="size-4" />
-                                Create draft PO
+                                {createOrder.isPending ? "Creating..." : "Create pending PO"}
                               </Button>
                               <Button
                                 type="button"

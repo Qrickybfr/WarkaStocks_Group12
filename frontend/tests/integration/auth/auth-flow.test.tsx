@@ -75,7 +75,7 @@ describe("Auth integration flow", () => {
     );
   });
 
-  it("allows staff to sign in only through their own role card, and allows owner through staff cards", async () => {
+  it("allows staff to sign in only through their own role card, and rejects owner on staff cards", async () => {
     const { ownerPassword } = await seedActiveBusiness();
     const { temporaryPassword } = await createTempStaffUser({
       name: "Dawit Store",
@@ -115,10 +115,14 @@ describe("Auth integration flow", () => {
     await user.type(screen.getByLabelText(/email address/i), "owner@warka.test");
     await user.type(screen.getByLabelText(/^password/i), ownerPassword);
     await user.click(screen.getByRole("button", { name: /sign in/i }));
-    await waitFor(() =>
-      expect(mockRouter.push).toHaveBeenCalledWith("/orders/new"),
-    );
-    expect(getActiveTempSession()?.activeRole).toBe("SALES_REP");
+
+    expect(
+      await screen.findByText(
+        /this is a business owner account\. sign in with the business owner card, then use work as to open the storekeeper or sales pages\./i,
+      ),
+    ).toBeInTheDocument();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(getActiveTempSession()).toBeNull();
   });
 
   it("redirects suspended business owner to suspended notice", async () => {

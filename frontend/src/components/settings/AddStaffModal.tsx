@@ -4,8 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
+  choiceToRoles,
+  rolesToChoice,
   STAFF_ROLE_META,
-  type AssignableStaffRole,
+  type StaffRoleChoice,
 } from "@/components/settings/staff-data";
 import { TemporaryPasswordPanel } from "@/components/settings/TemporaryPasswordPanel";
 import { Button } from "@/components/ui/button";
@@ -19,7 +21,14 @@ import {
   addStaffSchema,
   type AddStaffFormValues,
 } from "@/lib/validations/staff";
+import { cn } from "@/lib/utils";
 import type { Location } from "@/types/platform";
+
+const ROLE_CHOICES: { value: StaffRoleChoice; label: string }[] = [
+  { value: "STOREKEEPER", label: "Storekeeper" },
+  { value: "SALES_REP", label: "Sales Representative" },
+  { value: "BOTH", label: "Both" },
+];
 
 export function AddStaffModal({
   open = true,
@@ -54,13 +63,13 @@ export function AddStaffModal({
     defaultValues: {
       fullName: "",
       email: "",
-      role: "STOREKEEPER",
+      roles: [],
       locationId: defaultBranchId ?? branches[0]?.id ?? "",
     },
   });
 
-  const selectedRole = (useWatch({ control, name: "role" }) ??
-    "STOREKEEPER") as AssignableStaffRole;
+  const selectedRoles = useWatch({ control, name: "roles" }) ?? [];
+  const selectedChoice = rolesToChoice(selectedRoles);
   const selectedLocationId = useWatch({ control, name: "locationId" }) ?? "";
 
   function handleExplicitClose() {
@@ -98,6 +107,13 @@ export function AddStaffModal({
       setFormError(getErrorMessage(err));
     }
   }
+
+  const roleDescription =
+    selectedChoice === "BOTH"
+      ? "Can switch between Storekeeper and Sales Representative pages using one account."
+      : selectedChoice
+        ? STAFF_ROLE_META[selectedChoice].description
+        : "Choose Storekeeper, Sales Representative, or Both.";
 
   return (
     <Dialog
@@ -157,25 +173,41 @@ export function AddStaffModal({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="staff-role">Role</Label>
-            <Select
-              id="staff-role"
-              value={selectedRole}
-              onValueChange={(value) =>
-                setValue("role", value as AssignableStaffRole, {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                })
-              }
+            <Label id="staff-role-label">Role</Label>
+            <div
+              role="radiogroup"
+              aria-labelledby="staff-role-label"
+              className="grid grid-cols-1 gap-2 sm:grid-cols-3"
             >
-              <option value="STOREKEEPER">Storekeeper</option>
-              <option value="SALES_REP">Sales Representative</option>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              {STAFF_ROLE_META[selectedRole].description}
-            </p>
-            {errors.role && (
-              <p className="text-xs text-danger">{errors.role.message}</p>
+              {ROLE_CHOICES.map((choice) => {
+                const active = selectedChoice === choice.value;
+                return (
+                  <button
+                    key={choice.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() =>
+                      setValue("roles", choiceToRoles(choice.value), {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      })
+                    }
+                    className={cn(
+                      "min-h-11 cursor-pointer rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      active
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-card text-foreground hover:bg-accent",
+                    )}
+                  >
+                    {choice.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">{roleDescription}</p>
+            {errors.roles && (
+              <p className="text-xs text-danger">{errors.roles.message}</p>
             )}
           </div>
 

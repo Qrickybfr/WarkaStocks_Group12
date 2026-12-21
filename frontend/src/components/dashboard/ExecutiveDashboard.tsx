@@ -12,9 +12,11 @@ export function ExecutiveDashboard({
   onBranchFilterChange,
 }: {
   role?: Role;
+  realRole?: Role;
   data?: OwnerDashboardData;
   branches?: Location[];
   isMultiBranch?: boolean;
+  defaultBranchId?: string | null;
   branchFilter?: string | null;
   onBranchFilterChange?: (branchId: string | null) => void;
 }) {

@@ -11,9 +11,9 @@ export const addStaffSchema = z.object({
     .trim()
     .min(1, "Email address is required")
     .email("Enter a valid email address"),
-  role: z.enum(["STOREKEEPER", "SALES_REP"], {
-    message: "Please select a staff role",
-  }),
+  roles: z
+    .array(z.enum(["STOREKEEPER", "SALES_REP"]))
+    .min(1, "Please select at least one role"),
   locationId: z.string().optional(),
 });
 

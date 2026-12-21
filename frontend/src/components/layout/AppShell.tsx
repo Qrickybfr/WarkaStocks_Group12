@@ -8,11 +8,15 @@ import { Sidebar } from "./Sidebar";
 
 export function AppShell({
   role,
+  realRole,
+  realRoles,
   userName,
   businessName,
   children,
 }: {
   role: Role;
+  realRole?: Role;
+  realRoles?: Role[];
   userName?: string | null;
   businessName?: string | null;
   children: React.ReactNode;
@@ -22,7 +26,12 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-background">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-border bg-card lg:block">
-        <Sidebar role={role} userName={userName} />
+        <Sidebar
+          role={role}
+          realRole={realRole}
+          realRoles={realRoles}
+          userName={userName}
+        />
       </aside>
 
       {menuOpen && (
@@ -36,6 +45,8 @@ export function AppShell({
           <aside className="absolute inset-y-0 left-0 w-64 max-w-[85vw] overflow-y-auto bg-card shadow-xl">
             <Sidebar
               role={role}
+              realRole={realRole}
+              realRoles={realRoles}
               userName={userName}
               onNavigate={() => setMenuOpen(false)}
             />
@@ -46,6 +57,8 @@ export function AppShell({
       <div className="min-w-0 lg:pl-60">
         <Header
           role={role}
+          realRole={realRole}
+          realRoles={realRoles}
           businessName={businessName}
           onMenuClick={() => setMenuOpen(true)}
         />

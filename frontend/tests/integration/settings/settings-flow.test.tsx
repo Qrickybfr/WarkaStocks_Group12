@@ -23,6 +23,7 @@ describe("Settings integration flow", () => {
       screen.getByRole("textbox", { name: /^email/i }),
       "meron@warka.test",
     );
+    await user.click(screen.getByRole("radio", { name: /^storekeeper$/i }));
     await user.click(screen.getByRole("button", { name: /^done$/i }));
 
     expect(

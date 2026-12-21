@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -15,10 +16,12 @@ export function LogoutButton({
   onAfterClick?: () => void;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   async function performLogout() {
     await logoutSession();
+    queryClient.clear();
     setConfirmOpen(false);
     onAfterClick?.();
     router.push("/select-role");

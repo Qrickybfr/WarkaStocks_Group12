@@ -2,6 +2,11 @@
 
 import { fromCents, lineTotal, sum, toCents } from "@/components/orders/cents";
 import { normalizeProductName } from "@/components/products/ProductFormFields";
+import {
+  buildBusinessReport,
+  type BusinessReportData,
+  type BusinessReportDays,
+} from "@/components/reports/buildBusinessReport";
 import type { SalesReportData } from "@/components/reports/SalesReport";
 import type { StockReportData } from "@/components/reports/StockReport";
 import type { AdminChatThread } from "@/lib/admin-chat-store";
@@ -9,6 +14,7 @@ import type {
   ApprovalQueueStatus,
   BusinessApplicationRecord,
 } from "@/lib/business-applications-store";
+import { getUserRoles, resolveActiveRole } from "@/lib/permissions";
 import {
   generateTemporaryStaffPassword,
   hashStaffPassword,
@@ -23,8 +29,11 @@ import {
 import {
   createTempApiError,
   readTempDatabase,
+  readTempSession,
+  TEMP_SESSION_COOKIE,
   tempDelay,
   writeTempDatabase,
+  writeTempSession,
   type TempBusinessSettings,
   type TempDatabase,
 } from "@/lib/temp-store/storage";
@@ -334,13 +343,15 @@ function toPublicUser(record: {
   isActive: boolean;
   createdAt?: string;
 }): User {
+  const roles = getUserRoles(record);
   return {
     id: record.id,
     businessId: record.businessId,
     locationId: record.locationId ?? null,
     name: record.name,
     email: record.email,
-    role: record.role,
+    role: roles[0],
+    roles,
     isActive: record.isActive,
     createdAt: record.createdAt,
   };
@@ -357,7 +368,13 @@ export async function listTempUsers(
 }
 
 export async function createTempStaffUser(
-  input: { name: string; email: string; role: Role; locationId?: string | null },
+  input: {
+    name: string;
+    email: string;
+    role?: Role;
+    roles?: Role[];
+    locationId?: string | null;
+  },
   businessId?: string | null,
 ): Promise<{ user: User; temporaryPassword: string }> {
   await tempDelay();
@@ -369,11 +386,32 @@ export async function createTempStaffUser(
     throw createTempApiError("DUPLICATE_EMAIL");
   }
 
+  const rawRoles = input.roles?.length
+    ? input.roles
+    : input.role
+      ? [input.role]
+      : [];
+  const normalizedRoles = Array.from(
+    new Set(
+      rawRoles.filter(
+        (r): r is Role =>
+          r === "BUSINESS_ADMIN" || r === "STOREKEEPER" || r === "SALES_REP",
+      ),
+    ),
+  );
+  if (normalizedRoles.length === 0) {
+    throw createTempApiError(
+      "VALIDATION_FAILED",
+      "Please select at least one role.",
+    );
+  }
+  const primaryRole = normalizedRoles[0];
+
   const activeLocations = db.locations
     .filter((l) => l.businessId === bizId && l.isActive !== false)
     .sort((a, b) => a.name.localeCompare(b.name));
   const resolvedLocationId =
-    input.role === "BUSINESS_ADMIN"
+    primaryRole === "BUSINESS_ADMIN"
       ? null
       : input.locationId && activeLocations.some((l) => l.id === input.locationId)
         ? input.locationId
@@ -387,7 +425,8 @@ export async function createTempStaffUser(
     name: input.name.trim(),
     email,
     passwordHash: hash,
-    role: input.role,
+    role: primaryRole,
+    roles: normalizedRoles,
     isActive: true,
     createdAt: new Date().toISOString(),
   };
@@ -431,6 +470,7 @@ export async function updateTempStaffUser(
   input: Partial<{
     name: string;
     role: Role;
+    roles: Role[];
     isActive: boolean;
     locationId: string | null;
   }>,
@@ -441,28 +481,78 @@ export async function updateTempStaffUser(
   const db = readTempDatabase();
   const target = db.users.find((u) => u.id === id && u.businessId === bizId);
   if (!target) throw createTempApiError("NOT_FOUND");
-  if (input.name) {
-    const normalizedName = normalizeProductName(input.name);
-    if (
-      db.products.some(
-        (p) =>
-          p.businessId === bizId &&
-          p.id !== id &&
-          normalizeProductName(p.name) === normalizedName,
-      )
-    ) {
+
+  let nextRoles = getUserRoles(target);
+  if (input.roles !== undefined || input.role !== undefined) {
+    if (target.role === "BUSINESS_ADMIN") {
       throw createTempApiError(
-        "VALIDATION_FAILED",
-        "A product with this name already exists.",
+        "FORBIDDEN",
+        "The owner account role cannot be changed.",
       );
     }
+    const candidate = input.roles ?? (input.role ? [input.role] : []);
+    const valid = Array.from(
+      new Set(
+        candidate.filter(
+          (r): r is Role => r === "STOREKEEPER" || r === "SALES_REP",
+        ),
+      ),
+    );
+    if (valid.length === 0) {
+      throw createTempApiError(
+        "VALIDATION_FAILED",
+        "At least one staff role must remain.",
+      );
+    }
+    nextRoles = valid;
   }
 
-  const updated = { ...target, ...input };
+  const updated = {
+    ...target,
+    ...input,
+    role: nextRoles[0],
+    roles: nextRoles,
+  };
   writeTempDatabase({
     ...db,
     users: db.users.map((u) => (u.id === id ? updated : u)),
   });
+
+  // If the updated user is currently signed in, update their session & cookie so removed roles fall back immediately
+  const activeSession = readTempSession();
+  if (activeSession && activeSession.userId === id) {
+    const nextActive = resolveActiveRole(
+      nextRoles[0],
+      activeSession.activeRole,
+      nextRoles,
+    );
+    const nextSession = {
+      ...activeSession,
+      role: nextRoles[0],
+      roles: nextRoles,
+      activeRole: nextActive,
+    };
+    writeTempSession(nextSession);
+    if (typeof document !== "undefined") {
+      const auth = {
+        role: nextActive,
+        realRole: nextRoles[0],
+        realRoles: nextRoles,
+        userName: updated.name,
+        locationId: nextSession.locationId,
+        mustChangePassword: nextSession.mustChangePassword,
+        business: null,
+      };
+      const biz = db.businesses.find((b) => b.id === bizId);
+      if (biz) {
+        Object.assign(auth, {
+          business: { id: biz.id, name: biz.name, status: biz.status },
+        });
+      }
+      document.cookie = `${TEMP_SESSION_COOKIE}=${encodeURIComponent(JSON.stringify(auth))}; path=/; max-age=86400; samesite=lax`;
+    }
+  }
+
   return toPublicUser(updated);
 }
 
@@ -1123,8 +1213,25 @@ export async function listTempPurchaseOrders(
 ): Promise<PurchaseOrder[]> {
   await tempDelay();
   const bizId = requireBusinessId(businessId);
-  return readTempDatabase()
-    .purchaseOrders.filter((p) => p.businessId === bizId)
+  const db = readTempDatabase();
+  const session = getActiveTempSession();
+  const activeLocations = db.locations.filter(
+    (l) => l.businessId === bizId && l.isActive !== false,
+  );
+  const restrictBranch =
+    session &&
+    session.activeRole !== "BUSINESS_ADMIN" &&
+    activeLocations.length >= 2 &&
+    session.locationId
+      ? session.locationId
+      : null;
+
+  return db.purchaseOrders
+    .filter(
+      (p) =>
+        p.businessId === bizId &&
+        (!restrictBranch || p.locationId === restrictBranch),
+    )
     .map((po) => {
       const rawStatus = po.status as string;
       const status: PurchaseOrder["status"] =
@@ -1477,6 +1584,25 @@ export async function receiveTempPurchaseOrder(
 }
 
 // ---- Derived Reports -----------------------------------------------------
+export async function getTempBusinessReport(
+  filters: { days?: BusinessReportDays; locationId?: string | null },
+  businessId?: string | null,
+): Promise<BusinessReportData> {
+  await tempDelay();
+  const bizId = requireBusinessId(businessId);
+  const db = readTempDatabase();
+
+  return buildBusinessReport({
+    orders: db.orders.filter((o) => o.businessId === bizId),
+    purchaseOrders: db.purchaseOrders.filter((p) => p.businessId === bizId),
+    products: db.products.filter((p) => p.businessId === bizId),
+    stockLevels: db.stockLevels.filter((s) => s.businessId === bizId),
+    locations: db.locations.filter((l) => l.businessId === bizId),
+    days: filters.days ?? 30,
+    branchId: filters.locationId || "all",
+  });
+}
+
 export async function getTempSalesReport(
   filters: { from?: string; to?: string; locationId?: string | null },
   businessId?: string | null,

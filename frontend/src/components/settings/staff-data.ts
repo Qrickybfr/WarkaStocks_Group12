@@ -1,6 +1,7 @@
 import type { Role } from "@/types/platform";
 
 export type AssignableStaffRole = Extract<Role, "STOREKEEPER" | "SALES_REP">;
+export type StaffRoleChoice = AssignableStaffRole | "BOTH";
 export type StaffAccountRole = Extract<
   Role,
   "BUSINESS_ADMIN" | "STOREKEEPER" | "SALES_REP"
@@ -15,9 +16,26 @@ export interface StaffMember {
   email: string;
   phone?: string;
   role: StaffAccountRole;
+  roles: StaffAccountRole[];
   isActive: boolean;
   location: string;
   createdAt?: string;
+}
+
+export function choiceToRoles(choice: StaffRoleChoice): AssignableStaffRole[] {
+  if (choice === "BOTH") return ["STOREKEEPER", "SALES_REP"];
+  return [choice];
+}
+
+export function rolesToChoice(
+  roles: Role[] | undefined,
+): StaffRoleChoice | null {
+  const hasStore = roles?.includes("STOREKEEPER") ?? false;
+  const hasSales = roles?.includes("SALES_REP") ?? false;
+  if (hasStore && hasSales) return "BOTH";
+  if (hasStore) return "STOREKEEPER";
+  if (hasSales) return "SALES_REP";
+  return null;
 }
 
 export const WORKSPACE_SEAT_LIMIT = 10;

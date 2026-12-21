@@ -42,6 +42,10 @@ export interface PurchasesViewProps {
   products?: Product[];
   locations?: Location[];
   isMultiBranch?: boolean;
+  canCreate?: boolean;
+  canCancel?: boolean;
+  canReceive?: boolean;
+  canManageSuppliers?: boolean;
   isLoading?: boolean;
   loadError?: unknown;
   page?: number;
@@ -92,6 +96,10 @@ export function PurchasesView({
   products = [],
   locations = [],
   isMultiBranch = false,
+  canCreate = true,
+  canCancel = true,
+  canReceive = true,
+  canManageSuppliers = true,
   isLoading = false,
   loadError = null,
   page = 1,
@@ -286,32 +294,36 @@ export function PurchasesView({
       key: "id",
       header: "Actions",
       render: (row) =>
-        row.status === "PENDING" ? (
+        row.status === "PENDING" && (canReceive || canCancel) ? (
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              className="min-h-11 px-3"
-              onClick={() => {
-                setDialogError(null);
-                setReceiveIdemKey(crypto.randomUUID());
-                setReceiveTarget(row);
-              }}
-            >
-              Received
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="min-h-11 px-3 text-danger hover:bg-danger-soft"
-              onClick={() => {
-                setDialogError(null);
-                setCancelTarget(row);
-              }}
-            >
-              Cancel
-            </Button>
+            {canReceive && (
+              <Button
+                type="button"
+                size="sm"
+                className="min-h-11 px-3"
+                onClick={() => {
+                  setDialogError(null);
+                  setReceiveIdemKey(crypto.randomUUID());
+                  setReceiveTarget(row);
+                }}
+              >
+                Received
+              </Button>
+            )}
+            {canCancel && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-h-11 px-3 text-danger hover:bg-danger-soft"
+                onClick={() => {
+                  setDialogError(null);
+                  setCancelTarget(row);
+                }}
+              >
+                Cancel
+              </Button>
+            )}
           </div>
         ) : null,
     },
@@ -343,23 +355,25 @@ export function PurchasesView({
           Purchase orders
         </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "suppliers"}
-          onClick={() => setActiveTab("suppliers")}
-          className={cn(
-            "min-h-11 cursor-pointer rounded-lg px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            activeTab === "suppliers"
-              ? "bg-primary text-primary-foreground"
-              : "border border-border bg-card text-muted-foreground hover:bg-accent",
-          )}
-        >
-          Suppliers
-        </button>
+        {canManageSuppliers && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "suppliers"}
+            onClick={() => setActiveTab("suppliers")}
+            className={cn(
+              "min-h-11 cursor-pointer rounded-lg px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              activeTab === "suppliers"
+                ? "bg-primary text-primary-foreground"
+                : "border border-border bg-card text-muted-foreground hover:bg-accent",
+            )}
+          >
+            Suppliers
+          </button>
+        )}
       </div>
 
-      {activeTab === "suppliers" ? (
+      {canManageSuppliers && activeTab === "suppliers" ? (
         <SuppliersPanel
           suppliers={suppliers}
           isLoading={suppliersLoading}
@@ -487,7 +501,7 @@ export function PurchasesView({
                     <Button type="button" variant="outline" onClick={clearFilters}>
                       Clear filters
                     </Button>
-                  ) : (
+                  ) : canCreate ? (
                     <Link
                       href="/purchases/new"
                       className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
@@ -495,7 +509,7 @@ export function PurchasesView({
                       <Plus className="size-4" aria-hidden="true" />
                       <span>New purchase order</span>
                     </Link>
-                  )
+                  ) : undefined
                 }
               />
             </div>

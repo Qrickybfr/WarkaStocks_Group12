@@ -9,8 +9,14 @@ import { useBranches } from "@/lib/hooks/platform/use-branches";
 import { useOwnerDashboard } from "@/lib/hooks/platform/use-dashboard";
 import type { Role } from "@/types/platform";
 
-export function ExecutiveDashboardContainer({ role }: { role: Role }) {
-  const { branches, mode } = useBranches();
+export function ExecutiveDashboardContainer({
+  role,
+  realRole,
+}: {
+  role: Role;
+  realRole?: Role;
+}) {
+  const { branches, mode, defaultBranchId } = useBranches();
   const [branchFilter, setBranchFilter] = useState<string | null>(null);
   const effectiveBranch = mode === "multi" ? branchFilter : null;
   const query = useOwnerDashboard(effectiveBranch);
@@ -31,9 +37,11 @@ export function ExecutiveDashboardContainer({ role }: { role: Role }) {
   return (
     <ExecutiveDashboard
       role={role}
+      realRole={realRole}
       data={query.data}
       branches={branches}
       isMultiBranch={mode === "multi"}
+      defaultBranchId={defaultBranchId}
       branchFilter={effectiveBranch}
       onBranchFilterChange={setBranchFilter}
     />

@@ -8,9 +8,12 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import {
+  choiceToRoles,
+  rolesToChoice,
   STAFF_ROLE_META,
   type AssignableStaffRole,
   type StaffMember,
+  type StaffRoleChoice,
 } from "@/components/settings/staff-data";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -18,12 +21,18 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { Location } from "@/types/platform";
 
+const ROLE_CHOICES: { value: StaffRoleChoice; label: string }[] = [
+  { value: "STOREKEEPER", label: "Storekeeper" },
+  { value: "SALES_REP", label: "Sales Representative" },
+  { value: "BOTH", label: "Both" },
+];
+
 export function EditStaffModal({
   member,
   branches = [],
   isMultiBranch = false,
   onClose,
-  onSaveRole,
+  onSaveRoles,
   onSaveBranch,
   onRequestDeactivate,
   onReactivate,
@@ -32,23 +41,23 @@ export function EditStaffModal({
   branches?: Location[];
   isMultiBranch?: boolean;
   onClose: () => void;
-  onSaveRole: (id: string, nextRole: AssignableStaffRole) => void;
+  onSaveRoles: (id: string, nextRoles: AssignableStaffRole[]) => void;
   onSaveBranch?: (id: string, nextLocationId: string) => void;
   onRequestDeactivate: (member: StaffMember) => void;
   onReactivate: (member: StaffMember) => void;
 }) {
   const isOwner = member.role === "BUSINESS_ADMIN";
-  const [selectedRole, setSelectedRole] = useState<AssignableStaffRole>(
-    member.role === "BUSINESS_ADMIN" ? "STOREKEEPER" : member.role,
-  );
+  const initialChoice = rolesToChoice(member.roles) ?? "STOREKEEPER";
+  const [selectedChoice, setSelectedChoice] =
+    useState<StaffRoleChoice>(initialChoice);
   const [selectedBranchId, setSelectedBranchId] = useState<string>(
     member.locationId ?? branches[0]?.id ?? "",
   );
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!isOwner && selectedRole !== member.role) {
-      onSaveRole(member.id, selectedRole);
+    if (!isOwner && selectedChoice !== initialChoice) {
+      onSaveRoles(member.id, choiceToRoles(selectedChoice));
     }
     if (
       !isOwner &&
@@ -122,22 +131,37 @@ export function EditStaffModal({
             </div>
           ) : (
             <div>
-              <Label htmlFor="edit-staff-role">Access Role</Label>
-              <div className="mt-1.5">
-                <Select
-                  id="edit-staff-role"
-                  value={selectedRole}
-                  onValueChange={(value) =>
-                    setSelectedRole(value as AssignableStaffRole)
-                  }
-                  className="h-10 bg-[#f9fafb]"
-                >
-                  <option value="STOREKEEPER">Storekeeper</option>
-                  <option value="SALES_REP">Sales Representative</option>
-                </Select>
+              <Label id="edit-staff-roles-label">Roles</Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="edit-staff-roles-label"
+                className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3"
+              >
+                {ROLE_CHOICES.map((choice) => {
+                  const active = selectedChoice === choice.value;
+                  return (
+                    <button
+                      key={choice.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setSelectedChoice(choice.value)}
+                      className={cn(
+                        "min-h-11 cursor-pointer rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border bg-card text-foreground hover:bg-accent",
+                      )}
+                    >
+                      {choice.label}
+                    </button>
+                  );
+                })}
               </div>
               <p className="mt-2 text-xs text-[#667085]">
-                {STAFF_ROLE_META[selectedRole].description}
+                {selectedChoice === "BOTH"
+                  ? "Can switch between Storekeeper and Sales Representative pages using one account."
+                  : STAFF_ROLE_META[selectedChoice].description}
               </p>
 
               {isMultiBranch && (

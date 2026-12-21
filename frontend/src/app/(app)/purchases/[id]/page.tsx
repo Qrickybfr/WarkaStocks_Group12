@@ -1,14 +1,21 @@
 // Owner: Lensa
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PurchaseDetailContainer } from "@/components/purchases/PurchaseDetailContainer";
+import { canAccess } from "@/lib/permissions";
+import { getRole } from "@/lib/session";
 
 export default async function Page({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const role = await getRole();
+  if (!role) redirect("/select-role");
+  if (!canAccess(role, "/purchases")) redirect("/forbidden");
+
   const { id } = await params;
 
   return (
@@ -26,7 +33,7 @@ export default async function Page({
         }
       />
 
-      <PurchaseDetailContainer poId={id} />
+      <PurchaseDetailContainer poId={id} role={role} />
     </div>
   );
 }

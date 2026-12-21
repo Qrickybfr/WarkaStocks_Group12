@@ -17,6 +17,8 @@ export function usePurchaseOrders() {
   return useQuery<PurchaseOrder[]>({
     queryKey: queryKeys.purchases,
     queryFn: () => listTempPurchaseOrders(),
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 

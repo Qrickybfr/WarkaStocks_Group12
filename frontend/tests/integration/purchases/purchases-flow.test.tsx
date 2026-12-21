@@ -40,11 +40,31 @@ describe("Purchases integration flow", () => {
     expect(pos[0].status).toBe("PENDING");
     unmount();
 
-    // Render list -> check exact columns and click Received -> Confirm received
-    renderWithProviders(<PurchasesContainer />);
+    // Owner sees Cancel and Suppliers tab, but NOT Received
+    const ownerView = renderWithProviders(
+      <PurchasesContainer role="BUSINESS_ADMIN" />,
+    );
     expect(await screen.findByText("PO-0001")).toBeInTheDocument();
     expect(screen.getByText("Ethio Tech Supply")).toBeInTheDocument();
     expect(screen.getByText("ETB 30,000.00")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /suppliers/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^cancel$/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^received$/i }),
+    ).not.toBeInTheDocument();
+    ownerView.unmount();
+
+    // Storekeeper sees Received (no Cancel, no Suppliers tab) and confirms receipt
+    renderWithProviders(<PurchasesContainer role="STOREKEEPER" />);
+    expect(await screen.findByText("PO-0001")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: /suppliers/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^cancel$/i }),
+    ).not.toBeInTheDocument();
 
     const headers = screen
       .getAllByRole("columnheader")
@@ -76,7 +96,7 @@ describe("Purchases integration flow", () => {
     });
   });
 
-  it("cancels a PENDING order and removes action buttons permanently", async () => {
+  it("cancels a PENDING order as Owner and removes action buttons permanently", async () => {
     await seedActiveBusiness();
     const { createTempPurchaseOrder, createTempSupplier } = await import(
       "@/lib/temp-store/store-api"
@@ -102,7 +122,7 @@ describe("Purchases integration flow", () => {
     });
 
     const user = userEvent.setup();
-    renderWithProviders(<PurchasesContainer />);
+    renderWithProviders(<PurchasesContainer role="BUSINESS_ADMIN" />);
 
     await user.click(await screen.findByRole("button", { name: /^cancel$/i }));
     expect(
@@ -116,7 +136,77 @@ describe("Purchases integration flow", () => {
     expect(
       screen.queryByRole("button", { name: /^received$/i }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^cancel$/i }),
+    ).not.toBeInTheDocument();
     expect(await listTempProducts()).toHaveLength(0);
+  });
+
+  it("scopes Storekeeper to their own branch purchase orders in multi-branch mode", async () => {
+    await seedActiveBusiness();
+    const {
+      createTempLocation,
+      createTempPurchaseOrder,
+      createTempSupplier,
+    } = await import("@/lib/temp-store/store-api");
+    const { getActiveTempSession } = await import(
+      "@/lib/temp-store/session-store"
+    );
+    const { writeTempSession } = await import("@/lib/temp-store/storage");
+
+    const boleBranch = await createTempLocation({
+      name: "Bole",
+      type: "SHOWROOM",
+    });
+    const sup = await createTempSupplier({ name: "S1", leadTimeDays: 3 });
+
+    await createTempPurchaseOrder({
+      supplierName: sup.name,
+      supplierId: sup.id,
+      locationId: "loc-main",
+      expectedAt: null,
+      items: [
+        {
+          name: "Main Item",
+          sku: "SKU-MAIN",
+          categoryId: null,
+          unit: "Piece",
+          price: "100.00",
+          unitCost: "50.00",
+          reorderPoint: 1,
+          quantityOrdered: 5,
+        },
+      ],
+    });
+    await createTempPurchaseOrder({
+      supplierName: sup.name,
+      supplierId: sup.id,
+      locationId: boleBranch.id,
+      expectedAt: null,
+      items: [
+        {
+          name: "Bole Item",
+          sku: "SKU-BOLE",
+          categoryId: null,
+          unit: "Piece",
+          price: "200.00",
+          unitCost: "100.00",
+          reorderPoint: 1,
+          quantityOrdered: 3,
+        },
+      ],
+    });
+
+    const session = getActiveTempSession()!;
+    writeTempSession({
+      ...session,
+      activeRole: "STOREKEEPER",
+      locationId: "loc-main",
+    });
+
+    renderWithProviders(<PurchasesContainer role="STOREKEEPER" />);
+    expect(await screen.findByText("PO-0001")).toBeInTheDocument();
+    expect(screen.queryByText("PO-0002")).not.toBeInTheDocument();
   });
 });
 

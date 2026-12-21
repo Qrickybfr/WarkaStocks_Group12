@@ -9,19 +9,40 @@ import {
 } from "@/lib/hooks/commerce/use-purchases";
 import { useProducts } from "@/lib/hooks/inventory/use-products";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
+import type { Role } from "@/types/platform";
 
-export function PurchaseDetailContainer({ poId }: { poId: string }) {
+export function PurchaseDetailContainer({
+  poId,
+  role = "BUSINESS_ADMIN",
+}: {
+  poId: string;
+  role?: Role;
+}) {
   const poQuery = usePurchaseOrders();
   const suppliersQuery = useSuppliers();
   const productsQuery = useProducts();
-  const { branches, mode, isLoading: branchesLoading } = useBranches();
+  const { branches, mode, currentBranchId, isLoading: branchesLoading } =
+    useBranches();
 
   const cancelPo = useCancelPurchaseOrder();
   const receivePo = useReceivePurchaseOrder();
 
-  const purchaseOrder =
+  const isStorekeeper = role === "STOREKEEPER";
+  const isOwner = role === "BUSINESS_ADMIN";
+
+  const rawOrder =
     (poQuery.data ?? []).find((po) => po.id === poId || po.poNo === poId) ??
     null;
+
+  const purchaseOrder =
+    rawOrder &&
+    isStorekeeper &&
+    mode === "multi" &&
+    currentBranchId &&
+    rawOrder.locationId !== currentBranchId
+      ? null
+      : rawOrder;
+
   const supplier = purchaseOrder
     ? ((suppliersQuery.data ?? []).find(
         (s) => s.id === purchaseOrder.supplierId,
@@ -49,6 +70,8 @@ export function PurchaseDetailContainer({ poId }: { poId: string }) {
       products={productsQuery.products}
       locations={branches}
       isMultiBranch={mode === "multi"}
+      canCancel={isOwner}
+      canReceive={isStorekeeper}
       isLoading={isLoading}
       loadError={loadError}
       acting={acting}

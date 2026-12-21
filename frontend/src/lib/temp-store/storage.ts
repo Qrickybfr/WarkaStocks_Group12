@@ -35,6 +35,7 @@ export interface TempUserRecord extends User {
 export interface TempSessionRecord {
   userId: string;
   role: Role;
+  roles?: Role[];
   activeRole: Role;
   businessId: string | null;
   locationId: string | null;

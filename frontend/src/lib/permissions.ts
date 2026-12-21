@@ -53,12 +53,14 @@ export const ROUTE_RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/stock", roles: ["STOREKEEPER"] },
   { prefix: "/stock/transfer", roles: ["STOREKEEPER"] },
   { prefix: "/stock/adjust", roles: ["STOREKEEPER"] },
-  { prefix: "/purchases", roles: ["STOREKEEPER"] },
+  { prefix: "/purchases", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
+  { prefix: "/purchases/new", roles: ["BUSINESS_ADMIN"] },
   { prefix: "/ai/import", roles: ["STOREKEEPER"] },
-  { prefix: "/ai/restock", roles: ["STOREKEEPER"] },
+  { prefix: "/ai/restock", roles: ["BUSINESS_ADMIN"] },
   { prefix: "/orders", roles: ["BUSINESS_ADMIN", "SALES_REP"] },
   { prefix: "/orders/new", roles: ["SALES_REP"] },
   { prefix: "/reports", roles: ["STOREKEEPER", "SALES_REP"] },
+  { prefix: "/reports/overview", roles: ["BUSINESS_ADMIN"] },
 ];
 
 const PUBLIC_PATHS = [
@@ -127,6 +129,9 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Products", href: "/products", icon: "products", roles: ["BUSINESS_ADMIN"] },
   { label: "Customers", href: "/customers", icon: "customers", roles: ["BUSINESS_ADMIN"] },
   { label: "Orders", href: "/orders", icon: "orders", roles: ["BUSINESS_ADMIN"] },
+  { label: "Purchasing", href: "/purchases", icon: "purchases", roles: ["BUSINESS_ADMIN"] },
+  { label: "Restock", href: "/ai/restock", icon: "restock", roles: ["BUSINESS_ADMIN"] },
+  { label: "Reports", href: "/reports/overview", icon: "reports", roles: ["BUSINESS_ADMIN"] },
   { label: "Settings", href: "/settings/business", match: "/settings", icon: "settings", roles: ["BUSINESS_ADMIN"], bottom: true },
 
   // Storekeeper
@@ -135,7 +140,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Transfer", href: "/stock/transfer", icon: "transfer", roles: ["STOREKEEPER"] },
   { label: "Purchasing", href: "/purchases", icon: "purchases", roles: ["STOREKEEPER"] },
   { label: "Import from Photo", href: "/ai/import", icon: "import", roles: ["STOREKEEPER"] },
-  { label: "Restock", href: "/ai/restock", icon: "restock", roles: ["STOREKEEPER"] },
   { label: "Stock Report", href: "/reports?view=stock", icon: "reports", roles: ["STOREKEEPER"] },
 
   // Sales Representative
@@ -147,4 +151,75 @@ export const NAV_ITEMS: NavItem[] = [
 
 export function getNav(role: Role) {
   return NAV_ITEMS.filter((item) => item.roles.includes(role));
+}
+
+export function canSwitchActiveRole(
+  realRole: Role | null | undefined,
+  realRoles?: Role[],
+): boolean {
+  if (realRole === "BUSINESS_ADMIN") return true;
+  return hasBothStaffRoles(realRole, realRoles);
+}
+
+export function getUserRoles(user: {
+  role: Role;
+  roles?: unknown;
+}): Role[] {
+  const rawList = Array.isArray(user.roles) ? user.roles : [];
+  const valid = rawList.filter((r): r is Role => isRole(r));
+  const deduped = Array.from(new Set(valid));
+  if (deduped.length > 0) return deduped;
+  return [user.role];
+}
+
+export function getAllowedActiveRoles(
+  realRole: Role,
+  realRoles?: Role[],
+): Role[] {
+  if (realRole === "BUSINESS_ADMIN" || realRoles?.includes("BUSINESS_ADMIN")) {
+    return ["BUSINESS_ADMIN", "STOREKEEPER", "SALES_REP"];
+  }
+  if (realRole === "SUPER_ADMIN") {
+    return ["SUPER_ADMIN"];
+  }
+  const staffRoles = (realRoles ?? [realRole]).filter(
+    (r): r is Role => r === "STOREKEEPER" || r === "SALES_REP",
+  );
+  const deduped = Array.from(new Set(staffRoles));
+  return deduped.length > 0 ? deduped : [realRole];
+}
+
+export function hasBothStaffRoles(
+  realRole: Role | null | undefined,
+  realRoles?: Role[],
+): boolean {
+  if (!realRole || realRole === "BUSINESS_ADMIN" || realRole === "SUPER_ADMIN") {
+    return false;
+  }
+  const roles = realRoles ?? [realRole];
+  return roles.includes("STOREKEEPER") && roles.includes("SALES_REP");
+}
+
+export function formatRolesLabel(roles: Role[]): string {
+  const labels = roles.map((r) => ROLE_LABEL[r]);
+  if (labels.length === 0) return "";
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return labels.join(", ");
+}
+
+export function resolveActiveRole(
+  realRole: Role,
+  requestedActiveRole: unknown,
+  realRoles?: Role[],
+): Role {
+  const allowed = getAllowedActiveRoles(realRole, realRoles);
+  if (
+    typeof requestedActiveRole === "string" &&
+    isRole(requestedActiveRole) &&
+    allowed.includes(requestedActiveRole)
+  ) {
+    return requestedActiveRole;
+  }
+  return allowed[0] ?? realRole;
 }

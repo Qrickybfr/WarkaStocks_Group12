@@ -12,7 +12,13 @@ import {
   writeTempSession,
   type TempSessionRecord,
 } from "@/lib/temp-store/storage";
-import { ROLE_LABEL } from "@/lib/permissions";
+import {
+  ROLE_LABEL,
+  formatRolesLabel,
+  getUserRoles,
+  hasBothStaffRoles,
+  resolveActiveRole,
+} from "@/lib/permissions";
 import type { BusinessApplicationRecord } from "@/lib/business-applications-store";
 import type {
   AuthSession,
@@ -41,8 +47,16 @@ function toAuthSession(
     ? db.businesses.find((b) => b.id === record.businessId) ?? null
     : null;
 
+  const realRoles = user
+    ? getUserRoles(user)
+    : getUserRoles({ role: record.role, roles: record.roles });
+  const realRole = realRoles[0] ?? record.role;
+  const activeRole = resolveActiveRole(realRole, record.activeRole, realRoles);
+
   return {
-    role: record.activeRole,
+    role: activeRole,
+    realRole,
+    realRoles,
     userName: user?.name,
     locationId: record.locationId ?? null,
     mustChangePassword: record.mustChangePassword,
@@ -141,22 +155,20 @@ export async function loginTempAuth(input: {
     throw createTempApiError("BUSINESS_NOT_ACTIVE");
   }
 
-  // Business Owner may sign in through Storekeeper or Sales Rep cards (active role)
-  let activeRole: Role = user.role;
-  if (input.selectedRole && input.selectedRole !== user.role) {
-    if (
-      user.role === "BUSINESS_ADMIN" &&
-      (input.selectedRole === "STOREKEEPER" ||
-        input.selectedRole === "SALES_REP")
-    ) {
-      activeRole = input.selectedRole;
-    } else {
+  const userRoles = getUserRoles(user);
+  if (input.selectedRole && !userRoles.includes(input.selectedRole)) {
+    if (user.role === "BUSINESS_ADMIN") {
       throw createTempApiError(
         "FORBIDDEN",
-        `Role mismatch: this account is registered as ${ROLE_LABEL[user.role]}, not ${ROLE_LABEL[input.selectedRole]}.`,
+        "This is a business owner account. Sign in with the Business Owner card, then use Work as to open the Storekeeper or Sales pages.",
       );
     }
+    throw createTempApiError(
+      "FORBIDDEN",
+      `Role mismatch: this account is registered as ${formatRolesLabel(userRoles)}, not ${ROLE_LABEL[input.selectedRole]}.`,
+    );
   }
+  const activeRole: Role = input.selectedRole ?? userRoles[0];
 
   const activeLocations = db.locations
     .filter((l) => l.businessId === business.id && l.isActive !== false)
@@ -173,22 +185,14 @@ export async function loginTempAuth(input: {
 
   const sessionRecord: TempSessionRecord = {
     userId: user.id,
-    role: user.role,
+    role: userRoles[0],
+    roles: userRoles,
     activeRole,
     businessId: business.id,
     locationId: resolvedLocationId,
   };
   writeTempSession(sessionRecord);
-  const authSession: AuthSession = {
-    role: activeRole,
-    userName: user.name,
-    locationId: resolvedLocationId,
-    business: {
-      id: business.id,
-      name: business.name,
-      status: business.status,
-    },
-  };
+  const authSession = toAuthSession(sessionRecord)!;
   setTempSessionCookie(authSession);
   return authSession;
 }
@@ -346,6 +350,60 @@ export function setTempCurrentBranch(
   const nextSession: TempSessionRecord = {
     ...session,
     locationId: valid,
+  };
+  writeTempSession(nextSession);
+  const auth = toAuthSession(nextSession);
+  setTempSessionCookie(auth);
+  return auth;
+}
+
+export function switchTempActiveRole(
+  targetRole: Role,
+  branchId?: string | null,
+): AuthSession | null {
+  const session = readTempSession();
+  if (!session || !session.businessId) return null;
+
+  const db = readTempDatabase();
+  const user = db.users.find((u) => u.id === session.userId) ?? null;
+  const userRoles = user
+    ? getUserRoles(user)
+    : getUserRoles({ role: session.role, roles: session.roles });
+  const realRole = userRoles[0] ?? session.role;
+
+  if (realRole !== "BUSINESS_ADMIN" && !hasBothStaffRoles(realRole, userRoles)) {
+    return toAuthSession(session);
+  }
+
+  const nextActiveRole = resolveActiveRole(realRole, targetRole, userRoles);
+  const activeLocations = db.locations
+    .filter((l) => l.businessId === session.businessId && l.isActive !== false)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  let nextLocationId: string | null = session.locationId ?? null;
+  if (realRole === "BUSINESS_ADMIN") {
+    if (nextActiveRole !== "BUSINESS_ADMIN") {
+      if (branchId && activeLocations.some((l) => l.id === branchId)) {
+        nextLocationId = branchId;
+      } else if (
+        session.locationId &&
+        activeLocations.some((l) => l.id === session.locationId)
+      ) {
+        nextLocationId = session.locationId;
+      } else {
+        nextLocationId = activeLocations[0]?.id ?? null;
+      }
+    } else {
+      nextLocationId = null;
+    }
+  }
+
+  const nextSession: TempSessionRecord = {
+    ...session,
+    role: realRole,
+    roles: userRoles,
+    activeRole: nextActiveRole,
+    locationId: nextLocationId,
   };
   writeTempSession(nextSession);
   const auth = toAuthSession(nextSession);

@@ -5,6 +5,7 @@ import {
   loginTempAuth,
   logoutTempAuth,
   registerTempBusiness,
+  switchTempActiveRole,
 } from "@/lib/temp-store/session-store";
 import type {
   AuthSession,
@@ -208,4 +209,28 @@ export async function logoutSession(): Promise<void> {
   } catch {
     // Allow client redirect even if network request fails
   }
+}
+
+export async function switchActiveRole(
+  targetRole: Role,
+  branchId?: string | null,
+): Promise<AuthSession | null> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    return switchTempActiveRole(targetRole, branchId);
+  }
+
+  const response = await fetch(`${baseUrl}/auth/switch-role`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ role: targetRole, locationId: branchId ?? null }),
+  });
+
+  if (!response.ok) {
+    await throwParsedApiError(response);
+  }
+
+  const json: unknown = await response.json();
+  return parseSessionPayload(json);
 }

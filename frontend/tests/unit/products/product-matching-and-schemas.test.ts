@@ -78,12 +78,12 @@ describe("validation schemas", () => {
     ).toBe(false);
   });
 
-  it("restricts staff roles to STOREKEEPER and SALES_REP", () => {
+  it("restricts staff roles to STOREKEEPER and SALES_REP and requires at least one", () => {
     expect(
       addStaffSchema.safeParse({
         fullName: "Kebron Tadesse",
         email: "kebron@warka.test",
-        role: "STOREKEEPER",
+        roles: ["STOREKEEPER"],
       }).success,
     ).toBe(true);
 
@@ -91,7 +91,23 @@ describe("validation schemas", () => {
       addStaffSchema.safeParse({
         fullName: "Kebron Tadesse",
         email: "kebron@warka.test",
-        role: "BUSINESS_ADMIN",
+        roles: ["STOREKEEPER", "SALES_REP"],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      addStaffSchema.safeParse({
+        fullName: "Kebron Tadesse",
+        email: "kebron@warka.test",
+        roles: ["BUSINESS_ADMIN"],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      addStaffSchema.safeParse({
+        fullName: "Kebron Tadesse",
+        email: "kebron@warka.test",
+        roles: [],
       }).success,
     ).toBe(false);
   });

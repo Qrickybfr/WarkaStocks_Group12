@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { formatDate } from "@/lib/formatters";
+import { formatRolesLabel, getUserRoles } from "@/lib/permissions";
 import { useState } from "react";
 import { AddStaffModal } from "@/components/settings/AddStaffModal";
 import { DeactivateStaffModal } from "@/components/settings/DeactivateStaffModal";
@@ -68,23 +69,25 @@ export function StaffManagement() {
   const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
 
   const members: StaffMember[] = (staffQuery.data ?? []).map((u) => {
-    const role: StaffAccountRole =
-      u.role === "STOREKEEPER" || u.role === "SALES_REP"
-        ? u.role
-        : "BUSINESS_ADMIN";
+    const rawRoles = getUserRoles(u).filter(
+      (r): r is StaffAccountRole =>
+        r === "BUSINESS_ADMIN" || r === "STOREKEEPER" || r === "SALES_REP",
+    );
+    const roles: StaffAccountRole[] =
+      rawRoles.length > 0 ? rawRoles : ["BUSINESS_ADMIN"];
+    const role: StaffAccountRole = roles[0];
     return {
       id: u.id,
       businessId: u.businessId ?? "",
       locationId: u.locationId ?? null,
       fullName: u.name,
       jobTitle:
-        role === "STOREKEEPER"
-          ? "Warehouse Operations"
-          : role === "SALES_REP"
-            ? "Commercial & Sales"
-            : "Business Owner",
+        role === "BUSINESS_ADMIN"
+          ? "Business Owner"
+          : formatRolesLabel(roles),
       email: u.email,
       role,
+      roles,
       isActive: u.isActive,
       location: u.locationId ? (branchNameById.get(u.locationId) ?? "") : "",
       createdAt: u.createdAt,
@@ -115,12 +118,12 @@ export function StaffManagement() {
     const result = await createStaffUser.mutateAsync({
       name: values.fullName.trim(),
       email: values.email.trim().toLowerCase(),
-      role: values.role,
+      roles: values.roles,
       locationId: values.locationId ?? defaultBranchId,
     });
     setFeedback({
       tone: "success",
-      message: `${result.user.name} has been added as ${STAFF_ROLE_META[values.role].label}.`,
+      message: `${result.user.name} has been added as ${formatRolesLabel(values.roles)}.`,
     });
     return result;
   }
@@ -145,18 +148,18 @@ export function StaffManagement() {
     }
   }
 
-  async function handleRoleChange(id: string, nextRole: AssignableStaffRole) {
+  async function handleRolesChange(id: string, nextRoles: AssignableStaffRole[]) {
     const target = members.find((m) => m.id === id);
     if (!target || target.role === "BUSINESS_ADMIN") return;
 
     try {
       await updateStaffUser.mutateAsync({
         id,
-        input: { role: nextRole },
+        input: { roles: nextRoles },
       });
       setFeedback({
         tone: "success",
-        message: `Updated ${target.fullName}'s role to ${STAFF_ROLE_META[nextRole].label}.`,
+        message: `Updated ${target.fullName}'s roles to ${formatRolesLabel(nextRoles)}.`,
       });
     } catch (err) {
       setFeedback({
@@ -217,10 +220,13 @@ export function StaffManagement() {
 
   const filteredMembers = members.filter((member) => {
     const matchesFilter =
-      filterBy === "ALL" ||
-      (filterBy === "ACTIVE" && member.isActive) ||
-      (filterBy === "INACTIVE" && !member.isActive) ||
-      member.role === filterBy;
+      filterBy === "ALL"
+        ? true
+        : filterBy === "ACTIVE"
+          ? member.isActive
+          : filterBy === "INACTIVE"
+            ? !member.isActive
+            : member.roles.includes(filterBy);
 
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
@@ -329,13 +335,13 @@ export function StaffManagement() {
             <h3 className="mt-3 text-sm font-semibold text-[#101828]">
               {searchQuery || filterBy !== "ALL"
                 ? "No team members found"
-                : "No staff yet. Add a Storekeeper or Sales Representative."}
+                : "No staff yet"}
             </h3>
-            {(searchQuery || filterBy !== "ALL") && (
-              <p className="mt-1 max-w-sm text-xs text-[#667085]">
-                No staff accounts match your current search or filter.
-              </p>
-            )}
+            <p className="mt-1 max-w-sm text-xs text-[#667085]">
+              {searchQuery || filterBy !== "ALL"
+                ? "No staff accounts match your current search or filter."
+                : "Working alone? Switch roles from the bottom of the left navigation bar to open the Storekeeper and Sales pages. Add staff when you hire people."}
+            </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {(searchQuery || filterBy !== "ALL") && (
                 <Button
@@ -399,9 +405,14 @@ export function StaffManagement() {
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#667085]">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-md border border-[#e4e7ec] bg-[#f8f9fc] px-2.5 py-1 text-[11px] font-medium text-[#344054]">
-                        {STAFF_ROLE_META[member.role].shortLabel}
-                      </span>
+                      {member.roles.map((r) => (
+                        <span
+                          key={r}
+                          className="inline-flex items-center rounded-md border border-[#e4e7ec] bg-[#f8f9fc] px-2.5 py-1 text-[11px] font-medium text-[#344054]"
+                        >
+                          {STAFF_ROLE_META[r].shortLabel}
+                        </span>
+                      ))}
                       {isMultiBranch && member.role !== "BUSINESS_ADMIN" && (
                         <span className="inline-flex items-center rounded-md border border-[#e4e7ec] bg-card px-2 py-1 text-[11px] text-[#475467]">
                           {member.location || "-"}
@@ -473,9 +484,16 @@ export function StaffManagement() {
                       </td>
 
                       <td className="px-4 py-3.5">
-                        <span className="inline-flex items-center rounded-md border border-[#e4e7ec] bg-[#f8f9fc] px-2.5 py-1 text-[11px] font-medium text-[#344054]">
-                          {STAFF_ROLE_META[member.role].shortLabel}
-                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {member.roles.map((r) => (
+                            <span
+                              key={r}
+                              className="inline-flex items-center rounded-md border border-[#e4e7ec] bg-[#f8f9fc] px-2.5 py-1 text-[11px] font-medium text-[#344054]"
+                            >
+                              {STAFF_ROLE_META[r].shortLabel}
+                            </span>
+                          ))}
+                        </div>
                       </td>
 
                       {isMultiBranch && (
@@ -595,7 +613,7 @@ export function StaffManagement() {
           branches={branches}
           isMultiBranch={isMultiBranch}
           onClose={() => setMemberToEdit(null)}
-          onSaveRole={handleRoleChange}
+          onSaveRoles={handleRolesChange}
           onSaveBranch={handleBranchChange}
           onRequestDeactivate={(target) => setMemberToDeactivate(target)}
           onReactivate={handleReactivate}

@@ -1,14 +1,14 @@
 import { redirect } from "next/navigation";
 import { ExecutiveDashboardContainer } from "@/components/dashboard/ExecutiveDashboardContainer";
-import { getBusinessStatus, getRole } from "@/lib/session";
+import { getSession } from "@/lib/session";
 
 // Owner: Ezbel
 export default async function DashboardPage() {
-  const role = await getRole();
-  if (!role) redirect("/select-role");
-  if (role !== "BUSINESS_ADMIN") redirect("/forbidden");
+  const session = await getSession();
+  if (!session) redirect("/select-role");
+  if (session.role !== "BUSINESS_ADMIN") redirect("/forbidden");
 
-  const status = await getBusinessStatus();
+  const status = session.business?.status;
   if (status !== "ACTIVE") {
     redirect(
       status === "SUSPENDED"
@@ -17,5 +17,10 @@ export default async function DashboardPage() {
     );
   }
 
-  return <ExecutiveDashboardContainer role={role} />;
+  return (
+    <ExecutiveDashboardContainer
+      role={session.role}
+      realRole={session.realRole ?? session.role}
+    />
+  );
 }

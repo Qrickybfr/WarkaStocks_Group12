@@ -28,31 +28,50 @@ describe("permissions and ROLE_HOME", () => {
     expect(canAccess("BUSINESS_ADMIN", "/orders/new")).toBe(false);
     expect(canAccess("BUSINESS_ADMIN", "/stock")).toBe(false);
     expect(canAccess("BUSINESS_ADMIN", "/reports")).toBe(false);
+    expect(canAccess("BUSINESS_ADMIN", "/reports/overview")).toBe(true);
+    expect(canAccess("BUSINESS_ADMIN", "/ai/restock")).toBe(true);
+    expect(canAccess("BUSINESS_ADMIN", "/purchases")).toBe(true);
+    expect(canAccess("BUSINESS_ADMIN", "/purchases/new")).toBe(true);
+    expect(canAccess("BUSINESS_ADMIN", "/purchases/po-1")).toBe(true);
 
     expect(canAccess("STOREKEEPER", "/stock")).toBe(true);
     expect(canAccess("STOREKEEPER", "/stock/adjust")).toBe(true);
     expect(canAccess("STOREKEEPER", "/stock/transfer")).toBe(true);
+    expect(canAccess("STOREKEEPER", "/purchases")).toBe(true);
     expect(canAccess("STOREKEEPER", "/purchases/123")).toBe(true);
+    expect(canAccess("STOREKEEPER", "/purchases/new")).toBe(false);
+    expect(canAccess("STOREKEEPER", "/ai/restock")).toBe(false);
     expect(canAccess("STOREKEEPER", "/reports")).toBe(true);
+    expect(canAccess("STOREKEEPER", "/reports/overview")).toBe(false);
     expect(canAccess("STOREKEEPER", "/orders/new")).toBe(false);
 
     expect(canAccess("SALES_REP", "/orders/new")).toBe(true);
     expect(canAccess("SALES_REP", "/orders")).toBe(true);
     expect(canAccess("SALES_REP", "/customers/c-1")).toBe(true);
     expect(canAccess("SALES_REP", "/reports")).toBe(true);
+    expect(canAccess("SALES_REP", "/reports/overview")).toBe(false);
+    expect(canAccess("SALES_REP", "/ai/restock")).toBe(false);
+    expect(canAccess("SALES_REP", "/purchases")).toBe(false);
     expect(canAccess("SALES_REP", "/stock")).toBe(false);
 
     expect(canAccess("BUSINESS_ADMIN", "/unknown-route")).toBe(false);
   });
 
-  it("returns exact sidebar items per role without Adjust in Storekeeper nav", () => {
-    expect(getNav("BUSINESS_ADMIN").map((i) => i.label)).toEqual([
+  it("returns exact sidebar items per role with Restock, Purchasing, and Reports on Owner", () => {
+    const ownerNav = getNav("BUSINESS_ADMIN");
+    expect(ownerNav.map((i) => i.label)).toEqual([
       "Dashboard",
       "Products",
       "Customers",
       "Orders",
+      "Purchasing",
+      "Restock",
+      "Reports",
       "Settings",
     ]);
+    expect(ownerNav.find((i) => i.label === "Reports")?.href).toBe(
+      "/reports/overview",
+    );
 
     const storekeeperNav = getNav("STOREKEEPER");
     expect(storekeeperNav.map((i) => i.label)).toEqual([
@@ -61,11 +80,13 @@ describe("permissions and ROLE_HOME", () => {
       "Transfer",
       "Purchasing",
       "Import from Photo",
-      "Restock",
       "Stock Report",
     ]);
     expect(
       storekeeperNav.some((i) => i.href === "/stock/adjust" || i.label === "Adjust"),
+    ).toBe(false);
+    expect(
+      storekeeperNav.some((i) => i.href === "/ai/restock" || i.label === "Restock"),
     ).toBe(false);
     expect(storekeeperNav.find((i) => i.label === "Stock Report")?.href).toBe(
       "/reports?view=stock",

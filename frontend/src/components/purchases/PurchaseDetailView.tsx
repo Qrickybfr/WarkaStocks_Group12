@@ -29,6 +29,8 @@ export interface PurchaseDetailViewProps {
   products?: Product[];
   locations?: Location[];
   isMultiBranch?: boolean;
+  canCancel?: boolean;
+  canReceive?: boolean;
   isLoading?: boolean;
   loadError?: unknown;
   acting?: PurchaseActionKind;
@@ -43,6 +45,8 @@ export function PurchaseDetailView({
   products = [],
   locations = [],
   isMultiBranch = false,
+  canCancel = true,
+  canReceive = true,
   isLoading = false,
   loadError = null,
   acting = null,
@@ -291,31 +295,35 @@ export function PurchaseDetailView({
         </div>
       </section>
 
-      {isPending && (
+      {isPending && (canCancel || canReceive) && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card p-4 shadow-lg md:static md:border-t-0 md:bg-transparent md:p-0 md:shadow-none">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isBusy}
-            onClick={() => {
-              setActionError(null);
-              setCancelOpen(true);
-            }}
-            className="text-danger hover:bg-danger-soft"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={isBusy}
-            onClick={() => {
-              setActionError(null);
-              setReceiveIdemKey(crypto.randomUUID());
-              setReceiveOpen(true);
-            }}
-          >
-            Received
-          </Button>
+          {canCancel && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBusy}
+              onClick={() => {
+                setActionError(null);
+                setCancelOpen(true);
+              }}
+              className="text-danger hover:bg-danger-soft"
+            >
+              Cancel
+            </Button>
+          )}
+          {canReceive && (
+            <Button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setActionError(null);
+                setReceiveIdemKey(crypto.randomUUID());
+                setReceiveOpen(true);
+              }}
+            >
+              Received
+            </Button>
+          )}
         </div>
       )}
 

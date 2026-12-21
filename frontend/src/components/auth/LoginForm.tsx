@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   Check,
@@ -31,6 +32,7 @@ import { cn } from "@/lib/utils";
 
 export function LoginForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
 
@@ -100,6 +102,7 @@ export function LoginForm() {
         rememberDevice: values.rememberDevice,
         role: selectedRole,
       });
+      queryClient.clear();
 
       const session = await fetchCurrentSession();
       if (!session) {
