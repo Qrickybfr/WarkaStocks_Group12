@@ -1,28 +1,78 @@
+import { randomBytes } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
-import { hashPassword } from '../../shared/auth';
+import { hashPassword, verifyPassword } from '../../shared/auth';
 import type { TenantCtx } from '../../shared/context';
 import { prisma } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type { CreateUserInput, UpdateUserRoleInput, UserDTO } from './schema';
 
+const USER_SELECT = {
+  id: true,
+  businessId: true,
+  locationId: true,
+  name: true,
+  email: true,
+  role: true,
+  active: true,
+  mustChangePassword: true,
+  createdAt: true,
+} as const;
+
 function toDTO(user: {
   id: string;
+  businessId: string | null;
+  locationId: string | null;
   name: string;
   email: string;
   role: string;
   active: boolean;
+  mustChangePassword: boolean;
   createdAt: Date;
 }): UserDTO {
   return {
     id: user.id,
+    businessId: user.businessId,
+    locationId: user.locationId,
     name: user.name,
     email: user.email,
     role: user.role,
-    active: user.active,
+    isActive: user.active,
+    mustChangePassword: user.mustChangePassword,
     createdAt: user.createdAt.toISOString(),
   };
+}
+
+function generateTempPassword(): string {
+  return `Wrk#${randomBytes(6).toString('hex')}A1!`;
+}
+
+async function resolveDefaultLocationId(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  requestedLocationId?: string
+): Promise<string | null> {
+  if (requestedLocationId) {
+    const loc = await tx.location.findFirst({
+      where: { id: requestedLocationId, businessId },
+      select: { id: true, active: true },
+    });
+    if (!loc) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
+    }
+    if (loc.active) {
+      return loc.id;
+    }
+  }
+
+  const firstActive = await tx.location.findFirst({
+    where: { businessId, active: true },
+    orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
+    select: { id: true },
+  });
+
+  return firstActive?.id ?? null;
 }
 
 export async function listUsers(ctx: TenantCtx, query: Record<string, unknown>) {
@@ -34,14 +84,7 @@ export async function listUsers(ctx: TenantCtx, query: Record<string, unknown>) 
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip,
       take,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        active: true,
-        createdAt: true,
-      },
+      select: USER_SELECT,
     }),
     prisma.user.count({
       where: { businessId: ctx.businessId },
@@ -51,35 +94,36 @@ export async function listUsers(ctx: TenantCtx, query: Record<string, unknown>) 
   return paginatedResponse(users.map(toDTO), page, pageSize, total);
 }
 
-export async function createUser(ctx: TenantCtx, input: CreateUserInput): Promise<UserDTO> {
+export async function createUser(
+  ctx: TenantCtx,
+  input: CreateUserInput
+): Promise<{ user: UserDTO; temporaryPassword: string }> {
   const email = input.email.toLowerCase().trim();
-  const passwordHash = await hashPassword(input.password);
+  const temporaryPassword = generateTempPassword();
+  const passwordHash = await hashPassword(temporaryPassword);
 
   try {
     const user = await prisma.$transaction(async (tx) => {
+      const locationId = await resolveDefaultLocationId(tx, ctx.businessId, input.locationId);
+
       const created = await tx.user.create({
         data: {
           businessId: ctx.businessId,
+          locationId,
           name: input.name,
           email,
           passwordHash,
           role: input.role,
+          mustChangePassword: true,
         },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          active: true,
-          createdAt: true,
-        },
+        select: USER_SELECT,
       });
 
       await writeAudit(ctx, 'CREATE_USER', 'User', created.id, tx);
       return created;
     });
 
-    return toDTO(user);
+    return { user: toDTO(user), temporaryPassword };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       throw new AppError(ERROR_CODES.DUPLICATE_EMAIL, 409, 'Email is already registered');
@@ -93,8 +137,8 @@ export async function updateUserRole(
   id: string,
   input: UpdateUserRoleInput
 ): Promise<UserDTO> {
-  if (id === ctx.userId && input.role !== undefined) {
-    throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot change your own role');
+  if (id === ctx.userId && (input.role !== undefined || input.isActive === false)) {
+    throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot change your own role or deactivate yourself');
   }
 
   return prisma.$transaction(async (tx) => {
@@ -107,8 +151,21 @@ export async function updateUserRole(
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'User not found');
     }
 
-    if (target.role === 'BUSINESS_ADMIN' && input.role !== undefined) {
-      throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot change the owner account role');
+    if (target.role === 'BUSINESS_ADMIN' && (input.role !== undefined || input.isActive === false)) {
+      throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot modify the owner account role or status');
+    }
+
+    if (input.locationId) {
+      const loc = await tx.location.findFirst({
+        where: { id: input.locationId, businessId: ctx.businessId },
+        select: { id: true, active: true },
+      });
+      if (!loc) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
+      }
+      if (!loc.active) {
+        throw new AppError(ERROR_CODES.VALIDATION_FAILED, 400, 'Cannot assign user to an inactive location');
+      }
     }
 
     const updated = await tx.user.update({
@@ -116,18 +173,19 @@ export async function updateUserRole(
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.role !== undefined ? { role: input.role } : {}),
+        ...(input.isActive !== undefined ? { active: input.isActive } : {}),
+        ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
       },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        active: true,
-        createdAt: true,
-      },
+      select: USER_SELECT,
     });
 
-    await writeAudit(ctx, 'UPDATE_USER_ROLE', 'User', id, tx);
+    const auditAction =
+      input.isActive === false
+        ? 'DEACTIVATE_USER'
+        : input.role !== undefined
+          ? 'UPDATE_USER_ROLE'
+          : 'UPDATE_USER';
+    await writeAudit(ctx, auditAction, 'User', id, tx);
     return toDTO(updated);
   });
 }
@@ -140,27 +198,63 @@ export async function deactivateUser(ctx: TenantCtx, id: string): Promise<UserDT
   return prisma.$transaction(async (tx) => {
     const target = await tx.user.findFirst({
       where: { id, businessId: ctx.businessId },
-      select: { id: true },
+      select: { id: true, role: true },
     });
 
     if (!target) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'User not found');
     }
 
+    if (target.role === 'BUSINESS_ADMIN') {
+      throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot deactivate the owner account');
+    }
+
     const updated = await tx.user.update({
       where: { id },
       data: { active: false },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        active: true,
-        createdAt: true,
-      },
+      select: USER_SELECT,
     });
 
     await writeAudit(ctx, 'DEACTIVATE_USER', 'User', id, tx);
     return toDTO(updated);
+  });
+}
+
+export async function resetUserPassword(
+  ctx: TenantCtx,
+  id: string
+): Promise<{ temporaryPassword: string }> {
+  return prisma.$transaction(async (tx) => {
+    const target = await tx.user.findFirst({
+      where: { id, businessId: ctx.businessId },
+      select: { id: true, role: true, active: true, passwordHash: true },
+    });
+
+    if (!target) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'User not found');
+    }
+
+    if (target.role === 'BUSINESS_ADMIN' || !target.active) {
+      throw new AppError(
+        ERROR_CODES.FORBIDDEN,
+        403,
+        'Cannot reset password for owner or inactive user'
+      );
+    }
+
+    let temporaryPassword = generateTempPassword();
+    while (await verifyPassword(target.passwordHash, temporaryPassword)) {
+      temporaryPassword = generateTempPassword();
+    }
+
+    const passwordHash = await hashPassword(temporaryPassword);
+
+    await tx.user.update({
+      where: { id },
+      data: { passwordHash, mustChangePassword: true },
+    });
+
+    await writeAudit(ctx, 'RESET_USER_PASSWORD', 'User', id, tx);
+    return { temporaryPassword };
   });
 }

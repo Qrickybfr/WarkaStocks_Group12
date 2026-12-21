@@ -190,8 +190,8 @@ export async function listMovements(ctx: TenantCtx, query: Record<string, unknow
     locationId: m.locationId,
     locationName: m.location.name,
     type: m.type,
-    amount: m.amount,
-    reason: m.reason,
+    quantity: m.amount,
+    note: m.reason,
     userId: m.userId,
     userName: m.user.name,
     createdAt: m.createdAt.toISOString(),
@@ -214,7 +214,7 @@ async function ensureProductAndLocations(
     }),
     prisma.location.findMany({
       where: { id: { in: uniqueLocationIds }, businessId: ctx.businessId },
-      select: { id: true },
+      select: { id: true, active: true },
     }),
   ]);
 
@@ -224,6 +224,25 @@ async function ensureProductAndLocations(
 
   if (locations.length !== uniqueLocationIds.length) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
+  }
+
+  if (locations.some((l) => !l.active)) {
+    throw new AppError(ERROR_CODES.VALIDATION_FAILED, 400, 'Location is not active');
+  }
+}
+
+async function assertStaffBranch(ctx: TenantCtx, locationId: string): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { id: ctx.userId },
+    select: { role: true, locationId: true },
+  });
+
+  if (user && user.role !== 'BUSINESS_ADMIN' && user.locationId && user.locationId !== locationId) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      'You can only perform this action in your assigned branch'
+    );
   }
 }
 
@@ -243,6 +262,7 @@ export async function transferStock(
     input.fromLocationId,
     input.toLocationId,
   ]);
+  await assertStaffBranch(ctx, input.fromLocationId);
 
   const sortedLocationIds = [input.fromLocationId, input.toLocationId].sort();
 
@@ -282,10 +302,26 @@ export async function transferStock(
         `;
 
         if (updated.length === 0) {
+          const current = await tx.stockLevel.findUnique({
+            where: {
+              productId_locationId: {
+                productId: input.productId,
+                locationId: input.fromLocationId,
+              },
+            },
+            select: { quantity: true },
+          });
           throw new AppError(
             ERROR_CODES.INSUFFICIENT_STOCK,
             409,
-            'Insufficient stock at source location'
+            'Insufficient stock at source location',
+            [
+              {
+                productId: input.productId,
+                available: current?.quantity ?? 0,
+                requested: input.quantity,
+              },
+            ]
           );
         }
         fromQuantity = updated[0].quantity;
@@ -343,6 +379,7 @@ export async function adjustStock(
   input: AdjustStockInput
 ): Promise<StockAdjustResultDTO> {
   await ensureProductAndLocations(ctx, input.productId, [input.locationId]);
+  await assertStaffBranch(ctx, input.locationId);
 
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`
@@ -355,7 +392,7 @@ export async function adjustStock(
     let newQuantity = 0;
     let movementType: MovementType = 'ADJUSTMENT';
 
-    if (input.mode === 'SET_COUNT') {
+    if (input.type === 'COUNT') {
       const rows = await tx.$queryRaw<Array<{ id: string; quantity: number }>>`
         SELECT "id", "quantity"
         FROM "StockLevel"
@@ -366,8 +403,8 @@ export async function adjustStock(
       `;
 
       const currentQty = rows[0].quantity;
-      delta = input.value - currentQty;
-      newQuantity = input.value;
+      delta = input.quantity - currentQty;
+      newQuantity = input.quantity;
       movementType = 'ADJUSTMENT';
 
       await tx.$executeRaw`
@@ -375,64 +412,45 @@ export async function adjustStock(
         SET "quantity" = ${newQuantity}, "updatedAt" = NOW()
         WHERE "id" = ${rows[0].id}
       `;
-    } else if (input.mode === 'DAMAGE') {
+    } else {
+      // DAMAGE
       const updated = await tx.$queryRaw<Array<{ quantity: number }>>`
         UPDATE "StockLevel"
-        SET "quantity" = "quantity" - ${input.value}, "updatedAt" = NOW()
+        SET "quantity" = "quantity" - ${input.quantity}, "updatedAt" = NOW()
         WHERE "businessId" = ${ctx.businessId}
           AND "productId" = ${input.productId}
           AND "locationId" = ${input.locationId}
-          AND "quantity" >= ${input.value}
+          AND "quantity" >= ${input.quantity}
         RETURNING "quantity"
       `;
 
       if (updated.length === 0) {
+        const current = await tx.stockLevel.findUnique({
+          where: {
+            productId_locationId: {
+              productId: input.productId,
+              locationId: input.locationId,
+            },
+          },
+          select: { quantity: true },
+        });
         throw new AppError(
           ERROR_CODES.INSUFFICIENT_STOCK,
           409,
-          'Stock cannot go below zero'
+          'Stock cannot go below zero',
+          [
+            {
+              productId: input.productId,
+              available: current?.quantity ?? 0,
+              requested: input.quantity,
+            },
+          ]
         );
       }
 
-      delta = -input.value;
+      delta = -input.quantity;
       newQuantity = updated[0].quantity;
       movementType = 'DAMAGE';
-    } else {
-      // CORRECTION
-      delta = input.value;
-      movementType = 'ADJUSTMENT';
-
-      if (delta < 0) {
-        const deduct = Math.abs(delta);
-        const updated = await tx.$queryRaw<Array<{ quantity: number }>>`
-          UPDATE "StockLevel"
-          SET "quantity" = "quantity" - ${deduct}, "updatedAt" = NOW()
-          WHERE "businessId" = ${ctx.businessId}
-            AND "productId" = ${input.productId}
-            AND "locationId" = ${input.locationId}
-            AND "quantity" >= ${deduct}
-          RETURNING "quantity"
-        `;
-
-        if (updated.length === 0) {
-          throw new AppError(
-            ERROR_CODES.INSUFFICIENT_STOCK,
-            409,
-            'Stock cannot go below zero'
-          );
-        }
-        newQuantity = updated[0].quantity;
-      } else {
-        const updated = await tx.$queryRaw<Array<{ quantity: number }>>`
-          UPDATE "StockLevel"
-          SET "quantity" = "quantity" + ${delta}, "updatedAt" = NOW()
-          WHERE "businessId" = ${ctx.businessId}
-            AND "productId" = ${input.productId}
-            AND "locationId" = ${input.locationId}
-          RETURNING "quantity"
-        `;
-        newQuantity = updated[0].quantity;
-      }
     }
 
     await tx.stockMovement.create({
@@ -452,7 +470,7 @@ export async function adjustStock(
     return {
       productId: input.productId,
       locationId: input.locationId,
-      mode: input.mode,
+      type: input.type,
       delta,
       quantity: newQuantity,
     };

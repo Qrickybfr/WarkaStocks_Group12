@@ -1,14 +1,42 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-const envSchema = z.object({
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
-  COOKIE_SECRET: z.string().min(1, 'COOKIE_SECRET is required'),
-  FRONTEND_ORIGIN: z.string().url('FRONTEND_ORIGIN must be a valid URL'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-});
+const envSchema = z
+  .object({
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
+    COOKIE_SECRET: z.string().min(1, 'COOKIE_SECRET is required'),
+    FRONTEND_ORIGIN: z.string().url('FRONTEND_ORIGIN must be a valid URL'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+    AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60_000),
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+    PG_POOL_MAX: z.coerce.number().int().positive().default(20),
+    PG_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+    PG_CONNECTION_TIMEOUT_MS: z.coerce.number().int().positive().default(5_000),
+    PG_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production') {
+      if (data.JWT_SECRET.length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_SECRET'],
+          message: 'JWT_SECRET must be at least 32 characters in production',
+        });
+      }
+      if (data.COOKIE_SECRET.length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['COOKIE_SECRET'],
+          message: 'COOKIE_SECRET must be at least 32 characters in production',
+        });
+      }
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 
@@ -24,4 +52,3 @@ export function parseEnv(rawEnv: NodeJS.ProcessEnv = process.env): Env {
 }
 
 export const env: Env = parseEnv();
-

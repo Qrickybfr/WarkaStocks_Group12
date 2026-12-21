@@ -17,9 +17,9 @@ export const listProductsQuerySchema = z.object({
   search: z.string().trim().optional(),
   categoryId: z.string().trim().min(1).optional(),
   lowStock: z.enum(['true', 'false']).optional(),
-  active: z.enum(['true', 'false']).optional(),
+  active: z.enum(['true', 'false', 'all']).optional(),
   page: z.coerce.number().int().positive().optional(),
-  pageSize: z.coerce.number().int().positive().max(100).optional(),
+  pageSize: z.coerce.number().int().positive().max(500).optional(),
 });
 
 export const productIdParamsSchema = z.object({
@@ -29,31 +29,35 @@ export const productIdParamsSchema = z.object({
 export const createProductSchema = z.object({
   sku: z.string().trim().min(1, 'SKU is required'),
   name: z.string().trim().min(1, 'Product name is required'),
-  categoryId: z.string().min(1, 'Category is required'),
+  categoryId: z.string().min(1).nullable().optional(),
   unit: z.string().trim().min(1, 'Unit is required'),
   price: decimalNonNegative,
   costPrice: decimalNonNegative,
   reorderPoint: z.coerce.number().int().min(0).default(0),
-  deliveryTimeDays: z.coerce.number().int().min(0).default(0),
+  leadTimeDays: z.coerce.number().int().min(0).default(0),
+  imageUrl: z.string().trim().nullable().optional(),
+  openingStock: z.coerce.number().int().min(0).optional(),
+  openingLocationId: z.string().min(1).optional(),
 });
 
 export const updateProductSchema = z
   .object({
     sku: z.string().trim().min(1).optional(),
     name: z.string().trim().min(1).optional(),
-    categoryId: z.string().min(1).optional(),
+    categoryId: z.string().min(1).nullable().optional(),
     unit: z.string().trim().min(1).optional(),
     price: decimalNonNegative.optional(),
     costPrice: decimalNonNegative.optional(),
     reorderPoint: z.coerce.number().int().min(0).optional(),
-    deliveryTimeDays: z.coerce.number().int().min(0).optional(),
-    active: z.boolean().optional(),
+    leadTimeDays: z.coerce.number().int().min(0).optional(),
+    imageUrl: z.string().trim().nullable().optional(),
+    isActive: z.boolean().optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, 'At least one field must be provided');
 
 export const listCategoriesQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional(),
-  pageSize: z.coerce.number().int().positive().max(100).optional(),
+  pageSize: z.coerce.number().int().positive().max(500).optional(),
 });
 
 export const createCategorySchema = z.object({
@@ -75,14 +79,15 @@ export interface ProductDTO {
   id: string;
   sku: string;
   name: string;
-  categoryId: string;
-  categoryName: string;
+  categoryId: string | null;
+  categoryName: string | null;
   unit: string;
   price: string;
   costPrice: string;
   reorderPoint: number;
-  deliveryTimeDays: number;
-  active: boolean;
+  leadTimeDays: number;
+  isActive: boolean;
+  imageUrl: string | null;
   totalQuantity: number;
   lowStock: boolean;
   stockByLocation: StockByLocationDTO[];

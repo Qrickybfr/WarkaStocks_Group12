@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 export const ERROR_CODES = {
   UNAUTHENTICATED: 'UNAUTHENTICATED',
+  SESSION_EXPIRED: 'SESSION_EXPIRED',
   FORBIDDEN: 'FORBIDDEN',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   NOT_FOUND: 'NOT_FOUND',
@@ -14,8 +15,9 @@ export const ERROR_CODES = {
   PO_NOT_RECEIVABLE: 'PO_NOT_RECEIVABLE',
   RECEIVED_EXCEEDS_ORDERED: 'RECEIVED_EXCEEDS_ORDERED',
   PO_NOT_CANCELLABLE: 'PO_NOT_CANCELLABLE',
-  INVALID_STATUS_TRANSITION: 'INVALID_STATUS_TRANSITION',
+  INVALID_STATE_TRANSITION: 'INVALID_STATE_TRANSITION',
   IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
+  RATE_LIMITED: 'RATE_LIMITED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
@@ -39,31 +41,40 @@ export function notFoundHandler(_req: Request, _res: Response, next: NextFunctio
   next(new AppError(ERROR_CODES.NOT_FOUND, 404, 'Resource not found'));
 }
 
-export function errorHandler(
-  err: unknown,
-  req: Request,
-  res: Response,
-  _next: NextFunction
-): void {
-  if (err instanceof AppError) {
-    res.status(err.status).json({
-      error: {
-        code: err.code,
-        message: err.message,
-        details: err.details,
+export function createErrorHandler(isProduction = process.env.NODE_ENV === 'production') {
+  return (err: unknown, req: Request, res: Response, _next: NextFunction): void => {
+    const requestId = req.requestId ?? null;
+
+    if (err instanceof AppError) {
+      res.status(err.status).json({
+        error: {
+          code: err.code,
+          message: err.message,
+          details: err.details,
+        },
+        ...(requestId ? { requestId } : {}),
+      });
+      return;
+    }
+
+    req.log?.error(
+      {
+        requestId,
+        errName: err instanceof Error ? err.name : 'UnknownError',
+        errMessage: isProduction ? 'redacted' : err instanceof Error ? err.message : String(err),
       },
+      'Unhandled error'
+    );
+
+    res.status(500).json({
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'An unexpected error occurred',
+        details: null,
+      },
+      ...(requestId ? { requestId } : {}),
     });
-    return;
-  }
-
-  req.log?.error({ err }, 'Unhandled error');
-
-  res.status(500).json({
-    error: {
-      code: 'INTERNAL_SERVER_ERROR',
-      message: 'An unexpected error occurred',
-      details: null,
-    },
-  });
+  };
 }
 
+export const errorHandler = createErrorHandler();

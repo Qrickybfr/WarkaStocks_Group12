@@ -44,11 +44,11 @@ export async function verifySession(token: string): Promise<SessionPayload> {
   };
 }
 
-export function getSessionCookieOptions(): CookieOptions {
+export function getSessionCookieOptions(isProd = env.NODE_ENV === 'production'): CookieOptions {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    secure: isProd,
     maxAge: SESSION_MAX_AGE_SECONDS * 1000,
     path: '/',
   };

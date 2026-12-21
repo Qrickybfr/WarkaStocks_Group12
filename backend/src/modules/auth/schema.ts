@@ -3,14 +3,62 @@ import { z } from 'zod';
 export const loginSchema = z.object({
   email: z.string().trim().email('Valid email is required'),
   password: z.string().min(1, 'Password is required'),
+  rememberDevice: z.boolean().optional(),
+  role: z.enum(['STOREKEEPER', 'SALES_REP']).optional(),
+});
+
+export const tradeLicenseFileSchema = z.object({
+  name: z.string().trim().min(1),
+  size: z.number().nonnegative(),
+  type: z.string().trim().min(1),
 });
 
 export const registerBusinessSchema = z.object({
-  businessName: z.string().trim().min(1, 'Business name is required'),
-  ownerName: z.string().trim().min(1, 'Owner name is required'),
-  email: z.string().trim().email('Valid email is required'),
+  firstName: z.string().trim().min(1, 'First name is required'),
+  lastName: z.string().trim().min(1, 'Last name is required'),
+  workEmail: z.string().trim().email('Valid email is required'),
+  countryCode: z.string().trim().min(1, 'Country code is required'),
+  phoneNumber: z.string().trim().min(1, 'Phone number is required'),
   password: z.string().min(10, 'Password must be at least 10 characters'),
+  corporateRole: z.string().trim().min(1, 'Corporate role is required'),
+  nationalId: z.string().trim().min(1, 'National ID is required'),
+  legalCompanyName: z.string().trim().min(1, 'Legal company name is required'),
+  companyWebsite: z.string().trim().optional(),
+  registeredAddress: z.string().trim().min(1, 'Registered address is required'),
+  city: z.string().trim().min(1, 'City is required'),
+  country: z.string().trim().min(1, 'Country is required'),
+  tradeLicenseNumber: z.string().trim().optional(),
+  tradeLicenseExpiry: z.string().trim().optional(),
+  tradeLicenseFile: tradeLicenseFileSchema.optional().nullable(),
+  certifyAccuracy: z.literal(true, {
+    message: 'You must certify accuracy',
+  }),
+  agreePolicies: z.literal(true, {
+    message: 'You must agree to policies',
+  }),
+  digitalSignature: z.string().trim().min(1, 'Digital signature is required'),
+});
+
+export const passwordPolicySchema = z
+  .string()
+  .min(10, 'Password must be at least 10 characters')
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+  .regex(/[0-9]/, 'Password must contain at least one number')
+  .regex(/[^A-Za-z0-9]/, 'Password must contain at least one symbol');
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: passwordPolicySchema,
+});
+
+export const changeTempPasswordSchema = z.object({
+  email: z.string().trim().email('Valid email is required'),
+  currentTempPassword: z.string().min(1, 'Current temporary password is required'),
+  newPassword: passwordPolicySchema,
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterBusinessInput = z.infer<typeof registerBusinessSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ChangeTempPasswordInput = z.infer<typeof changeTempPasswordSchema>;

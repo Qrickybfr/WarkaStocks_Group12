@@ -61,15 +61,15 @@ describe('stock module (warka_test)', () => {
       userId: sk.id,
     });
 
-    // Seed initial count via SET_COUNT = 10 at depot
+    // Seed initial count via COUNT = 10 at depot
     const initRes = await request(app)
       .post('/api/v1/stock/adjust')
       .set('Cookie', cookieHeader)
       .send({
         productId: prod.id,
         locationId: depot.id,
-        mode: 'SET_COUNT',
-        value: 10,
+        type: 'COUNT',
+        quantity: 10,
         reason: 'Opening inventory',
       });
     expect(initRes.status).toBe(200);
@@ -133,8 +133,11 @@ describe('stock module (warka_test)', () => {
       });
     expect(overRes.status).toBe(409);
     expect(overRes.body.error.code).toBe('INSUFFICIENT_STOCK');
+    expect(overRes.body.error.details).toEqual([
+      { productId: prod.id, available: 6, requested: 7 },
+    ]);
 
-    // GET /stock side by side & GET /stock/movements with user name
+    // GET /stock side by side & GET /stock/movements with user name and quantity/note
     const stockList = await request(app).get('/api/v1/stock').set('Cookie', cookieHeader);
     expect(stockList.status).toBe(200);
     expect(stockList.body.items[0].totalQuantity).toBe(10);
@@ -142,6 +145,8 @@ describe('stock module (warka_test)', () => {
     const movList = await request(app).get('/api/v1/stock/movements').set('Cookie', cookieHeader);
     expect(movList.status).toBe(200);
     expect(movList.body.items[0].userName).toBe('Dawit');
+    expect(typeof movList.body.items[0].quantity).toBe('number');
+    expect(movList.body.items[0]).toHaveProperty('note');
   });
 
   it('20 parallel transfers of 1 unit out of 5 units leave exactly 5 successes and stock 0', async () => {
@@ -163,8 +168,8 @@ describe('stock module (warka_test)', () => {
       .send({
         productId: prod.id,
         locationId: depot.id,
-        mode: 'SET_COUNT',
-        value: 5,
+        type: 'COUNT',
+        quantity: 5,
         reason: 'Initial 5 units',
       });
 
@@ -201,63 +206,88 @@ describe('stock module (warka_test)', () => {
     await assertMovementsEqualStock(biz.id, prod.id, showroom.id);
   });
 
-  it('adjust below zero fails and DAMAGE/CORRECTION keep sum of movements equal to stock', async () => {
+  it('adjust below zero fails, DAMAGE keeps sum of movements equal to stock, and enforces STOREKEEPER & branch rules', async () => {
     const biz = await createTestBusiness({ status: 'ACTIVE' });
     const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
-    const depot = await createTestLocation(biz.id, { type: 'DEPOT' });
+    const depot = await createTestLocation(biz.id, { name: 'Depot', type: 'DEPOT' });
+    const showroom = await createTestLocation(biz.id, { name: 'Showroom', type: 'SHOWROOM' });
+    const sk = await createTestUser({ businessId: biz.id, role: 'STOREKEEPER' });
+    await prisma.user.update({ where: { id: sk.id }, data: { locationId: depot.id } });
     const cat = await createTestCategory(biz.id);
     const prod = await createTestProduct(biz.id, cat.id);
 
-    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+    const ownerAuth = await loginAs('BUSINESS_ADMIN', {
       businessId: biz.id,
       userId: owner.id,
     });
+    const skAuth = await loginAs('STOREKEEPER', {
+      businessId: biz.id,
+      userId: sk.id,
+    });
+
+    // BUSINESS_ADMIN without activeRole cannot adjust or transfer stock
+    const ownerAdjRes = await request(app)
+      .post('/api/v1/stock/adjust')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .send({
+        productId: prod.id,
+        locationId: depot.id,
+        type: 'COUNT',
+        quantity: 3,
+        reason: 'Owner direct',
+      });
+    expect(ownerAdjRes.status).toBe(403);
+    expect(ownerAdjRes.body.error.code).toBe('FORBIDDEN');
 
     await request(app)
       .post('/api/v1/stock/adjust')
-      .set('Cookie', cookieHeader)
+      .set('Cookie', skAuth.cookieHeader)
       .send({
         productId: prod.id,
         locationId: depot.id,
-        mode: 'SET_COUNT',
-        value: 3,
+        type: 'COUNT',
+        quantity: 3,
         reason: 'Counted 3',
       });
 
+    // Staff assigned to depot cannot adjust or transfer out of showroom
+    const otherBranchAdj = await request(app)
+      .post('/api/v1/stock/adjust')
+      .set('Cookie', skAuth.cookieHeader)
+      .send({
+        productId: prod.id,
+        locationId: showroom.id,
+        type: 'COUNT',
+        quantity: 2,
+        reason: 'Wrong branch',
+      });
+    expect(otherBranchAdj.status).toBe(403);
+    expect(otherBranchAdj.body.error.code).toBe('FORBIDDEN');
+
     const damageTooMuch = await request(app)
       .post('/api/v1/stock/adjust')
-      .set('Cookie', cookieHeader)
+      .set('Cookie', skAuth.cookieHeader)
       .send({
         productId: prod.id,
         locationId: depot.id,
-        mode: 'DAMAGE',
-        value: 4,
+        type: 'DAMAGE',
+        quantity: 4,
         reason: 'Broken screens',
       });
     expect(damageTooMuch.status).toBe(409);
     expect(damageTooMuch.body.error.code).toBe('INSUFFICIENT_STOCK');
-
-    const correctionTooLow = await request(app)
-      .post('/api/v1/stock/adjust')
-      .set('Cookie', cookieHeader)
-      .send({
-        productId: prod.id,
-        locationId: depot.id,
-        mode: 'CORRECTION',
-        value: -5,
-        reason: 'Audit correction',
-      });
-    expect(correctionTooLow.status).toBe(409);
-    expect(correctionTooLow.body.error.code).toBe('INSUFFICIENT_STOCK');
+    expect(damageTooMuch.body.error.details).toEqual([
+      { productId: prod.id, available: 3, requested: 4 },
+    ]);
 
     const validDamage = await request(app)
       .post('/api/v1/stock/adjust')
-      .set('Cookie', cookieHeader)
+      .set('Cookie', skAuth.cookieHeader)
       .send({
         productId: prod.id,
         locationId: depot.id,
-        mode: 'DAMAGE',
-        value: 1,
+        type: 'DAMAGE',
+        quantity: 1,
         reason: 'Water damage',
       });
     expect(validDamage.status).toBe(200);
@@ -270,13 +300,13 @@ describe('stock module (warka_test)', () => {
     const bizA = await createTestBusiness({ status: 'ACTIVE' });
     const bizB = await createTestBusiness({ status: 'ACTIVE' });
     const repA = await createTestUser({ businessId: bizA.id, role: 'SALES_REP' });
-    const ownerA = await createTestUser({ businessId: bizA.id, role: 'BUSINESS_ADMIN' });
+    const skA = await createTestUser({ businessId: bizA.id, role: 'STOREKEEPER' });
     const locA = await createTestLocation(bizA.id);
     const catB = await createTestCategory(bizB.id);
     const prodB = await createTestProduct(bizB.id, catB.id);
 
     const repAuth = await loginAs('SALES_REP', { businessId: bizA.id, userId: repA.id });
-    const ownerAuth = await loginAs('BUSINESS_ADMIN', { businessId: bizA.id, userId: ownerA.id });
+    const skAuth = await loginAs('STOREKEEPER', { businessId: bizA.id, userId: skA.id });
 
     const readStockRes = await request(app)
       .get('/api/v1/stock')
@@ -295,20 +325,20 @@ describe('stock module (warka_test)', () => {
       .send({
         productId: prodB.id,
         locationId: locA.id,
-        mode: 'SET_COUNT',
-        value: 1,
+        type: 'COUNT',
+        quantity: 1,
         reason: 'Test',
       });
     expect(adjRes.status).toBe(403);
 
     const crossBizRes = await request(app)
       .post('/api/v1/stock/adjust')
-      .set('Cookie', ownerAuth.cookieHeader)
+      .set('Cookie', skAuth.cookieHeader)
       .send({
         productId: prodB.id,
         locationId: locA.id,
-        mode: 'SET_COUNT',
-        value: 1,
+        type: 'COUNT',
+        quantity: 1,
         reason: 'Cross tenant',
       });
     expect(crossBizRes.status).toBe(404);

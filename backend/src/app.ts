@@ -2,44 +2,50 @@ import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
-import pino from 'pino';
-import pinoHttp from 'pino-http';
 import { env } from './config/env';
-import { adminBusinessesRouter } from './modules/admin-businesses/routes';
+import {
+  adminBusinessesRouter,
+  adminDashboardRouter,
+} from './modules/admin-businesses/routes';
 import { authRouter } from './modules/auth/routes';
+import { businessRouter } from './modules/business/routes';
 import { locationsRouter } from './modules/locations/routes';
 import { categoriesRouter, productsRouter } from './modules/products/routes';
 import { stockRouter } from './modules/stock/routes';
 import { usersRouter } from './modules/users/routes';
 import { errorHandler, notFoundHandler } from './shared/errors';
-
-const logger = pino({
-  level: env.NODE_ENV === 'test' ? 'silent' : 'info',
-});
+import { healthRouter } from './shared/http/health';
+import { httpLogger } from './shared/http/logger';
+import { authRateLimiter, generalRateLimiter } from './shared/http/rateLimit';
+import { requestIdMiddleware } from './shared/http/requestId';
 
 export function createApp(): Express {
   const app = express();
 
+  app.disable('x-powered-by');
+  app.set('trust proxy', env.TRUST_PROXY);
+  app.use(requestIdMiddleware);
+  app.use(httpLogger);
   app.use(helmet());
   app.use(
     cors({
       origin: env.FRONTEND_ORIGIN,
       credentials: true,
+      exposedHeaders: ['Content-Disposition'],
     })
   );
-  app.use(express.json());
+  app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser(env.COOKIE_SECRET));
-  app.use(pinoHttp({ logger }));
+  app.use(generalRateLimiter);
 
-  app.get('/api/v1/health', (_req, res) => {
-    res.status(200).json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-    });
-  });
+  app.use('/api/v1/health', healthRouter);
 
+  app.use('/api/v1/auth/login', authRateLimiter);
+  app.use('/api/v1/auth/register-business', authRateLimiter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin/businesses', adminBusinessesRouter);
+  app.use('/api/v1/admin', adminDashboardRouter);
+  app.use('/api/v1/business', businessRouter);
   app.use('/api/v1/users', usersRouter);
   app.use('/api/v1/locations', locationsRouter);
   app.use('/api/v1/products', productsRouter);
@@ -53,4 +59,3 @@ export function createApp(): Express {
 }
 
 export const app = createApp();
-

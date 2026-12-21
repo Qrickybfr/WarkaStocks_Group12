@@ -17,14 +17,15 @@ interface RawProductRow {
   id: string;
   sku: string;
   name: string;
-  categoryId: string;
-  categoryName: string;
+  categoryId: string | null;
+  categoryName: string | null;
   unit: string;
   price: Prisma.Decimal | string;
   costPrice: Prisma.Decimal | string;
   reorderPoint: number;
   deliveryTimeDays: number;
   active: boolean;
+  imageUrl: string | null;
   totalQuantity: number;
   lowStock: boolean;
   createdAt: Date;
@@ -35,20 +36,26 @@ function formatDecimal(val: Prisma.Decimal | string): string {
   return new Prisma.Decimal(val).toFixed(2);
 }
 
+function normalizeProductName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 export async function listProducts(ctx: TenantCtx, query: Record<string, unknown>) {
   const { page, pageSize, skip, take } = parsePagination(query);
 
-  const active = query.active === 'false' ? false : true;
+  const activeParam = typeof query.active === 'string' ? query.active : 'true';
   const search = typeof query.search === 'string' && query.search.trim() ? query.search.trim() : null;
   const categoryId =
     typeof query.categoryId === 'string' && query.categoryId.trim() ? query.categoryId.trim() : null;
   const lowStockFilter =
     query.lowStock === 'true' ? true : query.lowStock === 'false' ? false : null;
 
-  const conditions: Prisma.Sql[] = [
-    Prisma.sql`p."businessId" = ${ctx.businessId}`,
-    Prisma.sql`p."active" = ${active}`,
-  ];
+  const conditions: Prisma.Sql[] = [Prisma.sql`p."businessId" = ${ctx.businessId}`];
+  if (activeParam === 'true') {
+    conditions.push(Prisma.sql`p."active" = true`);
+  } else if (activeParam === 'false') {
+    conditions.push(Prisma.sql`p."active" = false`);
+  }
 
   if (categoryId) {
     conditions.push(Prisma.sql`p."categoryId" = ${categoryId}`);
@@ -82,12 +89,13 @@ export async function listProducts(ctx: TenantCtx, query: Record<string, unknown
         p."reorderPoint",
         p."deliveryTimeDays",
         p."active",
+        p."imageUrl",
         COALESCE(SUM(sl."quantity"), 0)::int AS "totalQuantity",
         (COALESCE(SUM(sl."quantity"), 0) <= p."reorderPoint") AS "lowStock",
         p."createdAt",
         p."updatedAt"
       FROM "Product" p
-      INNER JOIN "Category" c ON c."id" = p."categoryId"
+      LEFT JOIN "Category" c ON c."id" = p."categoryId"
       LEFT JOIN "StockLevel" sl
         ON sl."productId" = p."id" AND sl."businessId" = p."businessId"
       WHERE ${whereClause}
@@ -155,8 +163,9 @@ export async function listProducts(ctx: TenantCtx, query: Record<string, unknown
     price: formatDecimal(row.price),
     costPrice: formatDecimal(row.costPrice),
     reorderPoint: row.reorderPoint,
-    deliveryTimeDays: row.deliveryTimeDays,
-    active: row.active,
+    leadTimeDays: row.deliveryTimeDays,
+    isActive: row.active,
+    imageUrl: row.imageUrl ?? null,
     totalQuantity: Number(row.totalQuantity),
     lowStock: Boolean(row.lowStock),
     stockByLocation: stockMap.get(row.id) ?? [],
@@ -201,13 +210,14 @@ async function getProductDTO(ctx: TenantCtx, id: string): Promise<ProductDTO> {
     sku: product.sku,
     name: product.name,
     categoryId: product.categoryId,
-    categoryName: product.category.name,
+    categoryName: product.category?.name ?? null,
     unit: product.unit,
     price: product.price.toFixed(2),
     costPrice: product.costPrice.toFixed(2),
     reorderPoint: product.reorderPoint,
-    deliveryTimeDays: product.deliveryTimeDays,
-    active: product.active,
+    leadTimeDays: product.deliveryTimeDays,
+    isActive: product.active,
+    imageUrl: product.imageUrl ?? null,
     totalQuantity,
     lowStock: totalQuantity <= product.reorderPoint,
     stockByLocation,
@@ -216,32 +226,144 @@ async function getProductDTO(ctx: TenantCtx, id: string): Promise<ProductDTO> {
   };
 }
 
+async function assertUniqueActiveProductFields(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  sku: string | undefined,
+  name: string | undefined,
+  excludeId?: string
+): Promise<void> {
+  if (sku !== undefined) {
+    const trimmedSku = sku.trim().toLowerCase();
+    const dupSku = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Product"
+      WHERE "businessId" = ${businessId}
+        AND "active" = true
+        AND LOWER(TRIM("sku")) = ${trimmedSku}
+        ${excludeId ? Prisma.sql`AND "id" <> ${excludeId}` : Prisma.empty}
+      LIMIT 1
+    `;
+    if (dupSku.length > 0) {
+      throw new AppError(ERROR_CODES.DUPLICATE_SKU, 409, 'Product SKU already exists');
+    }
+  }
+
+  if (name !== undefined) {
+    const normName = normalizeProductName(name);
+    const dupName = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Product"
+      WHERE "businessId" = ${businessId}
+        AND "active" = true
+        AND regexp_replace(LOWER(TRIM("name")), '\s+', ' ', 'g') = ${normName}
+        ${excludeId ? Prisma.sql`AND "id" <> ${excludeId}` : Prisma.empty}
+      LIMIT 1
+    `;
+    if (dupName.length > 0) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_FAILED,
+        400,
+        'A product with this name already exists.',
+        { name: ['A product with this name already exists.'] }
+      );
+    }
+  }
+}
+
+function handleProductUniqueViolation(err: unknown): never {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+    const msg = err.message ?? '';
+    if (msg.includes('Product_businessId_name_active_key')) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_FAILED,
+        400,
+        'A product with this name already exists.',
+        { name: ['A product with this name already exists.'] }
+      );
+    }
+    throw new AppError(ERROR_CODES.DUPLICATE_SKU, 409, 'Product SKU already exists');
+  }
+  throw err;
+}
+
 export async function createProduct(
   ctx: TenantCtx,
   input: CreateProductInput
 ): Promise<ProductDTO> {
-  const category = await prisma.category.findFirst({
-    where: { id: input.categoryId, businessId: ctx.businessId },
-    select: { id: true },
-  });
+  if (input.categoryId) {
+    const category = await prisma.category.findFirst({
+      where: { id: input.categoryId, businessId: ctx.businessId },
+      select: { id: true },
+    });
 
-  if (!category) {
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Category not found');
+    if (!category) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Category not found');
+    }
   }
 
   try {
     const productId = await prisma.$transaction(async (tx) => {
+      await assertUniqueActiveProductFields(tx, ctx.businessId, input.sku, input.name);
+
+      let targetOpeningLocationId: string | null = null;
+      const openingStock = input.openingStock ?? 0;
+
+      if (openingStock > 0) {
+        if (input.openingLocationId) {
+          const loc = await tx.location.findFirst({
+            where: { id: input.openingLocationId, businessId: ctx.businessId },
+            select: { id: true, active: true },
+          });
+          if (!loc) {
+            throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
+          }
+          if (loc.active) {
+            targetOpeningLocationId = loc.id;
+          }
+        }
+
+        if (!targetOpeningLocationId) {
+          const firstActive = await tx.location.findFirst({
+            where: { businessId: ctx.businessId, active: true },
+            orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
+            select: { id: true },
+          });
+          if (!firstActive) {
+            throw new AppError(
+              ERROR_CODES.VALIDATION_FAILED,
+              400,
+              'No active location available for opening stock'
+            );
+          }
+          targetOpeningLocationId = firstActive.id;
+        }
+
+        if (ctx.role !== 'BUSINESS_ADMIN') {
+          const user = await tx.user.findUnique({
+            where: { id: ctx.userId },
+            select: { locationId: true },
+          });
+          if (user?.locationId && user.locationId !== targetOpeningLocationId) {
+            throw new AppError(
+              ERROR_CODES.FORBIDDEN,
+              403,
+              'You can only add opening stock in your assigned branch'
+            );
+          }
+        }
+      }
+
       const created = await tx.product.create({
         data: {
           businessId: ctx.businessId,
-          sku: input.sku,
-          name: input.name,
-          categoryId: input.categoryId,
+          sku: input.sku.trim(),
+          name: input.name.trim(),
+          categoryId: input.categoryId ?? null,
           unit: input.unit,
           price: new Prisma.Decimal(input.price),
           costPrice: new Prisma.Decimal(input.costPrice),
           reorderPoint: input.reorderPoint,
-          deliveryTimeDays: input.deliveryTimeDays,
+          deliveryTimeDays: input.leadTimeDays,
+          imageUrl: input.imageUrl ?? null,
         },
         select: { id: true },
       });
@@ -258,8 +380,22 @@ export async function createProduct(
             businessId: ctx.businessId,
             productId: created.id,
             locationId: loc.id,
-            quantity: 0,
+            quantity: loc.id === targetOpeningLocationId ? openingStock : 0,
           })),
+        });
+      }
+
+      if (openingStock > 0 && targetOpeningLocationId) {
+        await tx.stockMovement.create({
+          data: {
+            businessId: ctx.businessId,
+            productId: created.id,
+            locationId: targetOpeningLocationId,
+            type: 'OPENING_IMPORT',
+            amount: openingStock,
+            reason: 'Opening stock',
+            userId: ctx.userId,
+          },
         });
       }
 
@@ -269,10 +405,7 @@ export async function createProduct(
 
     return getProductDTO(ctx, productId);
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      throw new AppError(ERROR_CODES.DUPLICATE_SKU, 409, 'Product SKU already exists');
-    }
-    throw err;
+    handleProductUniqueViolation(err);
   }
 }
 
@@ -283,7 +416,7 @@ export async function updateProduct(
 ): Promise<ProductDTO> {
   const existing = await prisma.product.findFirst({
     where: { id, businessId: ctx.businessId },
-    select: { id: true },
+    select: { id: true, sku: true, name: true, active: true },
   });
 
   if (!existing) {
@@ -302,11 +435,22 @@ export async function updateProduct(
 
   try {
     await prisma.$transaction(async (tx) => {
+      const willBeActive = input.isActive !== undefined ? input.isActive : existing.active;
+      if (willBeActive) {
+        await assertUniqueActiveProductFields(
+          tx,
+          ctx.businessId,
+          input.sku ?? existing.sku,
+          input.name ?? existing.name,
+          id
+        );
+      }
+
       await tx.product.update({
         where: { id },
         data: {
-          ...(input.sku !== undefined ? { sku: input.sku } : {}),
-          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.sku !== undefined ? { sku: input.sku.trim() } : {}),
+          ...(input.name !== undefined ? { name: input.name.trim() } : {}),
           ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
           ...(input.unit !== undefined ? { unit: input.unit } : {}),
           ...(input.price !== undefined ? { price: new Prisma.Decimal(input.price) } : {}),
@@ -314,10 +458,11 @@ export async function updateProduct(
             ? { costPrice: new Prisma.Decimal(input.costPrice) }
             : {}),
           ...(input.reorderPoint !== undefined ? { reorderPoint: input.reorderPoint } : {}),
-          ...(input.deliveryTimeDays !== undefined
-            ? { deliveryTimeDays: input.deliveryTimeDays }
+          ...(input.leadTimeDays !== undefined
+            ? { deliveryTimeDays: input.leadTimeDays }
             : {}),
-          ...(input.active !== undefined ? { active: input.active } : {}),
+          ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
+          ...(input.isActive !== undefined ? { active: input.isActive } : {}),
         },
       });
 
@@ -326,10 +471,7 @@ export async function updateProduct(
 
     return getProductDTO(ctx, id);
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      throw new AppError(ERROR_CODES.DUPLICATE_SKU, 409, 'Product SKU already exists');
-    }
-    throw err;
+    handleProductUniqueViolation(err);
   }
 }
 
@@ -387,32 +529,39 @@ export async function createCategory(
   ctx: TenantCtx,
   input: CreateCategoryInput
 ): Promise<CategoryDTO> {
-  try {
-    const category = await prisma.$transaction(async (tx) => {
-      const created = await tx.category.create({
-        data: {
-          businessId: ctx.businessId,
-          name: input.name,
-        },
-        select: { id: true, name: true, createdAt: true },
-      });
+  const existing = await prisma.category.findFirst({
+    where: {
+      businessId: ctx.businessId,
+      name: { equals: input.name.trim(), mode: 'insensitive' },
+    },
+    select: { id: true, name: true, createdAt: true },
+  });
 
-      await writeAudit(ctx, 'CREATE', 'Category', created.id, tx);
-      return created;
+  if (existing) {
+    return {
+      id: existing.id,
+      name: existing.name,
+      createdAt: existing.createdAt.toISOString(),
+    };
+  }
+
+  const category = await prisma.$transaction(async (tx) => {
+    const created = await tx.category.create({
+      data: {
+        businessId: ctx.businessId,
+        name: input.name.trim(),
+      },
+      select: { id: true, name: true, createdAt: true },
     });
 
-    return {
-      id: category.id,
-      name: category.name,
-      createdAt: category.createdAt.toISOString(),
-    };
-  } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      throw new AppError(ERROR_CODES.VALIDATION_FAILED, 409, 'Category name already exists', {
-        name: ['Category name already exists in this business'],
-      });
-    }
-    throw err;
-  }
+    await writeAudit(ctx, 'CREATE', 'Category', created.id, tx);
+    return created;
+  });
+
+  return {
+    id: category.id,
+    name: category.name,
+    createdAt: category.createdAt.toISOString(),
+  };
 }
 

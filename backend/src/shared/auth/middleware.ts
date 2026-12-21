@@ -4,52 +4,74 @@ import { prisma } from '../db';
 import { AppError, ERROR_CODES } from '../errors';
 import { SESSION_COOKIE_NAME, verifySession } from './session';
 
-export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
-  try {
-    const token = req.cookies?.[SESSION_COOKIE_NAME];
-    if (typeof token !== 'string' || token.length === 0) {
-      throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Authentication required');
-    }
-
-    let session;
+export function createRequireAuth(options?: { allowPending?: boolean }) {
+  return async function requireAuthMiddleware(
+    req: Request,
+    _res: Response,
+    next: NextFunction
+  ): Promise<void> {
     try {
-      session = await verifySession(token);
-    } catch {
-      throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Invalid or expired session');
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: session.userId },
-      select: {
-        id: true,
-        businessId: true,
-        role: true,
-        active: true,
-        business: {
-          select: { status: true },
-        },
-      },
-    });
-
-    if (!user || !user.active) {
-      throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Authentication required');
-    }
-
-    if (user.role !== 'SUPER_ADMIN') {
-      if (!user.businessId || user.business?.status !== 'ACTIVE') {
-        throw new AppError(ERROR_CODES.BUSINESS_NOT_ACTIVE, 403, 'Business account is not active');
+      const token = req.cookies?.[SESSION_COOKIE_NAME];
+      if (typeof token !== 'string' || token.length === 0) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Authentication required');
       }
+
+      let session;
+      try {
+        session = await verifySession(token);
+      } catch (err) {
+        const isExpired =
+          err instanceof Error &&
+          (err.name === 'JWTExpired' || (err as { code?: string }).code === 'ERR_JWT_EXPIRED');
+        if (isExpired) {
+          throw new AppError(ERROR_CODES.SESSION_EXPIRED, 401, 'Session expired');
+        }
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Invalid or expired session');
+      }
+
+      const user = await prisma.user.findUnique({
+        where: { id: session.userId },
+        select: {
+          id: true,
+          businessId: true,
+          role: true,
+          active: true,
+          business: {
+            select: { status: true },
+          },
+        },
+      });
+
+      if (!user || !user.active) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Authentication required');
+      }
+
+      if (user.role !== 'SUPER_ADMIN') {
+        const status = user.business?.status;
+        const isPendingOrRejected = status === 'PENDING' || status === 'REJECTED';
+        if (!user.businessId || (status !== 'ACTIVE' && !(options?.allowPending && isPendingOrRejected))) {
+          throw new AppError(ERROR_CODES.BUSINESS_NOT_ACTIVE, 403, 'Business account is not active');
+        }
+      }
+
+      const effectiveRole =
+        user.role === 'BUSINESS_ADMIN' &&
+        (session.role === 'STOREKEEPER' || session.role === 'SALES_REP')
+          ? session.role
+          : user.role;
+
+      req.ctx = {
+        businessId: user.businessId,
+        userId: user.id,
+        role: effectiveRole,
+      };
+
+      next();
+    } catch (err) {
+      next(err);
     }
-
-    req.ctx = {
-      businessId: user.businessId,
-      userId: user.id,
-      role: user.role,
-    };
-
-    next();
-  } catch (err) {
-    next(err);
-  }
+  };
 }
+
+export const requireAuth = createRequireAuth();
 

@@ -6,6 +6,29 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /health:
+    get:
+      summary: Basic health check
+      tags: [Health]
+      responses:
+        '200':
+          description: Service is up
+  /health/live:
+    get:
+      summary: Liveness probe
+      tags: [Health]
+      responses:
+        '200':
+          description: Process is alive
+  /health/ready:
+    get:
+      summary: Readiness probe (runs SELECT 1 on PostgreSQL)
+      tags: [Health]
+      responses:
+        '200':
+          description: Database is reachable
+        '503':
+          description: Database is unreachable
   /auth/login:
     post:
       summary: Sign in with email and password
@@ -44,6 +67,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Business is PENDING, SUSPENDED, or REJECTED (BUSINESS_NOT_ACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded (RATE_LIMITED)
           content:
             application/json:
               schema:
@@ -630,6 +659,107 @@ paths:
           description: Forbidden
         '409':
           description: Duplicate location name (VALIDATION_FAILED)
+  /api/v1/locations/{id}:
+    patch:
+      summary: Update a location or deactivate it (owner only)
+      tags: [Locations]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Updated location
+        '400':
+          description: Deactivation blocked (last active, stock > 0, or active staff)
+        '404':
+          description: Not found
+    delete:
+      summary: Soft-deactivate a location (owner only)
+      tags: [Locations]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deactivated location
+        '400':
+          description: Deactivation blocked
+        '404':
+          description: Not found
+  /api/v1/auth/change-password:
+    post:
+      summary: Change password for signed-in user
+      tags: [Auth]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Password changed
+        '400':
+          description: VALIDATION_FAILED
+  /api/v1/auth/change-temp-password:
+    post:
+      summary: Forced temporary password change (public)
+      tags: [Auth]
+      responses:
+        '200':
+          description: Password changed and mustChangePassword cleared
+        '400':
+          description: VALIDATION_FAILED
+  /api/v1/admin/dashboard:
+    get:
+      summary: Super Admin dashboard counts, priority applications, and registration trend
+      tags: [Admin]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Admin dashboard summary
+        '403':
+          description: Forbidden
+  /api/v1/users/{id}/reset-password:
+    post:
+      summary: Generate temporary password for a staff user (owner only)
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Returns temporaryPassword
+        '403':
+          description: Forbidden (owner or inactive user)
+        '404':
+          description: Not found
+  /api/v1/business/profile:
+    get:
+      summary: Get business profile (owner only)
+      tags: [Business]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Business profile
+    patch:
+      summary: Update business profile (owner only)
+      tags: [Business]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Updated business profile
 components:
   securitySchemes:
     cookieAuth:
@@ -645,6 +775,8 @@ components:
         name: { type: string }
         role: { type: string, enum: [SUPER_ADMIN, BUSINESS_ADMIN, STOREKEEPER, SALES_REP] }
         businessId: { type: string, nullable: true }
+        locationId: { type: string, nullable: true }
+        mustChangePassword: { type: boolean }
     BusinessSummary:
       type: object
       nullable: true
@@ -672,7 +804,13 @@ components:
         error:
           type: object
           properties:
-            code: { type: string }
+            code:
+              type: string
+              description: Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, VALIDATION_FAILED, NOT_FOUND, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK, INVALID_STATE_TRANSITION, RATE_LIMITED)
             message: { type: string }
             details: {}
+        requestId:
+          type: string
+          format: uuid
+          nullable: true
 

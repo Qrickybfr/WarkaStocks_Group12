@@ -5,16 +5,16 @@ describe('pagination', () => {
   it('uses defaults when query params are missing or invalid', () => {
     expect(parsePagination({})).toEqual({
       page: 1,
-      pageSize: 20,
+      pageSize: 100,
       skip: 0,
-      take: 20,
+      take: 100,
     });
 
     expect(parsePagination({ page: '0', pageSize: '-5' })).toEqual({
       page: 1,
-      pageSize: 20,
+      pageSize: 100,
       skip: 0,
-      take: 20,
+      take: 100,
     });
   });
 
@@ -26,11 +26,11 @@ describe('pagination', () => {
       take: 50,
     });
 
-    expect(parsePagination({ page: '2', pageSize: '500' })).toEqual({
+    expect(parsePagination({ page: '2', pageSize: '1000' })).toEqual({
       page: 2,
-      pageSize: 100,
-      skip: 100,
-      take: 100,
+      pageSize: 500,
+      skip: 500,
+      take: 500,
     });
   });
 

@@ -57,19 +57,25 @@ describe('admin-businesses module (warka_test)', () => {
       id: biz.id,
       name: 'Mida Mobile',
       status: 'PENDING',
+      phone: null,
+      address: null,
       createdAt: biz.createdAt.toISOString(),
       ownerName: 'Abebe',
       ownerEmail: 'owner@mida.et',
+      application: null,
     });
     expect(res.body.items[0]).not.toHaveProperty('stockLevels');
     expect(res.body.items[0]).not.toHaveProperty('salesOrders');
     expect(res.body.items[0]).not.toHaveProperty('customers');
     expect(Object.keys(res.body.items[0]).sort()).toEqual([
+      'address',
+      'application',
       'createdAt',
       'id',
       'name',
       'ownerEmail',
       'ownerName',
+      'phone',
       'status',
     ]);
   });
@@ -124,7 +130,7 @@ describe('admin-businesses module (warka_test)', () => {
     expect(logs.every((l) => l.businessId === biz1.id)).toBe(true);
   });
 
-  it('returns 409 INVALID_STATUS_TRANSITION for invalid transitions and 404 for unknown id', async () => {
+  it('returns 409 INVALID_STATE_TRANSITION for invalid transitions and 404 for unknown id', async () => {
     const superAdmin = await createTestUser({ businessId: null, role: 'SUPER_ADMIN' });
     const { cookieHeader } = await loginAs('SUPER_ADMIN', { userId: superAdmin.id });
     const activeBiz = await createTestBusiness({ status: 'ACTIVE' });
@@ -133,7 +139,7 @@ describe('admin-businesses module (warka_test)', () => {
       .post(`/api/v1/admin/businesses/${activeBiz.id}/approve`)
       .set('Cookie', cookieHeader);
     expect(invalidRes.status).toBe(409);
-    expect(invalidRes.body.error.code).toBe('INVALID_STATUS_TRANSITION');
+    expect(invalidRes.body.error.code).toBe('INVALID_STATE_TRANSITION');
 
     const missingRes = await request(app)
       .post('/api/v1/admin/businesses/non-existent-id/approve')
@@ -178,6 +184,63 @@ describe('admin-businesses module (warka_test)', () => {
       .set('Cookie', ownerAuth.cookieHeader);
     expect(afterSuspend.status).toBe(403);
     expect(afterSuspend.body.error.code).toBe('BUSINESS_NOT_ACTIVE');
+  });
+
+  it('returns application fields in /admin/businesses, syncs application status, and serves /admin/dashboard', async () => {
+    const superAdmin = await createTestUser({ businessId: null, role: 'SUPER_ADMIN' });
+    const superAuth = await loginAs('SUPER_ADMIN', { userId: superAdmin.id });
+
+    const regRes = await request(app).post('/api/v1/auth/register-business').send({
+      firstName: 'Hawi',
+      lastName: 'Girma',
+      workEmail: 'hawi@appdemo.et',
+      countryCode: '+251',
+      phoneNumber: '911334455',
+      password: 'StrongPassword123!',
+      corporateRole: 'Founder',
+      nationalId: 'ET-9999',
+      legalCompanyName: 'Hawi Trading PLC',
+      registeredAddress: 'Kazanchis 5',
+      city: 'Addis Ababa',
+      country: 'Ethiopia',
+      certifyAccuracy: true,
+      agreePolicies: true,
+      digitalSignature: 'Hawi Girma',
+    });
+    expect(regRes.status).toBe(201);
+
+    const listRes = await request(app)
+      .get('/api/v1/admin/businesses?status=PENDING')
+      .set('Cookie', superAuth.cookieHeader);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.items[0].application).toMatchObject({
+      applicationCode: regRes.body.applicationCode,
+      status: 'AWAITING_REVIEW',
+      flagged: true,
+      legalCompanyName: 'Hawi Trading PLC',
+    });
+
+    const dashBefore = await request(app)
+      .get('/api/v1/admin/dashboard')
+      .set('Cookie', superAuth.cookieHeader);
+    expect(dashBefore.status).toBe(200);
+    expect(dashBefore.body.counts).toEqual({
+      totalBusinesses: 1,
+      pendingApplications: 1,
+      approvedBusinesses: 0,
+      suspendedBusinesses: 0,
+    });
+    expect(dashBefore.body.applications).toHaveLength(1);
+    expect(dashBefore.body.registrationsByDay.length).toBeGreaterThanOrEqual(1);
+
+    await request(app)
+      .post(`/api/v1/admin/businesses/${regRes.body.business.id}/approve`)
+      .set('Cookie', superAuth.cookieHeader);
+
+    const appAfter = await prisma.businessApplication.findUniqueOrThrow({
+      where: { businessId: regRes.body.business.id },
+    });
+    expect(appAfter.status).toBe('APPROVED');
   });
 });
 

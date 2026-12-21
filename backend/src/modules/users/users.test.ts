@@ -31,8 +31,11 @@ describe('users module (warka_test)', () => {
     await pool.end();
   });
 
-  it('lists users without passwordHash, creates STOREKEEPER/SALES_REP, and rejects duplicate email with 409', async () => {
+  it('lists users without passwordHash, creates STOREKEEPER/SALES_REP with temp password & default location, and rejects duplicate email with 409', async () => {
     const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const mainLoc = await prisma.location.create({
+      data: { businessId: biz.id, name: 'Main', type: 'SHOWROOM' },
+    });
     const owner = await createTestUser({
       businessId: biz.id,
       email: 'owner@shop.et',
@@ -49,13 +52,17 @@ describe('users module (warka_test)', () => {
       .send({
         name: 'Dawit',
         email: 'dawit@shop.et',
-        password: 'StrongPassword123!',
         role: 'STOREKEEPER',
       });
 
     expect(createRes.status).toBe(201);
-    expect(createRes.body.role).toBe('STOREKEEPER');
-    expect(createRes.body).not.toHaveProperty('passwordHash');
+    expect(createRes.body.user.role).toBe('STOREKEEPER');
+    expect(createRes.body.user.isActive).toBe(true);
+    expect(createRes.body.user.mustChangePassword).toBe(true);
+    expect(createRes.body.user.locationId).toBe(mainLoc.id);
+    expect(typeof createRes.body.temporaryPassword).toBe('string');
+    expect(createRes.body.temporaryPassword.length).toBeGreaterThanOrEqual(10);
+    expect(createRes.body.user).not.toHaveProperty('passwordHash');
 
     const dupRes = await request(app)
       .post('/api/v1/users')
@@ -63,20 +70,18 @@ describe('users module (warka_test)', () => {
       .send({
         name: 'Dawit 2',
         email: 'dawit@shop.et',
-        password: 'StrongPassword123!',
         role: 'SALES_REP',
       });
     expect(dupRes.status).toBe(409);
     expect(dupRes.body.error.code).toBe('DUPLICATE_EMAIL');
 
-    // Creating BUSINESS_ADMIN or short password fails validation
+    // Creating BUSINESS_ADMIN fails validation
     const badRoleRes = await request(app)
       .post('/api/v1/users')
       .set('Cookie', cookieHeader)
       .send({
         name: 'Admin 2',
         email: 'admin2@shop.et',
-        password: 'StrongPassword123!',
         role: 'BUSINESS_ADMIN',
       });
     expect(badRoleRes.status).toBe(400);
@@ -88,7 +93,7 @@ describe('users module (warka_test)', () => {
     expect(listRes.body.items[0]).not.toHaveProperty('passwordHash');
 
     const audit = await prisma.auditLog.findFirst({
-      where: { businessId: biz.id, action: 'CREATE_USER', entityId: createRes.body.id },
+      where: { businessId: biz.id, action: 'CREATE_USER', entityId: createRes.body.user.id },
     });
     expect(audit).not.toBeNull();
   });
@@ -158,19 +163,38 @@ describe('users module (warka_test)', () => {
       .set('Cookie', ownerAuth.cookieHeader);
     expect(selfDeactRes.status).toBe(403);
 
+    // Reset staff password
+    const resetRes = await request(app)
+      .post(`/api/v1/users/${staff.id}/reset-password`)
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(resetRes.status).toBe(200);
+    expect(typeof resetRes.body.temporaryPassword).toBe('string');
+
+    // Cannot reset owner password
+    const ownerResetRes = await request(app)
+      .post(`/api/v1/users/${otherOwner.id}/reset-password`)
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(ownerResetRes.status).toBe(403);
+
     // Deactivate staff
     const deactRes = await request(app)
       .post(`/api/v1/users/${staff.id}/deactivate`)
       .set('Cookie', ownerAuth.cookieHeader);
     expect(deactRes.status).toBe(200);
-    expect(deactRes.body.active).toBe(false);
+    expect(deactRes.body.isActive).toBe(false);
+
+    // Cannot reset inactive user's password
+    const inactiveResetRes = await request(app)
+      .post(`/api/v1/users/${staff.id}/reset-password`)
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(inactiveResetRes.status).toBe(403);
 
     // Deactivated user cannot sign in
     const loginRes = await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: 'staff@shop.et', password: 'StrongPassword123!' });
-    expect(loginRes.status).toBe(401);
-    expect(loginRes.body.error.code).toBe('UNAUTHENTICATED');
+      .send({ email: 'staff@shop.et', password: resetRes.body.temporaryPassword });
+    expect(loginRes.status).toBe(403);
+    expect(loginRes.body.error.code).toBe('FORBIDDEN');
 
     // Deactivated user's existing cookie is rejected
     const apiRes = await request(app)
@@ -182,7 +206,11 @@ describe('users module (warka_test)', () => {
     const logs = await prisma.auditLog.findMany({
       where: { businessId: biz.id, entityId: staff.id },
     });
-    expect(logs.map((l) => l.action).sort()).toEqual(['DEACTIVATE_USER', 'UPDATE_USER_ROLE']);
+    expect(logs.map((l) => l.action).sort()).toEqual([
+      'DEACTIVATE_USER',
+      'RESET_USER_PASSWORD',
+      'UPDATE_USER_ROLE',
+    ]);
   });
 
   it('returns 403 for non-owner and 404 for cross-business user', async () => {

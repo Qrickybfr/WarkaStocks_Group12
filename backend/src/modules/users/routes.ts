@@ -73,3 +73,16 @@ usersRouter.post(
     }
   }
 );
+
+usersRouter.post(
+  '/:id/reset-password',
+  validate({ params: userIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await usersService.resetUserPassword(tenantCtx(req), req.params.id);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);

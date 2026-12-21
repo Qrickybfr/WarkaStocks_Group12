@@ -52,7 +52,7 @@ stockRouter.get(
 
 stockRouter.post(
   '/transfer',
-  requirePermission('stock:movements'),
+  requirePermission('stock:adjust'),
   validate({ body: transferStockSchema }),
   async (req, res, next) => {
     try {

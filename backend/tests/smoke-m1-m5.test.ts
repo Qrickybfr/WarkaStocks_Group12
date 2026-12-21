@@ -18,13 +18,13 @@ import { app } from '../src/app';
 import { pool, prisma } from '../src/shared/db';
 import { createTestUser, truncateAllTables } from './helpers';
 
-function extractCookiePair(setCookieHeader: string[] | undefined): string {
-  const first = setCookieHeader?.[0] ?? '';
+function extractCookiePair(setCookieHeader: string | string[] | undefined): string {
+  const first = Array.isArray(setCookieHeader) ? (setCookieHeader[0] ?? '') : (setCookieHeader ?? '');
   return first.split(';')[0] ?? '';
 }
 
-function summarizeCookieFlags(setCookieHeader: string[] | undefined) {
-  const first = setCookieHeader?.[0] ?? '';
+function summarizeCookieFlags(setCookieHeader: string | string[] | undefined) {
+  const first = Array.isArray(setCookieHeader) ? (setCookieHeader[0] ?? '') : (setCookieHeader ?? '');
   const parts = first.split(';').map((p) => p.trim());
   const name = parts[0]?.split('=')[0] ?? '';
   const flags = parts.slice(1).filter((p) => !p.toLowerCase().startsWith('expires='));
@@ -61,11 +61,27 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
     };
 
     // 1. Register Business 1 (PENDING) -> owner cannot sign in yet
+    // 1. Register Business 1 (PENDING) -> owner can log in and read /auth/me, but other routes return 403 BUSINESS_NOT_ACTIVE
     const reg1Res = await request(app).post('/api/v1/auth/register-business').send({
       businessName: 'Mida Mobile Demo',
       ownerName: 'Abebe Bikila',
       email: 'owner1@demo.invalid',
+      firstName: 'Abebe',
+      lastName: 'Bikila',
+      workEmail: 'owner1@demo.invalid',
+      countryCode: '+251',
+      phoneNumber: '911000001',
       password: 'DemoPassword123!',
+      corporateRole: 'Owner',
+      nationalId: 'ET-0001',
+      legalCompanyName: 'Mida Mobile Demo',
+      registeredAddress: 'Bole Road 1',
+      city: 'Addis Ababa',
+      country: 'Ethiopia',
+      tradeLicenseNumber: 'TL-0001',
+      certifyAccuracy: true,
+      agreePolicies: true,
+      digitalSignature: 'Abebe Bikila',
     });
     expect(reg1Res.status).toBe(201);
     expect(reg1Res.body.business.status).toBe('PENDING');
@@ -77,9 +93,13 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
       email: 'owner1@demo.invalid',
       password: 'DemoPassword123!',
     });
-    expect(pendingLoginRes.status).toBe(403);
-    expect(pendingLoginRes.body.error.code).toBe('BUSINESS_NOT_ACTIVE');
-    record('POST /api/v1/auth/login (403 PENDING)', pendingLoginRes.status, pendingLoginRes.body);
+    expect(pendingLoginRes.status).toBe(200);
+    expect(pendingLoginRes.body.business.status).toBe('PENDING');
+    const pendingCookie = pendingLoginRes.headers['set-cookie']?.[0] ?? '';
+    const pendingProdRes = await request(app).get('/api/v1/products').set('Cookie', pendingCookie);
+    expect(pendingProdRes.status).toBe(403);
+    expect(pendingProdRes.body.error.code).toBe('BUSINESS_NOT_ACTIVE');
+    record('GET /api/v1/products (403 PENDING)', pendingProdRes.status, pendingProdRes.body);
 
     // 2. Sign in as SUPER_ADMIN (from seed), list pending businesses, approve Business 1
     await createTestUser({
@@ -174,7 +194,7 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
 
     const locListRes = await request(app).get('/api/v1/locations').set('Cookie', ownerCookie);
     expect(locListRes.status).toBe(200);
-    expect(locListRes.body.total).toBe(2);
+    expect(locListRes.body.total).toBe(3);
     record('GET /api/v1/locations', locListRes.status, locListRes.body);
 
     // Every product must have 0 stock at every location
@@ -183,7 +203,7 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
     expect(prodListRes.body.total).toBe(3);
     for (const item of prodListRes.body.items) {
       expect(item.totalQuantity).toBe(0);
-      expect(item.stockByLocation).toHaveLength(2);
+      expect(item.stockByLocation).toHaveLength(3);
       for (const sl of item.stockByLocation) {
         expect(sl.quantity).toBe(0);
       }
@@ -197,11 +217,13 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
       .send({
         name: 'Dawit Storekeeper',
         email: 'store1@demo.invalid',
-        password: 'DemoPassword123!',
         role: 'STOREKEEPER',
       });
     expect(skCreateRes.status).toBe(201);
-    record('POST /api/v1/users', skCreateRes.status, skCreateRes.body);
+    record('POST /api/v1/users', skCreateRes.status, {
+      ...skCreateRes.body,
+      temporaryPassword: '[REDACTED]',
+    });
 
     const repCreateRes = await request(app)
       .post('/api/v1/users')
@@ -209,7 +231,6 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
       .send({
         name: 'Sara SalesRep',
         email: 'sales1@demo.invalid',
-        password: 'DemoPassword123!',
         role: 'SALES_REP',
       });
     expect(repCreateRes.status).toBe(201);
@@ -221,14 +242,14 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
 
     const skLoginRes = await request(app).post('/api/v1/auth/login').send({
       email: 'store1@demo.invalid',
-      password: 'DemoPassword123!',
+      password: skCreateRes.body.temporaryPassword,
     });
     expect(skLoginRes.status).toBe(200);
     const skCookie = extractCookiePair(skLoginRes.headers['set-cookie']);
 
     const repLoginRes = await request(app).post('/api/v1/auth/login').send({
       email: 'sales1@demo.invalid',
-      password: 'DemoPassword123!',
+      password: repCreateRes.body.temporaryPassword,
     });
     expect(repLoginRes.status).toBe(200);
     const repCookie = extractCookiePair(repLoginRes.headers['set-cookie']);
@@ -245,8 +266,8 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
       .send({
         productId: targetProductId,
         locationId: depotId,
-        mode: 'SET_COUNT',
-        value: 10,
+        type: 'COUNT',
+        quantity: 10,
         reason: 'Initial opening stock',
       });
     expect(adjRes.status).toBe(200);
@@ -321,7 +342,21 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
       businessName: 'Second Shop Demo',
       ownerName: 'Kebede Tadesse',
       email: 'owner2@demo.invalid',
+      firstName: 'Kebede',
+      lastName: 'Tadesse',
+      workEmail: 'owner2@demo.invalid',
+      countryCode: '+251',
+      phoneNumber: '911000002',
       password: 'DemoPassword123!',
+      corporateRole: 'Owner',
+      nationalId: 'ET-0002',
+      legalCompanyName: 'Second Shop Demo',
+      registeredAddress: 'Piassa 2',
+      city: 'Addis Ababa',
+      country: 'Ethiopia',
+      certifyAccuracy: true,
+      agreePolicies: true,
+      digitalSignature: 'Kebede Tadesse',
     });
     expect(reg2Res.status).toBe(201);
 
@@ -378,10 +413,10 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
 
     // 9. Deactivate storekeeper -> cannot sign in or use API
     const deactSkRes = await request(app)
-      .post(`/api/v1/users/${skCreateRes.body.id}/deactivate`)
+      .post(`/api/v1/users/${skCreateRes.body.user.id}/deactivate`)
       .set('Cookie', ownerCookie);
     expect(deactSkRes.status).toBe(200);
-    expect(deactSkRes.body.active).toBe(false);
+    expect(deactSkRes.body.isActive).toBe(false);
 
     const skApiAfterDeact = await request(app).get('/api/v1/stock').set('Cookie', skCookie);
     expect(skApiAfterDeact.status).toBe(401);
@@ -389,10 +424,10 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
 
     const skLoginAfterDeact = await request(app).post('/api/v1/auth/login').send({
       email: 'store1@demo.invalid',
-      password: 'DemoPassword123!',
+      password: skCreateRes.body.temporaryPassword,
     });
-    expect(skLoginAfterDeact.status).toBe(401);
-    expect(skLoginAfterDeact.body.error.code).toBe('UNAUTHENTICATED');
+    expect(skLoginAfterDeact.status).toBe(403);
+    expect(skLoginAfterDeact.body.error.code).toBe('FORBIDDEN');
 
     // Save sanitized samples to backend/docs/api-samples.json
     const samplesPath = resolve(process.cwd(), 'docs/api-samples.json');

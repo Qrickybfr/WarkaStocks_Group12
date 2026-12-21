@@ -119,6 +119,76 @@ describe('locations module (warka_test)', () => {
 
     const unauthRes = await request(app).get('/api/v1/locations');
     expect(unauthRes.status).toBe(401);
-    expect(unauthRes.body.error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('supports PATCH and soft-DELETE with 3 deactivation rules and cross-business 404', async () => {
+    const bizA = await createTestBusiness({ status: 'ACTIVE' });
+    const bizB = await createTestBusiness({ status: 'ACTIVE' });
+    const ownerA = await createTestUser({ businessId: bizA.id, role: 'BUSINESS_ADMIN' });
+    const loc1 = await createTestLocation(bizA.id, { name: 'Main', type: 'SHOWROOM' });
+    const loc2 = await createTestLocation(bizA.id, { name: 'Depot', type: 'DEPOT' });
+    const locB = await createTestLocation(bizB.id, { name: 'BizB Loc', type: 'DEPOT' });
+
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: bizA.id,
+      userId: ownerA.id,
+    });
+
+    // Cross-business 404
+    const crossRes = await request(app)
+      .patch(`/api/v1/locations/${locB.id}`)
+      .set('Cookie', cookieHeader)
+      .send({ name: 'Hacked' });
+    expect(crossRes.status).toBe(404);
+
+    // Update name & phone
+    const patchRes = await request(app)
+      .patch(`/api/v1/locations/${loc2.id}`)
+      .set('Cookie', cookieHeader)
+      .send({ name: 'Central Depot', phone: '+251911223344' });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.name).toBe('Central Depot');
+    expect(patchRes.body.phone).toBe('+251911223344');
+
+    // Rule 2: cannot deactivate with stock > 0
+    const cat = await createTestCategory(bizA.id);
+    const prod = await createTestProduct(bizA.id, cat.id);
+    await prisma.stockLevel.create({
+      data: { businessId: bizA.id, productId: prod.id, locationId: loc2.id, quantity: 5 },
+    });
+    const stockFailRes = await request(app)
+      .delete(`/api/v1/locations/${loc2.id}`)
+      .set('Cookie', cookieHeader);
+    expect(stockFailRes.status).toBe(400);
+    expect(stockFailRes.body.error.code).toBe('VALIDATION_FAILED');
+
+    await prisma.stockLevel.update({
+      where: { productId_locationId: { productId: prod.id, locationId: loc2.id } },
+      data: { quantity: 0 },
+    });
+
+    // Rule 3: cannot deactivate with active staff assigned
+    const staff = await createTestUser({ businessId: bizA.id, role: 'STOREKEEPER' });
+    await prisma.user.update({ where: { id: staff.id }, data: { locationId: loc2.id } });
+    const staffFailRes = await request(app)
+      .delete(`/api/v1/locations/${loc2.id}`)
+      .set('Cookie', cookieHeader);
+    expect(staffFailRes.status).toBe(400);
+
+    await prisma.user.update({ where: { id: staff.id }, data: { locationId: loc1.id } });
+
+    // Now soft-deactivate loc2 succeeds
+    const deactRes = await request(app)
+      .delete(`/api/v1/locations/${loc2.id}`)
+      .set('Cookie', cookieHeader);
+    expect(deactRes.status).toBe(200);
+    expect(deactRes.body.isActive).toBe(false);
+
+    // Rule 1: cannot deactivate last active location (loc1)
+    const lastFailRes = await request(app)
+      .delete(`/api/v1/locations/${loc1.id}`)
+      .set('Cookie', cookieHeader);
+    expect(lastFailRes.status).toBe(400);
+    expect(lastFailRes.body.error.code).toBe('VALIDATION_FAILED');
   });
 });

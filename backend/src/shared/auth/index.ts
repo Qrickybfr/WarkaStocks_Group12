@@ -7,5 +7,5 @@ export {
   verifySession,
   type SessionPayload,
 } from './session';
-export { requireAuth } from './middleware';
+export { createRequireAuth, requireAuth } from './middleware';
 

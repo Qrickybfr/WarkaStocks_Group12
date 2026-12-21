@@ -6,7 +6,7 @@ export const listStockQuerySchema = z.object({
   productId: z.string().trim().min(1).optional(),
   search: z.string().trim().optional(),
   page: z.coerce.number().int().positive().optional(),
-  pageSize: z.coerce.number().int().positive().max(100).optional(),
+  pageSize: z.coerce.number().int().positive().max(500).optional(),
 });
 
 export const listMovementsQuerySchema = z.object({
@@ -16,7 +16,7 @@ export const listMovementsQuerySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   page: z.coerce.number().int().positive().optional(),
-  pageSize: z.coerce.number().int().positive().max(100).optional(),
+  pageSize: z.coerce.number().int().positive().max(500).optional(),
 });
 
 export const transferStockSchema = z.object({
@@ -31,30 +31,23 @@ export const adjustStockSchema = z
   .object({
     productId: z.string().min(1, 'Product is required'),
     locationId: z.string().min(1, 'Location is required'),
-    mode: z.enum(['SET_COUNT', 'DAMAGE', 'CORRECTION']),
-    value: z.coerce.number().int('Value must be an integer'),
+    type: z.enum(['COUNT', 'DAMAGE']),
+    quantity: z.coerce.number().int('Quantity must be an integer'),
     reason: z.string().trim().min(1, 'Reason is required'),
   })
   .superRefine((data, ctx) => {
-    if (data.mode === 'SET_COUNT' && data.value < 0) {
+    if (data.type === 'COUNT' && data.quantity < 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['value'],
-        message: 'SET_COUNT value must be >= 0',
+        path: ['quantity'],
+        message: 'COUNT quantity must be >= 0',
       });
     }
-    if (data.mode === 'DAMAGE' && data.value <= 0) {
+    if (data.type === 'DAMAGE' && data.quantity <= 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['value'],
-        message: 'DAMAGE value must be > 0',
-      });
-    }
-    if (data.mode === 'CORRECTION' && data.value === 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['value'],
-        message: 'CORRECTION value cannot be 0',
+        path: ['quantity'],
+        message: 'DAMAGE quantity must be > 0',
       });
     }
   });
@@ -85,8 +78,8 @@ export interface StockMovementDTO {
   locationId: string;
   locationName: string;
   type: MovementType;
-  amount: number;
-  reason: string | null;
+  quantity: number;
+  note: string | null;
   userId: string;
   userName: string;
   createdAt: string;
@@ -104,7 +97,7 @@ export interface StockTransferResultDTO {
 export interface StockAdjustResultDTO {
   productId: string;
   locationId: string;
-  mode: 'SET_COUNT' | 'DAMAGE' | 'CORRECTION';
+  type: 'COUNT' | 'DAMAGE';
   delta: number;
   quantity: number;
 }

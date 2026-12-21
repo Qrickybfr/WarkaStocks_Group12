@@ -45,3 +45,20 @@ Multi-tenant inventory and order management API for small businesses in Ethiopia
 - `npm run db:migrate` — Run Prisma migrations (`prisma migrate dev`)
 - `npm run db:seed` — Run Prisma seed (`tsx prisma/seed.ts`)
 
+
+## Environment Variables
+
+- `DATABASE_URL` — PostgreSQL connection string for development/production
+- `TEST_DATABASE_URL` — PostgreSQL connection string for Vitest (`warka_test`)
+- `JWT_SECRET` — JWT signing secret (at least 32 characters in `production`)
+- `COOKIE_SECRET` — Cookie parser secret (at least 32 characters in `production`)
+- `FRONTEND_ORIGIN` — Allowed CORS origin
+- `PORT` — HTTP port (default `4000`)
+- `NODE_ENV` — `development`, `test`, or `production`
+- `TRUST_PROXY` — Express `trust proxy` hop count (default `0`, set `1` behind a reverse proxy)
+- `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` — General per-IP rate limit (default `60000` ms / `300`)
+- `AUTH_RATE_LIMIT_WINDOW_MS` / `AUTH_RATE_LIMIT_MAX` — Auth login/register rate limit (default `900000` ms / `10`)
+- `PG_POOL_MAX` — Max `pg` pool connections (default `20`)
+- `PG_IDLE_TIMEOUT_MS` — `pg` pool idle timeout in ms (default `30000`)
+- `PG_CONNECTION_TIMEOUT_MS` — `pg` pool connection timeout in ms (default `5000`)
+- `PG_STATEMENT_TIMEOUT_MS` — PostgreSQL `statement_timeout` in ms (default `15000`)

@@ -1,5 +1,6 @@
 import cookieParser from 'cookie-parser';
 import express from 'express';
+import { SignJWT } from 'jose';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -145,6 +146,18 @@ describe('auth', () => {
       userId: 'super-1',
       role: 'SUPER_ADMIN',
     });
+
+    // 5. Expired JWT -> 401 SESSION_EXPIRED
+    const expiredToken = await new SignJWT({ businessId: 'biz-1', role: 'BUSINESS_ADMIN' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('user-1')
+      .setExpirationTime(Math.floor(Date.now() / 1000) - 60)
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET));
+    const expiredRes = await request(app)
+      .get('/protected')
+      .set('Cookie', `${SESSION_COOKIE_NAME}=${expiredToken}`);
+    expect(expiredRes.status).toBe(401);
+    expect(expiredRes.body.error.code).toBe('SESSION_EXPIRED');
   });
 });
 

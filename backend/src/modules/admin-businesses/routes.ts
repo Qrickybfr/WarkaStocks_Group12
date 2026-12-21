@@ -6,8 +6,19 @@ import { businessIdParamsSchema, listBusinessesQuerySchema } from './schema';
 import * as adminBusinessesService from './service';
 
 export const adminBusinessesRouter = Router();
+export const adminDashboardRouter = Router();
 
 adminBusinessesRouter.use(requireAuth, requirePermission('admin:businesses'));
+adminDashboardRouter.use(requireAuth, requirePermission('admin:businesses'));
+
+adminDashboardRouter.get('/dashboard', async (req, res, next) => {
+  try {
+    const result = await adminBusinessesService.getAdminDashboard(req.ctx!);
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
 
 adminBusinessesRouter.get(
   '/',
