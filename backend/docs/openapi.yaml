@@ -1,0 +1,678 @@
+openapi: 3.0.3
+info:
+  title: Warka Stocks API
+  version: 1.0.0
+  description: Multi-tenant inventory and order management API for small businesses in Ethiopia.
+servers:
+  - url: /api/v1
+paths:
+  /auth/login:
+    post:
+      summary: Sign in with email and password
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Authenticated; sets httpOnly ws_session cookie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '400':
+          description: Validation failed (VALIDATION_FAILED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Wrong email or password (UNAUTHENTICATED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Business is PENDING, SUSPENDED, or REJECTED (BUSINESS_NOT_ACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/logout:
+    post:
+      summary: Clear the ws_session cookie
+      tags: [Auth]
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /auth/me:
+    get:
+      summary: Get current authenticated user, business, and permissions
+      tags: [Auth]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Current session context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          description: Missing or invalid session (UNAUTHENTICATED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Business is not active (BUSINESS_NOT_ACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/register-business:
+    post:
+      summary: Register a new business (PENDING) and owner user (BUSINESS_ADMIN)
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [businessName, ownerName, email, password]
+              properties:
+                businessName:
+                  type: string
+                ownerName:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 10
+      responses:
+        '201':
+          description: Business registered in PENDING status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  business:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      status: { type: string, enum: [PENDING] }
+                      createdAt: { type: string, format: date-time }
+                  user:
+                    $ref: '#/components/schemas/AuthUser'
+        '400':
+          description: Validation failed (VALIDATION_FAILED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email already registered (DUPLICATE_EMAIL)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /categories:
+    get:
+      summary: List categories for the business
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated categories
+        '401':
+          description: Unauthenticated
+    post:
+      summary: Create a category
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '201':
+          description: Created category
+        '403':
+          description: Forbidden
+        '409':
+          description: Duplicate category name
+  /products:
+    get:
+      summary: List products with category name, total quantity, and per-location stock
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: categoryId
+          schema: { type: string }
+        - in: query
+          name: lowStock
+          schema: { type: string, enum: ['true', 'false'] }
+        - in: query
+          name: active
+          schema: { type: string, enum: ['true', 'false'] }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated products
+    post:
+      summary: Create a product and zero stock levels for all locations
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, name, categoryId, unit, price, costPrice]
+              properties:
+                sku: { type: string }
+                name: { type: string }
+                categoryId: { type: string }
+                unit: { type: string }
+                price: { type: string }
+                costPrice: { type: string }
+                reorderPoint: { type: integer, minimum: 0 }
+                deliveryTimeDays: { type: integer, minimum: 0 }
+      responses:
+        '201':
+          description: Created product
+        '403':
+          description: Forbidden
+        '404':
+          description: Category not found
+        '409':
+          description: Duplicate SKU (DUPLICATE_SKU)
+  /products/{id}:
+    patch:
+      summary: Update a product
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Updated product
+        '403':
+          description: Forbidden
+        '404':
+          description: Product or category not found
+        '409':
+          description: Duplicate SKU (DUPLICATE_SKU)
+  /products/{id}/deactivate:
+    post:
+      summary: Deactivate a product
+      tags: [Products]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deactivated product
+        '403':
+          description: Forbidden
+        '404':
+          description: Product not found
+  /stock:
+    get:
+      summary: List products with stock quantities side by side across locations
+      tags: [Stock]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: locationId
+          schema: { type: string }
+        - in: query
+          name: productId
+          schema: { type: string }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated stock levels
+        '404':
+          description: Location not found
+  /stock/movements:
+    get:
+      summary: List stock movements newest first with user name
+      tags: [Stock]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: productId
+          schema: { type: string }
+        - in: query
+          name: locationId
+          schema: { type: string }
+        - in: query
+          name: type
+          schema: { type: string }
+        - in: query
+          name: from
+          schema: { type: string, format: date-time }
+        - in: query
+          name: to
+          schema: { type: string, format: date-time }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated stock movements
+        '403':
+          description: Forbidden (not for SALES_REP)
+  /stock/transfer:
+    post:
+      summary: Transfer stock between two locations in one transaction
+      tags: [Stock]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, fromLocationId, toLocationId, quantity]
+              properties:
+                productId: { type: string }
+                fromLocationId: { type: string }
+                toLocationId: { type: string }
+                quantity: { type: integer, minimum: 1 }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Transfer completed
+        '400':
+          description: Same location (SAME_LOCATION) or validation failed
+        '403':
+          description: Forbidden
+        '404':
+          description: Product or location not found
+        '409':
+          description: Insufficient stock (INSUFFICIENT_STOCK)
+  /stock/adjust:
+    post:
+      summary: Adjust stock count, damage, or correction in one transaction
+      tags: [Stock]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, locationId, mode, value, reason]
+              properties:
+                productId: { type: string }
+                locationId: { type: string }
+                mode: { type: string, enum: [SET_COUNT, DAMAGE, CORRECTION] }
+                value: { type: integer }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Adjustment completed
+        '400':
+          description: Validation failed
+        '403':
+          description: Forbidden
+        '404':
+          description: Product or location not found
+        '409':
+          description: Insufficient stock (INSUFFICIENT_STOCK)
+  /admin/businesses:
+    get:
+      summary: List businesses with owner name and email (SUPER_ADMIN only)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [PENDING, ACTIVE, SUSPENDED, REJECTED] }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated businesses
+        '403':
+          description: Forbidden (SUPER_ADMIN only)
+  /admin/businesses/{id}/approve:
+    post:
+      summary: Approve a PENDING business (PENDING -> ACTIVE)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Approved business
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /admin/businesses/{id}/reject:
+    post:
+      summary: Reject a PENDING business (PENDING -> REJECTED)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Rejected business
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /admin/businesses/{id}/suspend:
+    post:
+      summary: Suspend an ACTIVE business (ACTIVE -> SUSPENDED)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Suspended business
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /admin/businesses/{id}/reactivate:
+    post:
+      summary: Reactivate a SUSPENDED business (SUSPENDED -> ACTIVE)
+      tags: [AdminBusinesses]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Reactivated business
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /users:
+    get:
+      summary: List users in the current business (users:manage)
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated users (without passwordHash)
+        '403':
+          description: Forbidden
+    post:
+      summary: Create a STOREKEEPER or SALES_REP user in the current business
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+                role: { type: string, enum: [STOREKEEPER, SALES_REP] }
+      responses:
+        '201':
+          description: Created user
+        '400':
+          description: Validation failed
+        '403':
+          description: Forbidden
+        '409':
+          description: Duplicate email (DUPLICATE_EMAIL)
+  /users/{id}:
+    patch:
+      summary: Update user name and/or role (STOREKEEPER or SALES_REP, not self or owner)
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                role: { type: string, enum: [STOREKEEPER, SALES_REP] }
+      responses:
+        '200':
+          description: Updated user
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+  /users/{id}/deactivate:
+    post:
+      summary: Deactivate a user (not self)
+      tags: [Users]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deactivated user
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+  /locations:
+    get:
+      summary: List locations in the current business
+      tags: [Locations]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Paginated locations
+    post:
+      summary: Create a location and initialize zero stock levels for all products (owner only)
+      tags: [Locations]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type]
+              properties:
+                name: { type: string }
+                type: { type: string, enum: [DEPOT, SHOWROOM] }
+                address: { type: string }
+      responses:
+        '201':
+          description: Created location
+        '403':
+          description: Forbidden
+        '409':
+          description: Duplicate location name (VALIDATION_FAILED)
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ws_session
+  schemas:
+    AuthUser:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [SUPER_ADMIN, BUSINESS_ADMIN, STOREKEEPER, SALES_REP] }
+        businessId: { type: string, nullable: true }
+    BusinessSummary:
+      type: object
+      nullable: true
+      properties:
+        id: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [PENDING, ACTIVE, SUSPENDED, REJECTED] }
+    AuthSessionResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        role:
+          type: string
+          enum: [SUPER_ADMIN, BUSINESS_ADMIN, STOREKEEPER, SALES_REP]
+        business:
+          $ref: '#/components/schemas/BusinessSummary'
+        permissions:
+          type: array
+          items:
+            type: string
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+

@@ -1,5 +1,12 @@
+/**
+ * routes.ts — Express router for this module.
+ * Routes only authenticate, check permissions, validate inputs, extract
+ * tenantCtx(req), call service functions, and send HTTP responses. Never
+ * import Prisma here.
+ */
 import { Router } from 'express';
 import { requireAuth } from '../../shared/auth';
+import { tenantCtx } from '../../shared/context';
 import { requirePermission } from '../../shared/permissions';
 import { validate } from '../../shared/validate';
 import {
@@ -20,7 +27,7 @@ templateRouter.get(
   async (req, res, next) => {
     try {
       const result = await templateService.listItems(
-        req.ctx!,
+        tenantCtx(req),
         req.query as Record<string, unknown>
       );
       res.status(200).json(result);
@@ -36,7 +43,7 @@ templateRouter.get(
   validate({ params: templateIdParamsSchema }),
   async (req, res, next) => {
     try {
-      const result = await templateService.getItemById(req.ctx!, req.params.id);
+      const result = await templateService.getItemById(tenantCtx(req), req.params.id);
       res.status(200).json(result);
     } catch (err) {
       next(err);
@@ -50,11 +57,10 @@ templateRouter.post(
   validate({ body: createTemplateSchema }),
   async (req, res, next) => {
     try {
-      const result = await templateService.createItem(req.ctx!, req.body);
+      const result = await templateService.createItem(tenantCtx(req), req.body);
       res.status(201).json(result);
     } catch (err) {
       next(err);
     }
   }
 );
-

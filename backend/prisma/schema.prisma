@@ -71,6 +71,7 @@ model Business {
   purchaseOrderItems PurchaseOrderItem[]
   auditLogs          AuditLog[]
   idempotencyKeys    IdempotencyKey[]
+  counters           Counter[]
 }
 
 model User {
@@ -148,6 +149,7 @@ model Product {
 
   @@unique([businessId, sku])
   @@index([businessId])
+  @@index([businessId, active])
   @@index([categoryId])
 }
 
@@ -186,6 +188,8 @@ model StockMovement {
   user     User     @relation(fields: [userId], references: [id])
 
   @@index([businessId])
+  @@index([businessId, productId, createdAt(sort: Desc)])
+  @@index([businessId, createdAt(sort: Desc)])
   @@index([productId])
   @@index([locationId])
   @@index([userId])
@@ -205,6 +209,8 @@ model Customer {
   salesOrders SalesOrder[]
 
   @@index([businessId])
+  @@index([businessId, name])
+  @@index([businessId, phone])
 }
 
 model SalesOrder {
@@ -225,6 +231,9 @@ model SalesOrder {
 
   @@unique([businessId, orderNumber])
   @@index([businessId])
+  @@index([businessId, status, createdAt(sort: Desc)])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([businessId, customerId, createdAt(sort: Desc)])
   @@index([customerId])
   @@index([createdBy])
 }
@@ -278,6 +287,7 @@ model PurchaseOrder {
 
   @@unique([businessId, poNumber])
   @@index([businessId])
+  @@index([businessId, status, createdAt(sort: Desc)])
   @@index([supplierId])
 }
 
@@ -312,6 +322,7 @@ model AuditLog {
   user     User      @relation(fields: [userId], references: [id])
 
   @@index([businessId])
+  @@index([businessId, createdAt(sort: Desc)])
   @@index([userId])
 }
 
@@ -330,4 +341,16 @@ model IdempotencyKey {
   @@unique([businessId, key, endpoint])
   @@index([businessId])
   @@index([userId])
+}
+
+model Counter {
+  id         String @id @default(cuid())
+  businessId String
+  name       String
+  value      Int    @default(0)
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@unique([businessId, name])
+  @@index([businessId])
 }
