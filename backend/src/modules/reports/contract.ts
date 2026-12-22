@@ -10,6 +10,7 @@ export type M8ErrorCode =
   | 'FORBIDDEN'
   | 'VALIDATION_FAILED'
   | 'BUSINESS_NOT_ACTIVE'
+  | 'NOT_FOUND'
   | 'INTERNAL_SERVER_ERROR';
 
 export interface ErrorResponse {
@@ -33,50 +34,121 @@ export interface SalesReportRow {
   createdAt: string;
 }
 
+export interface SalesReportDailyRow {
+  date: string;
+  total: string;
+  orders: number;
+}
+
+export interface SalesReportTopProduct {
+  productId: string;
+  name: string;
+  sku: string;
+  units: number;
+  revenue: string;
+}
+
+export interface SalesReportOrderRow {
+  orderId: string;
+  orderNo: string;
+  customerName: string;
+  date: string;
+  units: number;
+  total: string;
+}
+
 export interface SalesReportSummary {
   /** Exact two-decimal ETB string across ALL matching rows in the filtered range. */
   totalSales: string;
   orderCount: number;
+  averageOrder: string;
+  unitsSold: number;
 }
 
 export interface SalesReportResponse {
-  items: SalesReportRow[];
-  page: number;
-  pageSize: number;
-  total: number;
   summary: SalesReportSummary;
+  daily: SalesReportDailyRow[];
+  topProducts: SalesReportTopProduct[];
+  orders: SalesReportOrderRow[];
+}
+
+export interface StockReportLocationRow {
+  locationId: string;
+  locationName: string;
+  units: number;
 }
 
 export interface StockReportRow {
   productId: string;
-  sku: string;
   name: string;
-  locationId: string;
+  sku: string;
   locationName: string;
-  /** Per-location quantity at `locationId`. */
   quantity: number;
   reorderPoint: number;
-  /** Product-total-based flag: true when SUM(quantity across all locations) <= reorderPoint. */
-  lowStock: boolean;
+  costPrice: string;
+}
+
+export interface StockReportSummary {
+  productCount: number;
+  totalUnits: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  stockValueAtCost: string;
 }
 
 export interface StockReportResponse {
-  items: StockReportRow[];
-  page: number;
-  pageSize: number;
-  total: number;
+  summary: StockReportSummary;
+  byLocation: StockReportLocationRow[];
+  rows: StockReportRow[];
+}
+
+export interface BusinessReportDailyPoint {
+  date: string;
+  label: string;
+  fullDate: string;
+  sales: number;
+  purchases: number;
+  salesFormatted: string;
+  purchasesFormatted: string;
+}
+
+export interface BusinessReportBranchRow {
+  locationId: string;
+  branchName: string;
+  orders: number;
+  sales: string;
+  purchasesReceived: string;
+  unitsInStock: number;
+  stockValue: string;
+  lowOrOutCount: number;
+}
+
+export interface BusinessReportResponse {
+  summary: {
+    totalSales: string;
+    orderCount: number;
+    purchasesReceived: string;
+    stockValueAtCost: string;
+    unitsInStock: number;
+    lowOrOutCount: number;
+  };
+  daily: BusinessReportDailyPoint[];
+  rows: BusinessReportBranchRow[];
+  total: BusinessReportBranchRow;
+  hasActivity: boolean;
 }
 
 export interface StockReportQueryParams {
-  /** `YYYY-MM-DD` (Addis Ababa UTC+3 day) or ISO 8601 datetime with offset (validated only). */
   from?: string;
-  /** `YYYY-MM-DD` or ISO 8601 datetime with offset (validated only). */
   to?: string;
-  page?: number;
-  pageSize?: number;
+  locationId?: string;
 }
 
 export interface SalesReportQueryParams extends StockReportQueryParams {
-  /** Optional status filter. Defaults to `REVENUE_STATUSES` (`['COMPLETED']`). */
   status?: OrderStatus;
+}
+
+export interface BusinessReportQueryParams {
+  days?: 7 | 30 | 90;
+  locationId?: string;
 }

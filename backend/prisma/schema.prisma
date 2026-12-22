@@ -141,6 +141,7 @@ model User {
   passwordHash          String
   name                  String
   role                  Role
+  roles                 Role[]    @default([])
   active                Boolean   @default(true)
   mustChangePassword    Boolean   @default(false)
   tempPasswordExpiresAt DateTime?
@@ -221,6 +222,7 @@ model Location {
   users          User[]
   stockLevels    StockLevel[]
   stockMovements StockMovement[]
+  purchaseOrders PurchaseOrder[]
 
   @@index([businessId])
 }
@@ -392,18 +394,23 @@ model PurchaseOrder {
   businessId   String
   poNumber     String
   supplierId   String
+  locationId   String?
   status       POStatus  @default(DRAFT)
   expectedDate DateTime?
+  issuedAt     DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   business Business            @relation(fields: [businessId], references: [id])
   supplier Supplier            @relation(fields: [supplierId], references: [id])
+  location Location?           @relation(fields: [locationId], references: [id])
   items    PurchaseOrderItem[]
 
   @@unique([businessId, poNumber])
   @@index([businessId])
   @@index([businessId, status, createdAt(sort: Desc)])
+  @@index([businessId, locationId, createdAt(sort: Desc)])
+  @@index([businessId, issuedAt(sort: Desc)])
   @@index([supplierId])
 }
 

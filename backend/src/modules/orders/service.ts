@@ -116,9 +116,9 @@ export async function createOrder(
 
   const actor = await prisma.user.findUnique({
     where: { id: ctx.userId },
-    select: { role: true, locationId: true },
+    select: { locationId: true },
   });
-  if (actor && actor.role === 'SALES_REP' && actor.locationId && actor.locationId !== input.locationId) {
+  if (ctx.role === 'SALES_REP' && actor?.locationId && actor.locationId !== input.locationId) {
     throw new AppError(
       ERROR_CODES.FORBIDDEN,
       403,

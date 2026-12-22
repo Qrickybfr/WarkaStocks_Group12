@@ -1,8 +1,30 @@
+import type { Role } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
 import '../context';
 import { prisma } from '../db';
 import { AppError, ERROR_CODES } from '../errors';
 import { SESSION_COOKIE_NAME, verifySession } from './session';
+
+function isActiveRoleAllowed(
+  primaryRole: Role,
+  assignedRoles: Role[],
+  activeRole: Role
+): boolean {
+  if (primaryRole === 'SUPER_ADMIN') {
+    return activeRole === 'SUPER_ADMIN';
+  }
+  if (primaryRole === 'BUSINESS_ADMIN') {
+    return (
+      activeRole === 'BUSINESS_ADMIN' ||
+      activeRole === 'STOREKEEPER' ||
+      activeRole === 'SALES_REP'
+    );
+  }
+  if (Array.isArray(assignedRoles) && assignedRoles.length > 0) {
+    return assignedRoles.includes(activeRole);
+  }
+  return primaryRole === activeRole;
+}
 
 export function createRequireAuth(options?: {
   allowPending?: boolean;
@@ -38,6 +60,7 @@ export function createRequireAuth(options?: {
           id: true,
           businessId: true,
           role: true,
+          roles: true,
           active: true,
           mustChangePassword: true,
           sessionsValidAfter: true,
@@ -74,16 +97,18 @@ export function createRequireAuth(options?: {
         }
       }
 
-      const effectiveRole =
-        user.role === 'BUSINESS_ADMIN' &&
-        (session.role === 'STOREKEEPER' || session.role === 'SALES_REP')
-          ? session.role
-          : user.role;
+      if (!isActiveRoleAllowed(user.role, user.roles, session.role)) {
+        throw new AppError(
+          ERROR_CODES.UNAUTHENTICATED,
+          401,
+          'Session role is no longer valid'
+        );
+      }
 
       req.ctx = {
         businessId: user.businessId,
         userId: user.id,
-        role: effectiveRole,
+        role: session.role,
       };
 
       next();

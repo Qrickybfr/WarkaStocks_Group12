@@ -714,6 +714,30 @@ paths:
           description: Password changed and mustChangePassword cleared
         '400':
           description: VALIDATION_FAILED
+  /api/v1/auth/switch-role:
+    post:
+      summary: Switch active role for the current session (re-issues ws_session and writes audit row)
+      tags: [Auth]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [BUSINESS_ADMIN, STOREKEEPER, SALES_REP]
+      responses:
+        '200':
+          description: Updated session with new active role and permissions
+        '401':
+          description: Unauthenticated or session role no longer valid
+        '403':
+          description: Requested role is not assigned to this user
   /api/v1/auth/password-reset-requests:
     post:
       summary: Submit owner password reset request (public, always returns 202)
@@ -1440,6 +1464,199 @@ paths:
           description: Validation failed (invalid ranges or > 100 holidays)
         '403':
           description: Forbidden for non-owner roles
+  /api/v1/orders:
+    post:
+      summary: Create a sales order (orders:create — BUSINESS_ADMIN or SALES_REP)
+      description: |
+        Requires an Idempotency-Key header. A SALES_REP with an assigned locationId
+        may only create orders in that branch (403 FORBIDDEN otherwise). A SALES_REP
+        with locationId: null (no branch assigned) is allowed on any active branch
+        of the business.
+      tags: [Orders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      responses:
+        '201':
+          description: Created CONFIRMED sales order
+        '403':
+          description: Forbidden for other roles or SALES_REP creating in another branch
+        '409':
+          description: INSUFFICIENT_STOCK
+  /api/v1/suppliers:
+    get:
+      summary: List suppliers (suppliers:manage — BUSINESS_ADMIN only)
+      tags: [Suppliers]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Paginated suppliers list
+    post:
+      summary: Create supplier (suppliers:manage — BUSINESS_ADMIN only)
+      tags: [Suppliers]
+      security:
+        - cookieAuth: []
+      responses:
+        '201':
+          description: Created supplier
+  /api/v1/purchase-orders:
+    get:
+      summary: List purchase orders (po:read — BUSINESS_ADMIN or STOREKEEPER scoped to branch)
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [DRAFT, ISSUED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED] }
+        - in: query
+          name: supplierId
+          schema: { type: string }
+        - in: query
+          name: locationId
+          schema: { type: string }
+      responses:
+        '200':
+          description: Paginated purchase orders with locationId, locationName, and items
+    post:
+      summary: Create DRAFT purchase order (po:manage — BUSINESS_ADMIN only)
+      description: |
+        locationId is required for multi-branch businesses and defaults to the single
+        active location in single-branch businesses.
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      responses:
+        '201':
+          description: Created DRAFT purchase order
+  /api/v1/purchase-orders/{id}:
+    get:
+      summary: Get purchase order detail (po:read — STOREKEEPER gets 404 for other branches)
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Purchase order detail
+        '404':
+          description: Not found
+    patch:
+      summary: Edit DRAFT purchase order (po:manage — BUSINESS_ADMIN only)
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Updated purchase order
+  /api/v1/purchase-orders/{id}/issue:
+    post:
+      summary: Issue DRAFT purchase order and set issuedAt (po:manage — BUSINESS_ADMIN only)
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Issued purchase order
+  /api/v1/purchase-orders/{id}/receive:
+    post:
+      summary: Receive items into PO destination branch (po:receive — STOREKEEPER gets 403 for other branches)
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Updated purchase order (PARTIALLY_RECEIVED or RECEIVED)
+        '403':
+          description: Forbidden for other roles or STOREKEEPER receiving another branch PO
+  /api/v1/purchase-orders/{id}/cancel:
+    post:
+      summary: Cancel DRAFT/ISSUED purchase order (po:manage — BUSINESS_ADMIN only)
+      tags: [PurchaseOrders]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Cancelled purchase order
+  /api/v1/dashboard/summary:
+    get:
+      summary: Get dashboard summary (Owner gets OwnerDashboardSummary; Storekeeper gets StockOnlyDashboardSummary)
+      tags: [Dashboard]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string }
+        - in: query
+          name: to
+          schema: { type: string }
+        - in: query
+          name: locationId
+          schema: { type: string }
+      responses:
+        '200':
+          description: Dashboard summary shaped for the active role
+  /api/v1/reports/sales:
+    get:
+      summary: Sales report (reports:read — BUSINESS_ADMIN only)
+      tags: [Reports]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string }
+        - in: query
+          name: to
+          schema: { type: string }
+        - in: query
+          name: locationId
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [PENDING, CONFIRMED, COMPLETED, CANCELLED] }
+      responses:
+        '200':
+          description: SalesReportData ({ summary, daily, topProducts, orders })
+  /api/v1/reports/stock:
+    get:
+      summary: Stock snapshot report (reports:stock — BUSINESS_ADMIN or STOREKEEPER)
+      tags: [Reports]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: locationId
+          schema: { type: string }
+      responses:
+        '200':
+          description: StockReportData ({ summary, byLocation, rows })
+  /api/v1/reports/business:
+    get:
+      summary: Business overview report with sales vs purchases series (reports:read — BUSINESS_ADMIN only)
+      tags: [Reports]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: days
+          schema: { type: integer, enum: [7, 30, 90] }
+        - in: query
+          name: locationId
+          schema: { type: string }
+      responses:
+        '200':
+          description: BusinessReportData ({ summary, daily, rows, total, hasActivity })
 components:
   securitySchemes:
     cookieAuth:

@@ -18,6 +18,7 @@ vi.hoisted(() => {
 import {
   createTestBusiness,
   createTestCategory,
+  createTestLocation,
   createTestProduct,
   createTestUser,
   loginAs,
@@ -62,6 +63,7 @@ describe('auth module (warka_test)', () => {
       email: 'owner@mida.et',
       name: 'Abebe',
       role: 'BUSINESS_ADMIN',
+      roles: ['BUSINESS_ADMIN', 'STOREKEEPER', 'SALES_REP'],
       businessId: business.id,
       locationId: null,
       mustChangePassword: false,
@@ -665,5 +667,199 @@ describe('auth module (warka_test)', () => {
       .send({ email: 'forgot@resetshop.et', password: 'BrandNewPassword123!' });
     expect(expiredLogin.status).toBe(401);
     expect(expiredLogin.body.error.message).toBe('Temporary password expired, request a new one');
+  });
+
+  it('B13 role switching: single-role staff blocked, dual-role staff allowed, owner acting as staff scoped by activeRole, role removal invalidates token, all switches audited', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const loc1 = await createTestLocation(biz.id, { name: 'Depot A', type: 'DEPOT' });
+    const loc2 = await createTestLocation(biz.id, { name: 'Showroom B', type: 'SHOWROOM' });
+    const cat = await createTestCategory(biz.id);
+    const prod = await createTestProduct(biz.id, cat.id);
+
+    await prisma.stockLevel.createMany({
+      data: [
+        { businessId: biz.id, productId: prod.id, locationId: loc1.id, quantity: 20 },
+        { businessId: biz.id, productId: prod.id, locationId: loc2.id, quantity: 0 },
+      ],
+    });
+
+    const owner = await createTestUser({
+      businessId: biz.id,
+      email: 'owner-switch@shop.et',
+      password: 'Password123!',
+      role: 'BUSINESS_ADMIN',
+    });
+
+    const storeOnly = await createTestUser({
+      businessId: biz.id,
+      email: 'store-only@shop.et',
+      password: 'Password123!',
+      role: 'STOREKEEPER',
+      roles: ['STOREKEEPER'],
+    });
+
+    const ownerLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'owner-switch@shop.et', password: 'Password123!' });
+    expect(ownerLogin.status).toBe(200);
+    const ownerCookie = ownerLogin.headers['set-cookie'][0].split(';')[0];
+
+    // 1. STOREKEEPER-only cannot switch to SALES_REP or BUSINESS_ADMIN
+    const skLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'store-only@shop.et', password: 'Password123!' });
+    expect(skLogin.status).toBe(200);
+    const skCookie = skLogin.headers['set-cookie'][0].split(';')[0];
+
+    const skToSales = await request(app)
+      .post('/api/v1/auth/switch-role')
+      .set('Cookie', skCookie)
+      .send({ role: 'SALES_REP' });
+    expect(skToSales.status).toBe(403);
+    expect(skToSales.body.error.code).toBe('FORBIDDEN');
+
+    const skToOwner = await request(app)
+      .post('/api/v1/auth/switch-role')
+      .set('Cookie', skCookie)
+      .send({ role: 'BUSINESS_ADMIN' });
+    expect(skToOwner.status).toBe(403);
+    expect(skToOwner.body.error.code).toBe('FORBIDDEN');
+
+    // 2. Owner creates a dual-role staff user via POST /api/v1/users with roles: ['STOREKEEPER', 'SALES_REP']
+    const createDualRes = await request(app)
+      .post('/api/v1/users')
+      .set('Cookie', ownerCookie)
+      .send({
+        name: 'Dual Staff',
+        email: 'dual@shop.et',
+        roles: ['STOREKEEPER', 'SALES_REP'],
+        locationId: loc1.id,
+      });
+    expect(createDualRes.status).toBe(201);
+    expect(createDualRes.body.user.roles).toEqual(['STOREKEEPER', 'SALES_REP']);
+    const dualUserId = createDualRes.body.user.id as string;
+
+    // Complete temp password change for dual user
+    await request(app)
+      .post('/api/v1/auth/change-temp-password')
+      .send({
+        email: 'dual@shop.et',
+        currentTempPassword: createDualRes.body.temporaryPassword,
+        newPassword: 'DualPassword123!',
+      })
+      .expect(200);
+
+    // Dual-role user logs in as STOREKEEPER and switches to SALES_REP
+    const dualLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'dual@shop.et', password: 'DualPassword123!' });
+    expect(dualLogin.status).toBe(200);
+    expect(dualLogin.body.role).toBe('STOREKEEPER');
+    const dualCookie1 = dualLogin.headers['set-cookie'][0].split(';')[0];
+
+    const dualSwitch = await request(app)
+      .post('/api/v1/auth/switch-role')
+      .set('Cookie', dualCookie1)
+      .send({ role: 'SALES_REP' });
+    expect(dualSwitch.status).toBe(200);
+    expect(dualSwitch.body.role).toBe('SALES_REP');
+    const dualSalesCookie = dualSwitch.headers['set-cookie'][0].split(';')[0];
+
+    // Switch audit row written with from -> to
+    const dualSwitchAudit = await prisma.auditLog.findFirst({
+      where: { userId: dualUserId, action: 'SWITCH_ROLE:STOREKEEPER->SALES_REP' },
+    });
+    expect(dualSwitchAudit).not.toBeNull();
+
+    // 3. Removing SALES_REP via PATCH /api/v1/users/:id immediately invalidates the active SALES_REP token
+    const removeRoleRes = await request(app)
+      .patch(`/api/v1/users/${dualUserId}`)
+      .set('Cookie', ownerCookie)
+      .send({ roles: ['STOREKEEPER'] });
+    expect(removeRoleRes.status).toBe(200);
+    expect(removeRoleRes.body.roles).toEqual(['STOREKEEPER']);
+
+    const invalidatedCall = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Cookie', dualSalesCookie);
+    expect(invalidatedCall.status).toBe(401);
+    expect(invalidatedCall.body.error.code).toBe('UNAUTHENTICATED');
+
+    // 4. Owner switches to STOREKEEPER: can transfer and adjust stock, cannot call owner-only endpoints
+    const ownerToSk = await request(app)
+      .post('/api/v1/auth/switch-role')
+      .set('Cookie', ownerCookie)
+      .send({ role: 'STOREKEEPER' });
+    expect(ownerToSk.status).toBe(200);
+    expect(ownerToSk.body.role).toBe('STOREKEEPER');
+    const ownerAsSkCookie = ownerToSk.headers['set-cookie'][0].split(';')[0];
+
+    const ownerSkAudit = await prisma.auditLog.findFirst({
+      where: { userId: owner.id, action: 'SWITCH_ROLE:BUSINESS_ADMIN->STOREKEEPER' },
+    });
+    expect(ownerSkAudit).not.toBeNull();
+
+    const transferRes = await request(app)
+      .post('/api/v1/stock/transfer')
+      .set('Cookie', ownerAsSkCookie)
+      .set('Idempotency-Key', 'idem-b13-transfer-1')
+      .send({
+        productId: prod.id,
+        fromLocationId: loc1.id,
+        toLocationId: loc2.id,
+        quantity: 5,
+      });
+    expect(transferRes.status).toBe(200);
+
+    const adjustRes = await request(app)
+      .post('/api/v1/stock/adjust')
+      .set('Cookie', ownerAsSkCookie)
+      .set('Idempotency-Key', 'idem-b13-adjust-1')
+      .send({
+        productId: prod.id,
+        locationId: loc1.id,
+        type: 'COUNT',
+        quantity: 12,
+        reason: 'Cycle count',
+      });
+    expect(adjustRes.status).toBe(200);
+
+    const ownerOnlyDenied = await request(app)
+      .get('/api/v1/users')
+      .set('Cookie', ownerAsSkCookie);
+    expect(ownerOnlyDenied.status).toBe(403);
+    expect(ownerOnlyDenied.body.error.code).toBe('FORBIDDEN');
+
+    const salesReportDeniedAsSk = await request(app)
+      .get('/api/v1/reports/sales')
+      .set('Cookie', ownerAsSkCookie);
+    expect(salesReportDeniedAsSk.status).toBe(403);
+
+    // 5. Owner switches to SALES_REP: cannot see sales or stock reports
+    const ownerToRep = await request(app)
+      .post('/api/v1/auth/switch-role')
+      .set('Cookie', ownerAsSkCookie)
+      .send({ role: 'SALES_REP' });
+    expect(ownerToRep.status).toBe(200);
+    expect(ownerToRep.body.role).toBe('SALES_REP');
+    const ownerAsRepCookie = ownerToRep.headers['set-cookie'][0].split(';')[0];
+
+    const ownerRepAudit = await prisma.auditLog.findFirst({
+      where: { userId: owner.id, action: 'SWITCH_ROLE:STOREKEEPER->SALES_REP' },
+    });
+    expect(ownerRepAudit).not.toBeNull();
+
+    const repSalesReportDenied = await request(app)
+      .get('/api/v1/reports/sales')
+      .set('Cookie', ownerAsRepCookie);
+    expect(repSalesReportDenied.status).toBe(403);
+
+    const repStockReportDenied = await request(app)
+      .get('/api/v1/reports/stock')
+      .set('Cookie', ownerAsRepCookie);
+    expect(repStockReportDenied.status).toBe(403);
+
+    // Ignore unused storeOnly warning
+    expect(storeOnly.id).toBeTruthy();
   });
 });

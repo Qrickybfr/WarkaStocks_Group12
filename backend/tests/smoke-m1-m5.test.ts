@@ -440,9 +440,119 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
     expect(skLoginAfterDeact.status).toBe(403);
     expect(skLoginAfterDeact.body.error.code).toBe('FORBIDDEN');
 
+    // 10. Phase 1-4 smoke flow: switch-role, settings, supplier, PO for branch, receive, order, dashboard & 3 reports
+    const targetBranchId = locListRes.body.items[0].id as string;
+    const targetProdId = products[0].id;
+
+    // Owner switches to STOREKEEPER and back to BUSINESS_ADMIN
+    const switchToSkRes = await request(app)
+      .post('/api/v1/auth/switch-role')
+      .set('Cookie', ownerCookie)
+      .send({ role: 'STOREKEEPER' });
+    expect(switchToSkRes.status).toBe(200);
+    expect(switchToSkRes.body.role).toBe('STOREKEEPER');
+    record('POST /api/v1/auth/switch-role (to STOREKEEPER)', switchToSkRes.status, switchToSkRes.body);
+    const ownerAsSkCookie = extractCookiePair(switchToSkRes.headers['set-cookie']);
+
+    const switchBackRes = await request(app)
+      .post('/api/v1/auth/switch-role')
+      .set('Cookie', ownerAsSkCookie)
+      .send({ role: 'BUSINESS_ADMIN' });
+    expect(switchBackRes.status).toBe(200);
+    expect(switchBackRes.body.role).toBe('BUSINESS_ADMIN');
+    const refreshedOwnerCookie = extractCookiePair(switchBackRes.headers['set-cookie']);
+
+    // Settings GET & PATCH
+    const settingsGetRes = await request(app)
+      .get('/api/v1/settings/inventory')
+      .set('Cookie', refreshedOwnerCookie);
+    expect(settingsGetRes.status).toBe(200);
+    record('GET /api/v1/settings/inventory', settingsGetRes.status, settingsGetRes.body);
+
+    // Supplier + PO for branch -> issue -> receive
+    const supCreateRes = await request(app)
+      .post('/api/v1/suppliers')
+      .set('Cookie', refreshedOwnerCookie)
+      .send({
+        name: 'Smoke Supplier',
+        phone: '+251911223344',
+        deliveryTimeDays: 3,
+      });
+    expect(supCreateRes.status).toBe(201);
+    record('POST /api/v1/suppliers', supCreateRes.status, supCreateRes.body);
+
+    const poCreateRes = await request(app)
+      .post('/api/v1/purchase-orders')
+      .set('Cookie', refreshedOwnerCookie)
+      .send({
+        supplierId: supCreateRes.body.id,
+        locationId: targetBranchId,
+        items: [{ productId: targetProdId, quantity: 10, unitCost: '50.00' }],
+      });
+    expect(poCreateRes.status).toBe(201);
+    record('POST /api/v1/purchase-orders', poCreateRes.status, poCreateRes.body);
+
+    const poIssueRes = await request(app)
+      .post(`/api/v1/purchase-orders/${poCreateRes.body.id}/issue`)
+      .set('Cookie', refreshedOwnerCookie);
+    expect(poIssueRes.status).toBe(200);
+
+    const poReceiveRes = await request(app)
+      .post(`/api/v1/purchase-orders/${poCreateRes.body.id}/receive`)
+      .set('Cookie', refreshedOwnerCookie)
+      .set('Idempotency-Key', 'smoke-po-receive-1')
+      .send({
+        items: [{ itemId: poCreateRes.body.items[0].id, quantity: 10 }],
+      });
+    expect(poReceiveRes.status).toBe(200);
+    record('POST /api/v1/purchase-orders/:id/receive', poReceiveRes.status, poReceiveRes.body);
+
+    // Create order & complete it
+    const orderCreateRes = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', refreshedOwnerCookie)
+      .set('Idempotency-Key', 'smoke-order-1')
+      .send({
+        locationId: targetBranchId,
+        items: [{ productId: targetProdId, quantity: 2 }],
+      });
+    expect(orderCreateRes.status).toBe(201);
+    record('POST /api/v1/orders', orderCreateRes.status, orderCreateRes.body);
+
+    const orderCompleteRes = await request(app)
+      .post(`/api/v1/orders/${orderCreateRes.body.id}/complete`)
+      .set('Cookie', refreshedOwnerCookie);
+    expect(orderCompleteRes.status).toBe(200);
+
+    // Dashboard & all 3 report endpoints
+    const dashRes = await request(app)
+      .get('/api/v1/dashboard/summary')
+      .set('Cookie', refreshedOwnerCookie);
+    expect(dashRes.status).toBe(200);
+    record('GET /api/v1/dashboard/summary', dashRes.status, dashRes.body);
+
+    const salesRepRes = await request(app)
+      .get('/api/v1/reports/sales')
+      .set('Cookie', refreshedOwnerCookie);
+    expect(salesRepRes.status).toBe(200);
+    record('GET /api/v1/reports/sales', salesRepRes.status, salesRepRes.body);
+
+    const stockRepRes = await request(app)
+      .get('/api/v1/reports/stock')
+      .set('Cookie', refreshedOwnerCookie);
+    expect(stockRepRes.status).toBe(200);
+    record('GET /api/v1/reports/stock', stockRepRes.status, stockRepRes.body);
+
+    const bizRepRes = await request(app)
+      .get('/api/v1/reports/business')
+      .query({ days: 30 })
+      .set('Cookie', refreshedOwnerCookie);
+    expect(bizRepRes.status).toBe(200);
+    record('GET /api/v1/reports/business', bizRepRes.status, bizRepRes.body);
+
     // Save sanitized samples to backend/docs/api-samples.json
     const samplesPath = resolve(process.cwd(), 'docs/api-samples.json');
     writeFileSync(samplesPath, JSON.stringify(samples, null, 2) + '\n', 'utf8');
-  }, 15_000);
+  }, 20_000);
 });
 

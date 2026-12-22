@@ -130,6 +130,7 @@ export const reportQuerySchema = z
   .object({
     from: dateParamSchema.optional(),
     to: dateParamSchema.optional(),
+    locationId: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().positive().optional(),
     pageSize: z.coerce.number().int().positive().max(100).optional(),
   })
@@ -144,6 +145,18 @@ export const salesReportQuerySchema = reportQuerySchema.and(
   })
 );
 
+export const businessReportQuerySchema = z.object({
+  days: z.coerce
+    .number()
+    .int()
+    .refine((n) => n === 7 || n === 30 || n === 90, {
+      message: 'days must be 7, 30, or 90',
+    })
+    .optional(),
+  locationId: z.string().trim().min(1).optional(),
+});
+
 export type DateRangeQuery = z.infer<typeof dateRangeQuerySchema>;
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
 export type SalesReportQuery = z.infer<typeof salesReportQuerySchema>;
+export type BusinessReportQuery = z.infer<typeof businessReportQuerySchema>;

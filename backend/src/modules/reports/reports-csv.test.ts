@@ -76,17 +76,17 @@ describe('M8 CSV exports', () => {
         'total',
         'createdAt',
       ]);
-      expect(rows.length - 1).toBe(jsonRes.body.total);
-      for (let i = 0; i < jsonRes.body.items.length; i++) {
-        const item = jsonRes.body.items[i];
+      expect(rows.length - 1).toBe(jsonRes.body.summary.orderCount);
+      for (let i = 0; i < jsonRes.body.orders.length; i++) {
+        const item = jsonRes.body.orders[i];
         expect(rows[i + 1]).toEqual([
-          item.id,
-          item.orderNumber,
-          item.status,
-          item.customerName ?? '',
-          String(item.itemCount),
+          expect.any(String),
+          item.orderNo,
+          'COMPLETED',
+          item.customerName === 'Walk-in customer' ? '' : item.customerName,
+          expect.any(String),
           item.total,
-          item.createdAt,
+          expect.any(String),
         ]);
       }
     });
@@ -227,11 +227,11 @@ describe('M8 CSV exports', () => {
         'reorderPoint',
         'lowStock',
       ]);
-      expect(rows.length - 1).toBe(jsonRes.body.total);
+      expect(rows.length - 1).toBe(jsonRes.body.rows.length);
       // CSV row order matches JSON stock report order identically
-      expect(rows.slice(1).map((r) => `${r[0]}:${r[3]}`)).toEqual(
-        (jsonRes.body.items as Array<{ productId: string; locationId: string }>).map(
-          (item) => `${item.productId}:${item.locationId}`
+      expect(rows.slice(1).map((r) => `${r[0]}:${r[4]}`)).toEqual(
+        (jsonRes.body.rows as Array<{ productId: string; locationName: string }>).map(
+          (item) => `${item.productId}:${item.locationName}`
         )
       );
       // Inactive product with stock is excluded

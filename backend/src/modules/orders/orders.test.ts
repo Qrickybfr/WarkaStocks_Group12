@@ -437,5 +437,89 @@ describe('orders module (warka_test)', () => {
     expect(cancelRes.status).toBe(200);
     expect(cancelRes.body.locationId).toBe(branch2.id);
   });
+
+  it('allows SALES_REP with no branch set (locationId null) on any branch, and restricts assigned SALES_REP to own branch', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const branch1 = await createTestLocation(biz.id, { name: 'Branch 1', type: 'SHOWROOM' });
+    const branch2 = await createTestLocation(biz.id, { name: 'Branch 2', type: 'DEPOT' });
+    const cat = await createTestCategory(biz.id);
+    const prod = await createTestProduct(biz.id, cat.id, { price: '100.00' });
+
+    await prisma.stockLevel.createMany({
+      data: [
+        { businessId: biz.id, productId: prod.id, locationId: branch1.id, quantity: 10 },
+        { businessId: biz.id, productId: prod.id, locationId: branch2.id, quantity: 10 },
+      ],
+    });
+
+    const unassignedRep = await createTestUser({
+      businessId: biz.id,
+      email: 'unassigned-rep@orders.et',
+      role: 'SALES_REP',
+    });
+    const assignedRep = await createTestUser({
+      businessId: biz.id,
+      email: 'assigned-rep@orders.et',
+      role: 'SALES_REP',
+    });
+    await prisma.user.update({
+      where: { id: assignedRep.id },
+      data: { locationId: branch1.id },
+    });
+
+    const unassignedAuth = await loginAs('SALES_REP', {
+      businessId: biz.id,
+      userId: unassignedRep.id,
+    });
+    const assignedAuth = await loginAs('SALES_REP', {
+      businessId: biz.id,
+      userId: assignedRep.id,
+    });
+
+    // Unassigned SALES_REP (locationId: null) can create orders in both branch1 and branch2
+    const ordB1 = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', unassignedAuth.cookieHeader)
+      .set('Idempotency-Key', 'rep-unassigned-b1')
+      .send({
+        locationId: branch1.id,
+        items: [{ productId: prod.id, quantity: 1 }],
+      });
+    expect(ordB1.status).toBe(201);
+    expect(ordB1.body.locationId).toBe(branch1.id);
+
+    const ordB2 = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', unassignedAuth.cookieHeader)
+      .set('Idempotency-Key', 'rep-unassigned-b2')
+      .send({
+        locationId: branch2.id,
+        items: [{ productId: prod.id, quantity: 1 }],
+      });
+    expect(ordB2.status).toBe(201);
+    expect(ordB2.body.locationId).toBe(branch2.id);
+
+    // Assigned SALES_REP (locationId: branch1) can create in branch1, gets 403 on branch2
+    const okAssigned = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', assignedAuth.cookieHeader)
+      .set('Idempotency-Key', 'rep-assigned-b1')
+      .send({
+        locationId: branch1.id,
+        items: [{ productId: prod.id, quantity: 1 }],
+      });
+    expect(okAssigned.status).toBe(201);
+
+    const blockedAssigned = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', assignedAuth.cookieHeader)
+      .set('Idempotency-Key', 'rep-assigned-b2')
+      .send({
+        locationId: branch2.id,
+        items: [{ productId: prod.id, quantity: 1 }],
+      });
+    expect(blockedAssigned.status).toBe(403);
+    expect(blockedAssigned.body.error.code).toBe('FORBIDDEN');
+  });
 });
 

@@ -56,9 +56,12 @@ export async function createTestUser(overrides?: {
   password?: string;
   name?: string;
   role?: Role;
+  roles?: Role[];
   active?: boolean;
 }) {
   const passwordHash = await hashPassword(overrides?.password ?? 'Password123!');
+  const primaryRole = overrides?.role ?? 'BUSINESS_ADMIN';
+  const roles = overrides?.roles ?? [primaryRole];
 
   return prisma.user.create({
     data: {
@@ -66,7 +69,8 @@ export async function createTestUser(overrides?: {
       email: (overrides?.email ?? `${nextId('user')}@test.et`).toLowerCase(),
       passwordHash,
       name: overrides?.name ?? 'Test User',
-      role: overrides?.role ?? 'BUSINESS_ADMIN',
+      role: primaryRole,
+      roles,
       active: overrides?.active ?? true,
     },
   });

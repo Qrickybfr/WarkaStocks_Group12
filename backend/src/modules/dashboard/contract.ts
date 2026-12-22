@@ -10,28 +10,45 @@ export interface StockOnlyDashboardSummary {
   lowStockCount: number;
 }
 
+export interface OwnerDashboardStat {
+  id: string;
+  label: string;
+  value: string;
+  unit?: string;
+  subtitle: string;
+  tone: 'success' | 'neutral' | 'warning';
+  href?: string;
+}
+
+export interface OwnerDashboardBranchRow {
+  branchId: string;
+  branchName: string;
+  salesToday: string;
+  salesPeriod: string;
+  unitsInStock: number;
+  lowStockCount: number;
+}
+
 export interface OwnerDashboardSummary extends StockOnlyDashboardSummary {
+  businessName: string;
   /** Exact two-decimal ETB string (e.g. "2100.25"). Never sum with parseFloat. */
   totalSales: string;
   completedOrders: number;
   pendingOrders: number;
   totalProducts: number;
-  attentionItems?: Array<{ id: string; name: string; sku: string; left: number }>;
-  recentOrders?: Array<{
+  stats: OwnerDashboardStat[];
+  throughput: Array<{ day: string; inbound: number; outbound: number }>;
+  attentionItems: Array<{ id: string; name: string; sku: string; left: number }>;
+  categories: Array<{ label: string; percent: number }>;
+  recentOrders: Array<{
     id: string;
     orderNo: string;
     customer: string;
-    status: string;
+    status: 'CONFIRMED' | 'FULFILLED';
     amount: string;
     createdAt: string;
   }>;
-  throughput?: Array<{ day: string; inbound: number; outbound: number }>;
-  byBranch?: Array<{
-    locationId: string;
-    name: string;
-    stockUnits: number;
-    stockValue: string;
-  }>;
+  byBranch: OwnerDashboardBranchRow[];
 }
 
 export type DashboardSummary = OwnerDashboardSummary | StockOnlyDashboardSummary;

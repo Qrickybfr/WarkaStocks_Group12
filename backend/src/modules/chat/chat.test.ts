@@ -22,7 +22,7 @@ import {
 import { app } from '../../app';
 import { pool, prisma } from '../../shared/db';
 import { errorHandler } from '../../shared/errors';
-import { createChatPollLimiter, createChatThreadLimiter } from '../../shared/http/rateLimit';
+import { createChatPollLimiter, createChatPostMessageLimiter, createChatThreadLimiter } from '../../shared/http/rateLimit';
 
 describe('contact chat module (B12, warka_test)', () => {
   beforeEach(async () => {
@@ -89,6 +89,17 @@ describe('contact chat module (B12, warka_test)', () => {
       .set('Cookie', ownerAuth.cookieHeader);
     expect(forbiddenAdmin.status).toBe(403);
 
+    const forbiddenAdminDetail = await request(app)
+      .get(`/api/v1/admin/chat/threads/${threadId}`)
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(forbiddenAdminDetail.status).toBe(403);
+
+    const forbiddenAdminReply = await request(app)
+      .post(`/api/v1/admin/chat/threads/${threadId}/messages`)
+      .set('Cookie', ownerAuth.cookieHeader)
+      .send({ text: 'Nope' });
+    expect(forbiddenAdminReply.status).toBe(403);
+
     // SUPER_ADMIN lists & replies (email lowercased, audit log omits text)
     const listRes = await request(app)
       .get('/api/v1/admin/chat/threads')
@@ -138,6 +149,32 @@ describe('contact chat module (B12, warka_test)', () => {
     expect(remainingMsgs).toBe(0);
   });
 
+  it('rejects the 201st message in a thread with 400 VALIDATION_FAILED', async () => {
+    const createRes = await request(app).post('/api/v1/public/chat/threads').send({
+      businessName: 'Limit Shop',
+      ownerName: 'Dawit',
+      ownerEmail: 'dawit@limit.et',
+      text: 'Message 1',
+    });
+    expect(createRes.status).toBe(201);
+    const { threadId, token } = createRes.body as { threadId: string; token: string };
+
+    await prisma.chatMessage.createMany({
+      data: Array.from({ length: 199 }, (_, i) => ({
+        threadId,
+        sender: 'OWNER' as const,
+        text: `Filler ${i + 2}`,
+      })),
+    });
+
+    const msg201 = await request(app)
+      .post(`/api/v1/public/chat/threads/${threadId}/messages`)
+      .set('X-Chat-Token', token)
+      .send({ text: 'Message 201' });
+    expect(msg201.status).toBe(400);
+    expect(msg201.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
   it('respects trust proxy X-Forwarded-For for rate limits and separates poll limit from post limit', async () => {
     const testApp = express();
     testApp.set('trust proxy', 1);
@@ -147,6 +184,11 @@ describe('contact chat module (B12, warka_test)', () => {
       createChatThreadLimiter({ windowMs: 60_000, limit: 2, skipInTest: false }),
       (_req, res) => res.status(201).json({ ok: true })
     );
+    testApp.post(
+      '/threads/:id/messages',
+      createChatPostMessageLimiter({ windowMs: 60_000, limit: 2, skipInTest: false }),
+      (_req, res) => res.status(201).json({ ok: true })
+    );
     testApp.get(
       '/threads/:id/messages',
       createChatPollLimiter({ windowMs: 60_000, limit: 3, skipInTest: false }),
@@ -154,7 +196,7 @@ describe('contact chat module (B12, warka_test)', () => {
     );
     testApp.use(errorHandler);
 
-    // Same X-Forwarded-For IP hits 429 on 3rd request, while a different IP succeeds
+    // Same X-Forwarded-For IP hits 429 on 3rd thread-create request, while a different IP succeeds
     await request(testApp).post('/threads').set('X-Forwarded-For', '203.0.113.10').expect(201);
     await request(testApp).post('/threads').set('X-Forwarded-For', '203.0.113.10').expect(201);
     const blocked = await request(testApp).post('/threads').set('X-Forwarded-For', '203.0.113.10');
@@ -164,11 +206,21 @@ describe('contact chat module (B12, warka_test)', () => {
     const otherIp = await request(testApp).post('/threads').set('X-Forwarded-For', '203.0.113.11');
     expect(otherIp.status).toBe(201);
 
-    // Separate poll limiter
-    await request(testApp).get('/threads/t1/messages').expect(200);
-    await request(testApp).get('/threads/t1/messages').expect(200);
-    await request(testApp).get('/threads/t1/messages').expect(200);
-    const pollBlocked = await request(testApp).get('/threads/t1/messages');
+    // Exhausting POST message limit does not block GET poll limit on the same thread
+    await request(testApp).post('/threads/t1/messages').set('X-Forwarded-For', '203.0.113.10').expect(201);
+    await request(testApp).post('/threads/t1/messages').set('X-Forwarded-For', '203.0.113.10').expect(201);
+    const postBlocked = await request(testApp)
+      .post('/threads/t1/messages')
+      .set('X-Forwarded-For', '203.0.113.10');
+    expect(postBlocked.status).toBe(429);
+    expect(postBlocked.body.error.code).toBe('RATE_LIMITED');
+
+    await request(testApp).get('/threads/t1/messages').set('X-Forwarded-For', '203.0.113.10').expect(200);
+    await request(testApp).get('/threads/t1/messages').set('X-Forwarded-For', '203.0.113.10').expect(200);
+    await request(testApp).get('/threads/t1/messages').set('X-Forwarded-For', '203.0.113.10').expect(200);
+    const pollBlocked = await request(testApp)
+      .get('/threads/t1/messages')
+      .set('X-Forwarded-For', '203.0.113.10');
     expect(pollBlocked.status).toBe(429);
     expect(pollBlocked.body.error.code).toBe('RATE_LIMITED');
   });

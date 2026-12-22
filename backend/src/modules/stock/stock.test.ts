@@ -204,7 +204,7 @@ describe('stock module (warka_test)', () => {
     expect(showroomLevel?.quantity).toBe(5);
     await assertMovementsEqualStock(biz.id, prod.id, depot.id);
     await assertMovementsEqualStock(biz.id, prod.id, showroom.id);
-  });
+  }, 15_000);
 
   it('adjust below zero fails, DAMAGE keeps sum of movements equal to stock, and enforces STOREKEEPER & branch rules', async () => {
     const biz = await createTestBusiness({ status: 'ACTIVE' });

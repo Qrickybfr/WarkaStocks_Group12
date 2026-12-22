@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const staffRoleEnum = z.enum(['STOREKEEPER', 'SALES_REP']);
+
 export const listUsersQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().max(500).optional(),
@@ -9,17 +11,23 @@ export const userIdParamsSchema = z.object({
   id: z.string().min(1),
 });
 
-export const createUserSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required'),
-  email: z.string().trim().email('Valid email is required'),
-  role: z.enum(['STOREKEEPER', 'SALES_REP']),
-  locationId: z.string().trim().min(1).optional(),
-});
+export const createUserSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name is required'),
+    email: z.string().trim().email('Valid email is required'),
+    role: staffRoleEnum.optional(),
+    roles: z.array(staffRoleEnum).min(1, 'At least one role is required').optional(),
+    locationId: z.string().trim().min(1).optional(),
+  })
+  .refine((obj) => obj.role !== undefined || (obj.roles !== undefined && obj.roles.length > 0), {
+    message: 'Either role or roles must be provided',
+  });
 
 export const updateUserRoleSchema = z
   .object({
     name: z.string().trim().min(1, 'Name cannot be empty').optional(),
-    role: z.enum(['STOREKEEPER', 'SALES_REP']).optional(),
+    role: staffRoleEnum.optional(),
+    roles: z.array(staffRoleEnum).min(1, 'At least one role is required').optional(),
     isActive: z.boolean().optional(),
     locationId: z.string().trim().min(1).nullable().optional(),
   })
@@ -27,6 +35,7 @@ export const updateUserRoleSchema = z
     (obj) =>
       obj.name !== undefined ||
       obj.role !== undefined ||
+      obj.roles !== undefined ||
       obj.isActive !== undefined ||
       obj.locationId !== undefined,
     {
@@ -44,6 +53,7 @@ export interface UserDTO {
   name: string;
   email: string;
   role: string;
+  roles: string[];
   isActive: boolean;
   mustChangePassword: boolean;
   createdAt: string;

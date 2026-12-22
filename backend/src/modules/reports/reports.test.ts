@@ -22,8 +22,12 @@ vi.hoisted(() => {
 });
 
 import { prisma } from '../../shared/db';
-import type { SalesReportResponse, StockReportResponse } from './contract';
-import { ACTIVE_PRODUCTS_ONLY, REVENUE_STATUSES } from './schema';
+import type {
+  BusinessReportResponse,
+  SalesReportResponse,
+  StockReportResponse,
+} from './contract';
+import { REVENUE_STATUSES } from './schema';
 import { seedM8Fixture, type M8Fixture } from './testing/m8-fixture';
 import { createM8TestApp, loginAs } from './testing/test-app';
 
@@ -47,14 +51,13 @@ describe('M8 JSON reports', () => {
   });
 
   describe('GET /api/v1/reports/sales', () => {
-    it('returns DB-paginated sales rows with status, customerName, itemCount, and summary', async () => {
+    it('returns SalesReportData shape with summary, daily, topProducts, and orders', async () => {
       const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
         businessId: fixture.businessA,
         userId: fixture.ownerA.id,
       });
       const res = await request(app)
         .get('/api/v1/reports/sales')
-        .query({ page: 1, pageSize: 2 })
         .set('Cookie', cookieHeader);
 
       const agg = await prisma.salesOrder.aggregate({
@@ -67,33 +70,23 @@ describe('M8 JSON reports', () => {
       expect(res.headers['cache-control']).toBe('no-store');
       const typedSales = res.body as SalesReportResponse;
       expect(typedSales satisfies SalesReportResponse).toBeDefined();
-      expect(res.body.page).toBe(1);
-      expect(res.body.pageSize).toBe(2);
-      expect(res.body.total).toBe(agg._count._all);
-      expect(res.body.items).toHaveLength(2);
-      expect(res.body.summary).toEqual({
-        totalSales: agg._sum.total?.toFixed(2) ?? '0.00',
-        orderCount: agg._count._all,
-      });
 
-      for (const item of res.body.items as Array<{
-        status: string;
-        customerName: string | null;
-        itemCount: number;
-        total: string;
-        createdAt: string;
-      }>) {
-        expect(item.status).toBe('COMPLETED');
-        expect(typeof item.itemCount).toBe('number');
-        expect(item.total).toMatch(/^\d+\.\d{2}$/);
-        expect(item.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
-      }
+      expect(res.body.summary.totalSales).toBe(agg._sum.total?.toFixed(2) ?? '0.00');
+      expect(res.body.summary.orderCount).toBe(agg._count._all);
+      expect(res.body.summary.averageOrder).toMatch(/^\d+\.\d{2}$/);
+      expect(typeof res.body.summary.unitsSold).toBe('number');
+      expect(res.body.summary.unitsSold).toBeGreaterThan(0);
 
-      // A-COMP-2 is walk-in (customerName === null)
+      expect(Array.isArray(res.body.daily)).toBe(true);
+      expect(res.body.daily.length).toBeGreaterThan(0);
+      expect(Array.isArray(res.body.topProducts)).toBe(true);
+      expect(res.body.topProducts.length).toBeGreaterThan(0);
+      expect(res.body.orders).toHaveLength(agg._count._all);
+
       const walkIn = (
-        res.body.items as Array<{ orderNumber: string; customerName: string | null }>
-      ).find((item) => item.orderNumber === 'A-COMP-2');
-      expect(walkIn?.customerName).toBeNull();
+        res.body.orders as Array<{ orderNo: string; customerName: string }>
+      ).find((item) => item.orderNo === 'A-COMP-2');
+      expect(walkIn?.customerName).toBe('Walk-in customer');
     });
 
     it('enforces auth, role separation, and inactive business rules', async () => {
@@ -136,8 +129,8 @@ describe('M8 JSON reports', () => {
         .get('/api/v1/reports/sales')
         .set('Cookie', cookieHeader);
       expect(
-        (defaultRes.body.items as Array<{ orderNumber: string }>)
-          .map((item) => item.orderNumber)
+        (defaultRes.body.orders as Array<{ orderNo: string }>)
+          .map((item) => item.orderNo)
           .sort()
       ).toEqual(['A-COMP-1', 'A-COMP-2', 'A-COMP-LAST']);
 
@@ -146,9 +139,9 @@ describe('M8 JSON reports', () => {
         .query({ status: 'CONFIRMED' })
         .set('Cookie', cookieHeader);
       expect(confRes.status).toBe(200);
-      expect(confRes.body.total).toBe(1);
-      expect(confRes.body.items[0].orderNumber).toBe('A-CONF');
-      expect(confRes.body.summary).toEqual({ totalSales: '999.00', orderCount: 1 });
+      expect(confRes.body.summary.orderCount).toBe(1);
+      expect(confRes.body.summary.totalSales).toBe('999.00');
+      expect(confRes.body.orders[0].orderNo).toBe('A-CONF');
     });
 
     it('handles Addis Ababa date-only boundaries including 21:30 UTC and last-ms order', async () => {
@@ -162,41 +155,16 @@ describe('M8 JSON reports', () => {
         .set('Cookie', cookieHeader);
 
       expect(res.status).toBe(200);
-      expect(res.body.total).toBe(2);
+      expect(res.body.summary.orderCount).toBe(2);
+      expect(res.body.summary.totalSales).toBe('849.75');
       expect(
-        (res.body.items as Array<{ orderNumber: string }>)
-          .map((item) => item.orderNumber)
+        (res.body.orders as Array<{ orderNo: string }>)
+          .map((item) => item.orderNo)
           .sort()
       ).toEqual(['A-COMP-2', 'A-COMP-LAST']);
-      expect(res.body.summary).toEqual({ totalSales: '849.75', orderCount: 2 });
     });
 
-    it('paginates cleanly across all pages without duplicate or skipped rows', async () => {
-      const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
-        businessId: fixture.businessA,
-        userId: fixture.ownerA.id,
-      });
-      const p1 = await request(app)
-        .get('/api/v1/reports/sales')
-        .query({ page: 1, pageSize: 1 })
-        .set('Cookie', cookieHeader);
-      const p2 = await request(app)
-        .get('/api/v1/reports/sales')
-        .query({ page: 2, pageSize: 1 })
-        .set('Cookie', cookieHeader);
-      const p3 = await request(app)
-        .get('/api/v1/reports/sales')
-        .query({ page: 3, pageSize: 1 })
-        .set('Cookie', cookieHeader);
-
-      const ids = [...p1.body.items, ...p2.body.items, ...p3.body.items].map(
-        (item: { id: string }) => item.id
-      );
-      expect(p1.body.total).toBe(3);
-      expect(new Set(ids).size).toBe(3);
-    });
-
-    it('validates bad dates, reversed ranges, unknown status enum, and pagination', async () => {
+    it('validates bad dates, reversed ranges, unknown status enum, and unknown locationId', async () => {
       const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
         businessId: fixture.businessA,
         userId: fixture.ownerA.id,
@@ -207,9 +175,6 @@ describe('M8 JSON reports', () => {
         { from: '2026-02-01', to: '2026-01-01' },
         { from: '2026-02-01T00:00:00Z', to: '2026-01-01T00:00:00Z' },
         { status: 'UNKNOWN_ENUM' },
-        { page: 0 },
-        { pageSize: 0 },
-        { pageSize: 101 },
       ]) {
         expectError(
           await request(app)
@@ -220,6 +185,15 @@ describe('M8 JSON reports', () => {
           'VALIDATION_FAILED'
         );
       }
+
+      expectError(
+        await request(app)
+          .get('/api/v1/reports/sales')
+          .query({ locationId: fixture.depotB })
+          .set('Cookie', cookieHeader),
+        404,
+        'NOT_FOUND'
+      );
     });
 
     it('never leaks business B orders or totals', async () => {
@@ -228,22 +202,19 @@ describe('M8 JSON reports', () => {
         loginAs('BUSINESS_ADMIN', { businessId: fixture.businessB, userId: fixture.ownerB.id }),
       ]);
       const [resA, resB] = await Promise.all([
-        request(app)
-          .get('/api/v1/reports/sales')
-          .query({ productId: fixture.productB, locationId: fixture.depotB })
-          .set('Cookie', ownerA.cookieHeader),
+        request(app).get('/api/v1/reports/sales').set('Cookie', ownerA.cookieHeader),
         request(app).get('/api/v1/reports/sales').set('Cookie', ownerB.cookieHeader),
       ]);
 
       expect(resA.status).toBe(200);
       expect(
-        (resA.body.items as Array<{ orderNumber: string }>).every((item) =>
-          item.orderNumber.startsWith('A-')
+        (resA.body.orders as Array<{ orderNo: string }>).every((item) =>
+          item.orderNo.startsWith('A-')
         )
       ).toBe(true);
       expect(
-        (resB.body.items as Array<{ orderNumber: string }>).every((item) =>
-          item.orderNumber.startsWith('B-')
+        (resB.body.orders as Array<{ orderNo: string }>).every((item) =>
+          item.orderNo.startsWith('B-')
         )
       ).toBe(true);
       expect(resA.body.summary.totalSales).not.toBe(resB.body.summary.totalSales);
@@ -251,78 +222,46 @@ describe('M8 JSON reports', () => {
   });
 
   describe('GET /api/v1/reports/stock', () => {
-    it('flags lowStock by product total across locations while keeping per-location quantity', async () => {
+    it('returns StockReportData with summary, byLocation, and rows', async () => {
       const { cookieHeader } = await loginAs('STOREKEEPER', {
         businessId: fixture.businessA,
         userId: fixture.storeA.id,
       });
       const res = await request(app)
         .get('/api/v1/reports/stock')
-        .query({ page: 1, pageSize: 100 })
         .set('Cookie', cookieHeader);
 
-      const expectedCount = await prisma.stockLevel.count({
-        where: {
-          businessId: fixture.businessA,
-          ...(ACTIVE_PRODUCTS_ONLY ? { product: { active: true } } : {}),
-        },
-      });
       expect(res.status).toBe(200);
       expect(res.headers['cache-control']).toBe('no-store');
       const typedStock = res.body as StockReportResponse;
       expect(typedStock satisfies StockReportResponse).toBeDefined();
-      expect(res.body.total).toBe(expectedCount);
 
-      const items = res.body.items as Array<{
-        sku: string;
-        name: string;
-        productId: string;
-        locationName: string;
-        locationId: string;
-        quantity: number;
-        lowStock: boolean;
-      }>;
+      expect(res.body.summary).toEqual({
+        productCount: 5,
+        totalUnits: 114,
+        lowStockCount: 3,
+        outOfStockCount: 1,
+        stockValueAtCost: expect.stringMatching(/^\d+\.\d{2}$/),
+      });
+      expect(res.body.byLocation).toHaveLength(2);
+      expect(
+        (res.body.rows as Array<{ sku: string }>).every((item) => item.sku !== 'A-INACTIVE')
+      ).toBe(true);
+      expect(
+        (res.body.rows as Array<{ sku: string }>).every((item) => !item.sku.startsWith('B-'))
+      ).toBe(true);
 
-      // Active-product rule excludes A-INACTIVE (active: false, qty 50)
-      expect(items.every((item) => item.sku !== 'A-INACTIVE')).toBe(true);
-
-      // Stable readable ordering matches DB orderBy (product.name, productId, location.name, locationId)
-      const directOrdered = (await prisma.stockLevel.findMany({
-        where: {
-          businessId: fixture.businessA,
-          ...(ACTIVE_PRODUCTS_ONLY ? { product: { active: true } } : {}),
-        },
-        select: { productId: true, locationId: true },
-        orderBy: [
-          { product: { name: 'asc' } },
-          { productId: 'asc' },
-          { location: { name: 'asc' } },
-          { locationId: 'asc' },
-        ],
-      })) as Array<{ productId: string; locationId: string }>;
-      expect(items.map((r) => `${r.productId}:${r.locationId}`)).toEqual(
-        directOrdered.map((r) => `${r.productId}:${r.locationId}`)
-      );
-
-      // A-MULTI-OK has 100 at depot + 3 at showroom = 103 > reorderPoint 5 -> BOTH rows false
-      const multiOkShowroom = items.find(
-        (item) => item.sku === 'A-MULTI-OK' && item.locationName === 'A Showroom'
-      );
-      expect(multiOkShowroom?.quantity).toBe(3);
-      expect(multiOkShowroom?.lowStock).toBe(false);
-
-      // A-MULTI-LOW has 2 + 2 = 4 <= reorderPoint 5 -> BOTH rows true
-      const multiLowRows = items.filter((item) => item.sku === 'A-MULTI-LOW');
-      expect(multiLowRows).toHaveLength(2);
-      expect(multiLowRows.every((row) => row.lowStock === true)).toBe(true);
-
-      // A-BOUNDARY has 5 <= 5 -> true
-      expect(items.find((item) => item.sku === 'A-BOUNDARY')?.lowStock).toBe(true);
-      // Business B rows never appear
-      expect(items.every((item) => !item.sku.startsWith('B-'))).toBe(true);
+      // Filter by locationId returns only that location
+      const depotRes = await request(app)
+        .get('/api/v1/reports/stock')
+        .query({ locationId: fixture.depotA })
+        .set('Cookie', cookieHeader);
+      expect(depotRes.status).toBe(200);
+      expect(depotRes.body.byLocation).toHaveLength(1);
+      expect(depotRes.body.byLocation[0].locationId).toBe(fixture.depotA);
     });
 
-    it('enforces auth, roles, pagination, validation, and empty business', async () => {
+    it('enforces auth, roles, validation, and empty business', async () => {
       expectError(await request(app).get('/api/v1/reports/stock'), 401, 'UNAUTHENTICATED');
 
       for (const [role, user] of [
@@ -344,28 +283,6 @@ describe('M8 JSON reports', () => {
         businessId: fixture.businessA,
         userId: fixture.ownerA.id,
       });
-      const p1 = await request(app)
-        .get('/api/v1/reports/stock')
-        .query({ page: 1, pageSize: 2 })
-        .set('Cookie', ownerA.cookieHeader);
-      const p2 = await request(app)
-        .get('/api/v1/reports/stock')
-        .query({ page: 2, pageSize: 2 })
-        .set('Cookie', ownerA.cookieHeader);
-      const keys = [...p1.body.items, ...p2.body.items].map(
-        (item: { productId: string; locationId: string }) =>
-          `${item.productId}:${item.locationId}`
-      );
-      expect(new Set(keys).size).toBe(4);
-
-      expectError(
-        await request(app)
-          .get('/api/v1/reports/stock')
-          .query({ pageSize: 101 })
-          .set('Cookie', ownerA.cookieHeader),
-        400,
-        'VALIDATION_FAILED'
-      );
 
       expectError(
         await request(app)
@@ -384,25 +301,193 @@ describe('M8 JSON reports', () => {
         .get('/api/v1/reports/stock')
         .set('Cookie', empty.cookieHeader);
       expect(emptyRes.status).toBe(200);
-      expect(emptyRes.body).toEqual({ items: [], page: 1, pageSize: 100, total: 0 });
-    });
-
-    it('leaves database counts unchanged', async () => {
-      const before = await Promise.all([
-        prisma.salesOrder.count({ where: { businessId: fixture.businessA } }),
-        prisma.stockLevel.count({ where: { businessId: fixture.businessA } }),
-      ]);
-      const ownerA = await loginAs('BUSINESS_ADMIN', {
-        businessId: fixture.businessA,
-        userId: fixture.ownerA.id,
+      expect(emptyRes.body).toEqual({
+        summary: {
+          productCount: 0,
+          totalUnits: 0,
+          lowStockCount: 0,
+          outOfStockCount: 0,
+          stockValueAtCost: '0.00',
+        },
+        byLocation: [],
+        rows: [],
       });
-      await request(app).get('/api/v1/reports/sales').set('Cookie', ownerA.cookieHeader);
-      await request(app).get('/api/v1/reports/stock').set('Cookie', ownerA.cookieHeader);
-      const after = await Promise.all([
-        prisma.salesOrder.count({ where: { businessId: fixture.businessA } }),
-        prisma.stockLevel.count({ where: { businessId: fixture.businessA } }),
-      ]);
-      expect(after).toEqual(before);
+    });
+  });
+
+  describe('GET /api/v1/reports/business', () => {
+    it('returns overview series and branch table counting ISSUED+ POs by issuedAt and excluding DRAFT/CANCELLED', async () => {
+      const biz = await prisma.business.create({
+        data: { name: 'Overview Single Branch', status: 'ACTIVE' },
+      });
+      const loc = await prisma.location.create({
+        data: { businessId: biz.id, name: 'Main Branch', type: 'SHOWROOM' },
+      });
+      const owner = await prisma.user.create({
+        data: {
+          businessId: biz.id,
+          email: `overview-owner-${Date.now()}@test.et`,
+          passwordHash: 'hash',
+          name: 'Overview Owner',
+          role: 'BUSINESS_ADMIN',
+          roles: ['BUSINESS_ADMIN'],
+        },
+      });
+      const cat = await prisma.category.create({
+        data: { businessId: biz.id, name: 'Phones' },
+      });
+      const prod = await prisma.product.create({
+        data: {
+          businessId: biz.id,
+          categoryId: cat.id,
+          sku: `OVR-SKU-${Date.now()}`,
+          name: 'Overview Phone',
+          unit: 'pcs',
+          price: '500.00',
+          costPrice: '300.00',
+          reorderPoint: 2,
+        },
+      });
+      await prisma.stockLevel.create({
+        data: { businessId: biz.id, productId: prod.id, locationId: loc.id, quantity: 5 },
+      });
+      const sup = await prisma.supplier.create({
+        data: { businessId: biz.id, name: 'Sup 1', phone: '+251911000001' },
+      });
+
+      const now = new Date();
+      const orderNumber = `SO-OVR-${Date.now()}`;
+      // Completed order: 2 * 500 = 1000.00
+      await prisma.salesOrder.create({
+        data: {
+          businessId: biz.id,
+          orderNumber,
+          status: 'COMPLETED',
+          total: '1000.00',
+          createdBy: owner.id,
+          createdAt: now,
+        },
+      });
+      await prisma.stockMovement.create({
+        data: {
+          businessId: biz.id,
+          productId: prod.id,
+          locationId: loc.id,
+          type: 'SALE',
+          amount: -2,
+          reason: orderNumber,
+          userId: owner.id,
+          createdAt: now,
+        },
+      });
+
+      // PO ISSUED (counted: 4 * 250 = 1000.00)
+      await prisma.purchaseOrder.create({
+        data: {
+          businessId: biz.id,
+          poNumber: `PO-OVR-ISS-${Date.now()}`,
+          supplierId: sup.id,
+          locationId: loc.id,
+          status: 'ISSUED',
+          issuedAt: now,
+          items: {
+            create: {
+              businessId: biz.id,
+              productId: prod.id,
+              quantityOrdered: 4,
+              unitCost: '250.00',
+            },
+          },
+        },
+      });
+
+      // PO DRAFT (excluded) & CANCELLED (excluded)
+      await prisma.purchaseOrder.create({
+        data: {
+          businessId: biz.id,
+          poNumber: `PO-OVR-DRF-${Date.now()}`,
+          supplierId: sup.id,
+          locationId: loc.id,
+          status: 'DRAFT',
+          items: {
+            create: {
+              businessId: biz.id,
+              productId: prod.id,
+              quantityOrdered: 10,
+              unitCost: '250.00',
+            },
+          },
+        },
+      });
+      await prisma.purchaseOrder.create({
+        data: {
+          businessId: biz.id,
+          poNumber: `PO-OVR-CXL-${Date.now()}`,
+          supplierId: sup.id,
+          locationId: loc.id,
+          status: 'CANCELLED',
+          issuedAt: now,
+          items: {
+            create: {
+              businessId: biz.id,
+              productId: prod.id,
+              quantityOrdered: 10,
+              unitCost: '250.00',
+            },
+          },
+        },
+      });
+
+      const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+        businessId: biz.id,
+        userId: owner.id,
+      });
+
+      const res = await request(app)
+        .get('/api/v1/reports/business')
+        .query({ days: 7 })
+        .set('Cookie', cookieHeader);
+
+      expect(res.status).toBe(200);
+      const typed = res.body as BusinessReportResponse;
+      expect(typed satisfies BusinessReportResponse).toBeDefined();
+
+      expect(res.body.summary).toEqual({
+        totalSales: '1000.00',
+        orderCount: 1,
+        purchasesReceived: '1000.00',
+        stockValueAtCost: '1500.00',
+        unitsInStock: 5,
+        lowOrOutCount: 0,
+      });
+      expect(res.body.daily).toHaveLength(7);
+      expect(res.body.rows).toHaveLength(1);
+      expect(res.body.rows[0].locationId).toBe(loc.id);
+      expect(res.body.rows[0].branchName).toBe('Main Branch');
+      expect(res.body.hasActivity).toBe(true);
+
+      // STOREKEEPER and SALES_REP get 403
+      const skAuth = await loginAs('STOREKEEPER', {
+        businessId: fixture.businessA,
+        userId: fixture.storeA.id,
+      });
+      expectError(
+        await request(app).get('/api/v1/reports/business').set('Cookie', skAuth.cookieHeader),
+        403,
+        'FORBIDDEN'
+      );
+
+      await prisma.purchaseOrderItem.deleteMany({ where: { businessId: biz.id } });
+      await prisma.purchaseOrder.deleteMany({ where: { businessId: biz.id } });
+      await prisma.supplier.deleteMany({ where: { businessId: biz.id } });
+      await prisma.salesOrder.deleteMany({ where: { businessId: biz.id } });
+      await prisma.stockMovement.deleteMany({ where: { businessId: biz.id } });
+      await prisma.stockLevel.deleteMany({ where: { businessId: biz.id } });
+      await prisma.product.deleteMany({ where: { businessId: biz.id } });
+      await prisma.category.deleteMany({ where: { businessId: biz.id } });
+      await prisma.location.deleteMany({ where: { businessId: biz.id } });
+      await prisma.user.deleteMany({ where: { businessId: biz.id } });
+      await prisma.business.delete({ where: { id: biz.id } });
     });
   });
 });

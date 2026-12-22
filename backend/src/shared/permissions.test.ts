@@ -65,6 +65,8 @@ describe('requirePermission', () => {
       'customers:write',
       'suppliers:manage',
       'po:manage',
+      'po:read',
+      'po:receive',
       'reports:read',
       'reports:stock',
       'users:manage',

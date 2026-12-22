@@ -3,6 +3,7 @@ import {
   SESSION_COOKIE_NAME,
   createRequireAuth,
   getSessionCookieOptions,
+  requireAuth,
 } from '../../shared/auth';
 import { validate } from '../../shared/validate';
 import {
@@ -11,6 +12,7 @@ import {
   loginSchema,
   passwordResetRequestSchema,
   registerBusinessSchema,
+  switchRoleSchema,
 } from './schema';
 import * as authService from './service';
 
@@ -91,6 +93,26 @@ authRouter.post(
     try {
       const result = await authService.changeTempPassword(null, req.body);
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+authRouter.post(
+  '/switch-role',
+  requireAuth,
+  validate({ body: switchRoleSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await authService.switchRole(req.ctx!, req.body);
+      res.cookie(SESSION_COOKIE_NAME, result.token, getSessionCookieOptions());
+      res.status(200).json({
+        user: result.user,
+        role: result.role,
+        business: result.business,
+        permissions: result.permissions,
+      });
     } catch (err) {
       next(err);
     }

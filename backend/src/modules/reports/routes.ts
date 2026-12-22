@@ -49,11 +49,19 @@ import { requirePermission } from '../../shared/permissions';
 import { validate } from '../../shared/validate';
 import { formatCsvFilename } from './csv';
 import {
+  businessReportQuerySchema,
   reportQuerySchema,
   salesReportQuerySchema,
+  type BusinessReportQuery,
   type SalesReportQuery,
 } from './schema';
-import { salesReport, stockReport, streamSalesCsv, streamStockCsv } from './service';
+import {
+  businessReport,
+  salesReport,
+  stockReport,
+  streamSalesCsv,
+  streamStockCsv,
+} from './service';
 
 export const reportsRouter = Router();
 
@@ -86,6 +94,20 @@ reportsRouter.get(
   async (req, res, next) => {
     try {
       const result = await stockReport(req.ctx!, req.query as Record<string, unknown>);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+reportsRouter.get(
+  '/business',
+  requirePermission('reports:read'),
+  validate({ query: businessReportQuerySchema }),
+  async (req, res, next) => {
+    try {
+      const result = await businessReport(req.ctx!, req.query as BusinessReportQuery);
       res.status(200).json(result);
     } catch (err) {
       next(err);

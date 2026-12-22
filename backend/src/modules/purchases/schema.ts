@@ -20,6 +20,7 @@ export const poIdParamsSchema = z.object({
 export const listPurchaseOrdersQuerySchema = z.object({
   status: z.nativeEnum(POStatus).optional(),
   supplierId: z.string().trim().min(1).optional(),
+  locationId: z.string().trim().min(1).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().max(500).optional(),
 });
@@ -45,6 +46,7 @@ function hasDuplicateKey(items: Array<{ productId?: string; itemId?: string }>, 
 export const createPurchaseOrderSchema = z
   .object({
     supplierId: z.string().min(1, 'Supplier is required'),
+    locationId: z.string().trim().min(1).optional(),
     expectedDate: z.string().datetime({ offset: true }).optional(),
     items: z.array(poItemInputSchema).min(1, 'At least one item is required'),
   })
@@ -62,6 +64,7 @@ export const createPurchaseOrderSchema = z
 export const updatePurchaseOrderSchema = z
   .object({
     supplierId: z.string().min(1).optional(),
+    locationId: z.string().trim().min(1).optional(),
     expectedDate: z.string().datetime({ offset: true }).nullable().optional(),
     items: z.array(poItemInputSchema).min(1).optional(),
   })
@@ -83,7 +86,7 @@ export const updatePurchaseOrderSchema = z
 
 export const receivePurchaseOrderSchema = z
   .object({
-    locationId: z.string().min(1, 'Location is required'),
+    locationId: z.string().trim().min(1).optional(),
     items: z
       .array(
         z.object({
@@ -125,6 +128,8 @@ export interface PurchaseOrderDTO {
   poNo: string;
   supplierId: string;
   supplierName: string;
+  locationId: string | null;
+  locationName: string | null;
   status: POStatus;
   expectedDate: string | null;
   expectedAt: string | null;

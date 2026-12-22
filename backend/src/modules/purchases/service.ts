@@ -22,11 +22,15 @@ const poSelect = {
   id: true,
   poNumber: true,
   supplierId: true,
+  locationId: true,
   status: true,
   expectedDate: true,
   createdAt: true,
   updatedAt: true,
   supplier: {
+    select: { name: true },
+  },
+  location: {
     select: { name: true },
   },
   items: {
@@ -71,6 +75,8 @@ function toDTO(po: SelectedPO): PurchaseOrderDTO {
     poNo: po.poNumber,
     supplierId: po.supplierId,
     supplierName: po.supplier.name,
+    locationId: po.locationId ?? null,
+    locationName: po.location?.name ?? null,
     status: po.status,
     expectedDate,
     expectedAt: expectedDate,
@@ -113,15 +119,66 @@ async function verifySupplierAndProducts(
   }
 }
 
+async function resolveStaffBranchId(ctx: TenantCtx): Promise<string | null> {
+  if (ctx.role !== 'STOREKEEPER') return null;
+  const user = await prisma.user.findUnique({
+    where: { id: ctx.userId },
+    select: { locationId: true },
+  });
+  return user?.locationId ?? null;
+}
+
+async function resolvePOLocationId(
+  ctx: TenantCtx,
+  requestedLocationId?: string
+): Promise<string> {
+  if (requestedLocationId) {
+    const loc = await prisma.location.findFirst({
+      where: { id: requestedLocationId, businessId: ctx.businessId },
+      select: { id: true, active: true },
+    });
+    if (!loc) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
+    }
+    if (!loc.active) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_FAILED,
+        400,
+        'Destination location must be active'
+      );
+    }
+    return loc.id;
+  }
+
+  const activeLocations = await prisma.location.findMany({
+    where: { businessId: ctx.businessId, active: true },
+    select: { id: true },
+    take: 2,
+  });
+
+  if (activeLocations.length === 1) {
+    return activeLocations[0].id;
+  }
+
+  throw new AppError(
+    ERROR_CODES.VALIDATION_FAILED,
+    400,
+    'locationId is required when business has multiple branches'
+  );
+}
+
 export async function createPurchaseOrder(
   ctx: TenantCtx,
   input: CreatePurchaseOrderInput
 ): Promise<PurchaseOrderDTO> {
-  await verifySupplierAndProducts(
-    ctx,
-    input.supplierId,
-    input.items.map((i) => i.productId)
-  );
+  const [, locationId] = await Promise.all([
+    verifySupplierAndProducts(
+      ctx,
+      input.supplierId,
+      input.items.map((i) => i.productId)
+    ),
+    resolvePOLocationId(ctx, input.locationId),
+  ]);
 
   const created = await prisma.$transaction(async (tx) => {
     const poNumber = await nextNumber(tx, ctx.businessId, 'purchase_order', 'PO', 6);
@@ -131,6 +188,7 @@ export async function createPurchaseOrder(
         businessId: ctx.businessId,
         poNumber,
         supplierId: input.supplierId,
+        locationId,
         status: 'DRAFT',
         expectedDate: input.expectedDate ? new Date(input.expectedDate) : null,
         items: {
@@ -161,11 +219,23 @@ export async function listPurchaseOrders(ctx: TenantCtx, query: Record<string, u
     typeof query.supplierId === 'string' && query.supplierId.trim()
       ? query.supplierId.trim()
       : undefined;
+  const requestedLocationId =
+    typeof query.locationId === 'string' && query.locationId.trim()
+      ? query.locationId.trim()
+      : undefined;
+
+  const staffBranchId = await resolveStaffBranchId(ctx);
+  if (staffBranchId && requestedLocationId && requestedLocationId !== staffBranchId) {
+    return paginatedResponse([], page, pageSize, 0);
+  }
+
+  const effectiveLocationId = staffBranchId ?? requestedLocationId;
 
   const where: Prisma.PurchaseOrderWhereInput = {
     businessId: ctx.businessId,
     ...(status ? { status } : {}),
     ...(supplierId ? { supplierId } : {}),
+    ...(effectiveLocationId ? { locationId: effectiveLocationId } : {}),
   };
 
   const [orders, total] = await Promise.all([
@@ -186,12 +256,15 @@ export async function getPurchaseOrderById(
   ctx: TenantCtx,
   id: string
 ): Promise<PurchaseOrderDTO> {
-  const po = await prisma.purchaseOrder.findFirst({
-    where: { id, businessId: ctx.businessId },
-    select: poSelect,
-  });
+  const [po, staffBranchId] = await Promise.all([
+    prisma.purchaseOrder.findFirst({
+      where: { id, businessId: ctx.businessId },
+      select: poSelect,
+    }),
+    resolveStaffBranchId(ctx),
+  ]);
 
-  if (!po) {
+  if (!po || (staffBranchId && po.locationId !== staffBranchId)) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Purchase order not found');
   }
 
@@ -203,11 +276,14 @@ export async function updatePurchaseOrder(
   id: string,
   input: UpdatePurchaseOrderInput
 ): Promise<PurchaseOrderDTO> {
-  await verifySupplierAndProducts(
-    ctx,
-    input.supplierId,
-    input.items ? input.items.map((i) => i.productId) : []
-  );
+  const [, nextLocationId] = await Promise.all([
+    verifySupplierAndProducts(
+      ctx,
+      input.supplierId,
+      input.items ? input.items.map((i) => i.productId) : []
+    ),
+    input.locationId ? resolvePOLocationId(ctx, input.locationId) : Promise.resolve(undefined),
+  ]);
 
   const updated = await prisma.$transaction(async (tx) => {
     const existing = await tx.purchaseOrder.findFirst({
@@ -237,6 +313,7 @@ export async function updatePurchaseOrder(
       where: { id },
       data: {
         ...(input.supplierId !== undefined ? { supplierId: input.supplierId } : {}),
+        ...(nextLocationId !== undefined ? { locationId: nextLocationId } : {}),
         ...(input.expectedDate !== undefined
           ? { expectedDate: input.expectedDate ? new Date(input.expectedDate) : null }
           : {}),
@@ -272,7 +349,7 @@ export async function issuePurchaseOrder(
         businessId: ctx.businessId,
         status: { in: [...PO_TRANSITIONS.issue] },
       },
-      data: { status: 'ISSUED' },
+      data: { status: 'ISSUED', issuedAt: new Date() },
     });
 
     if (updated.count === 0) {
@@ -308,23 +385,15 @@ export async function receivePurchaseOrder(
   id: string,
   input: ReceivePurchaseOrderInput
 ): Promise<PurchaseOrderDTO> {
-  const location = await prisma.location.findFirst({
-    where: { id: input.locationId, businessId: ctx.businessId },
-    select: { id: true },
-  });
-
-  if (!location) {
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
-  }
-
+  const staffBranchId = await resolveStaffBranchId(ctx);
   const sortedItems = [...input.items].sort((a, b) => a.itemId.localeCompare(b.itemId));
   const itemIds = sortedItems.map((i) => i.itemId);
 
   const receivedPO = await prisma.$transaction(async (tx) => {
     const poRows = await tx.$queryRaw<
-      Array<{ id: string; poNumber: string; status: POStatus }>
+      Array<{ id: string; poNumber: string; status: POStatus; locationId: string | null }>
     >`
-      SELECT "id", "poNumber", "status"
+      SELECT "id", "poNumber", "status", "locationId"
       FROM "PurchaseOrder"
       WHERE "id" = ${id} AND "businessId" = ${ctx.businessId}
       FOR UPDATE
@@ -335,6 +404,37 @@ export async function receivePurchaseOrder(
     }
 
     const po = poRows[0];
+
+    if (staffBranchId && po.locationId !== staffBranchId) {
+      throw new AppError(
+        ERROR_CODES.FORBIDDEN,
+        403,
+        'Cannot receive a purchase order for another branch'
+      );
+    }
+
+    const targetLocationId = po.locationId ?? input.locationId;
+    if (!targetLocationId) {
+      throw new AppError(ERROR_CODES.VALIDATION_FAILED, 400, 'Location is required');
+    }
+
+    if (po.locationId && input.locationId && input.locationId !== po.locationId) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_FAILED,
+        400,
+        'Receive location must match the purchase order destination location'
+      );
+    }
+
+    const location = await tx.location.findFirst({
+      where: { id: targetLocationId, businessId: ctx.businessId },
+      select: { id: true },
+    });
+
+    if (!location) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
+    }
+
     if (!PO_TRANSITIONS.receive.includes(po.status)) {
       throw new AppError(
         ERROR_CODES.PO_NOT_RECEIVABLE,
@@ -390,7 +490,7 @@ export async function receivePurchaseOrder(
       const qty = stockIncrements.get(productId)!;
       await tx.$executeRaw`
         INSERT INTO "StockLevel" ("id", "businessId", "productId", "locationId", "quantity", "updatedAt")
-        VALUES (gen_random_uuid()::text, ${ctx.businessId}, ${productId}, ${input.locationId}, ${qty}, NOW())
+        VALUES (gen_random_uuid()::text, ${ctx.businessId}, ${productId}, ${targetLocationId}, ${qty}, NOW())
         ON CONFLICT ("productId", "locationId")
         DO UPDATE SET "quantity" = "StockLevel"."quantity" + ${qty}, "updatedAt" = NOW()
       `;
@@ -400,7 +500,7 @@ export async function receivePurchaseOrder(
       data: sortedProductIds.map((productId) => ({
         businessId: ctx.businessId,
         productId,
-        locationId: input.locationId,
+        locationId: targetLocationId,
         type: 'RECEIPT',
         amount: stockIncrements.get(productId)!,
         reason: `PO ${po.poNumber}`,

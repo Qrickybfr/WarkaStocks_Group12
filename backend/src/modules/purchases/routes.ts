@@ -16,10 +16,11 @@ import * as purchasesService from './service';
 
 export const purchaseOrdersRouter = Router();
 
-purchaseOrdersRouter.use(requireAuth, requirePermission('po:manage'));
+purchaseOrdersRouter.use(requireAuth);
 
 purchaseOrdersRouter.post(
   '/',
+  requirePermission('po:manage'),
   validate({ body: createPurchaseOrderSchema }),
   async (req, res, next) => {
     try {
@@ -33,6 +34,7 @@ purchaseOrdersRouter.post(
 
 purchaseOrdersRouter.get(
   '/',
+  requirePermission('po:read'),
   validate({ query: listPurchaseOrdersQuerySchema }),
   async (req, res, next) => {
     try {
@@ -49,6 +51,7 @@ purchaseOrdersRouter.get(
 
 purchaseOrdersRouter.get(
   '/:id',
+  requirePermission('po:read'),
   validate({ params: poIdParamsSchema }),
   async (req, res, next) => {
     try {
@@ -62,6 +65,7 @@ purchaseOrdersRouter.get(
 
 purchaseOrdersRouter.patch(
   '/:id',
+  requirePermission('po:manage'),
   validate({ params: poIdParamsSchema, body: updatePurchaseOrderSchema }),
   async (req, res, next) => {
     try {
@@ -79,6 +83,7 @@ purchaseOrdersRouter.patch(
 
 purchaseOrdersRouter.post(
   '/:id/issue',
+  requirePermission('po:manage'),
   validate({ params: poIdParamsSchema }),
   async (req, res, next) => {
     try {
@@ -92,6 +97,7 @@ purchaseOrdersRouter.post(
 
 purchaseOrdersRouter.post(
   '/:id/receive',
+  requirePermission('po:receive'),
   validate({ params: poIdParamsSchema, body: receivePurchaseOrderSchema }),
   async (req, res, next) => {
     try {
@@ -121,6 +127,7 @@ purchaseOrdersRouter.post(
 
 purchaseOrdersRouter.post(
   '/:id/cancel',
+  requirePermission('po:manage'),
   validate({ params: poIdParamsSchema }),
   async (req, res, next) => {
     try {

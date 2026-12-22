@@ -320,4 +320,38 @@ describe('GET /api/v1/dashboard/summary', () => {
     ]);
     expect(after).toEqual(before);
   });
+
+  it('returns OwnerDashboardData shape with stats, categories, byBranch salesToday/salesPeriod, and no mock-only fields', async () => {
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: fixture.businessA,
+      userId: fixture.ownerA.id,
+    });
+    const res = await request(app)
+      .get('/api/v1/dashboard/summary')
+      .set('Cookie', cookieHeader);
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('policyStatus');
+    expect(res.body).not.toHaveProperty('avgVerificationTime');
+    expect(res.body).not.toHaveProperty('stockGrowth');
+    expect(typeof res.body.businessName).toBe('string');
+    expect(res.body.stats).toHaveLength(4);
+    expect(Array.isArray(res.body.categories)).toBe(true);
+    expect(res.body.byBranch.length).toBeGreaterThanOrEqual(2);
+    for (const branch of res.body.byBranch as Array<{
+      branchId: string;
+      branchName: string;
+      salesToday: string;
+      salesPeriod: string;
+      unitsInStock: number;
+      lowStockCount: number;
+    }>) {
+      expect(typeof branch.branchId).toBe('string');
+      expect(typeof branch.branchName).toBe('string');
+      expect(branch.salesToday).toMatch(/^\d+\.\d{2}$/);
+      expect(branch.salesPeriod).toMatch(/^\d+\.\d{2}$/);
+      expect(typeof branch.unitsInStock).toBe('number');
+      expect(typeof branch.lowStockCount).toBe('number');
+    }
+  });
 });

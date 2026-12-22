@@ -50,18 +50,26 @@ describe('purchases module (warka_test)', () => {
 
   it('full PO lifecycle DRAFT -> ISSUED -> PARTIALLY_RECEIVED -> RECEIVED with stock rising only on receive', async () => {
     const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
     const sk = await createTestUser({ businessId: biz.id, role: 'STOREKEEPER' });
     const depot = await createTestLocation(biz.id, { type: 'DEPOT' });
     const cat = await createTestCategory(biz.id);
     const prod = await createTestProduct(biz.id, cat.id, { sku: 'PO-PROD-1' });
     const sup = await createTestSupplier(biz.id, { name: 'ABC Supplier' });
 
-    const { cookieHeader } = await loginAs('STOREKEEPER', { businessId: biz.id, userId: sk.id });
+    const { cookieHeader: ownerCookie } = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+    const { cookieHeader: skCookie } = await loginAs('STOREKEEPER', {
+      businessId: biz.id,
+      userId: sk.id,
+    });
 
-    // Create DRAFT
+    // Create DRAFT (single-branch business defaults locationId to depot.id)
     const createRes = await request(app)
       .post('/api/v1/purchase-orders')
-      .set('Cookie', cookieHeader)
+      .set('Cookie', ownerCookie)
       .send({
         supplierId: sup.id,
         items: [{ productId: prod.id, quantity: 10, unitCost: '150.00' }],
@@ -69,6 +77,7 @@ describe('purchases module (warka_test)', () => {
 
     expect(createRes.status).toBe(201);
     expect(createRes.body.poNumber).toBe('PO-000001');
+    expect(createRes.body.locationId).toBe(depot.id);
     expect(createRes.body.status).toBe('DRAFT');
     expect(createRes.body.total).toBe('1500.00');
     const poId = createRes.body.id;
@@ -77,7 +86,7 @@ describe('purchases module (warka_test)', () => {
     // Issue: DRAFT -> ISSUED (no stock change)
     const issueRes = await request(app)
       .post(`/api/v1/purchase-orders/${poId}/issue`)
-      .set('Cookie', cookieHeader);
+      .set('Cookie', ownerCookie);
     expect(issueRes.status).toBe(200);
     expect(issueRes.body.status).toBe('ISSUED');
 
@@ -86,13 +95,12 @@ describe('purchases module (warka_test)', () => {
     });
     expect(levelAfterIssue).toBeNull();
 
-    // Partial receive: 4 of 10
+    // Partial receive by STOREKEEPER (omitting locationId uses po.locationId): 4 of 10
     const partialRes = await request(app)
       .post(`/api/v1/purchase-orders/${poId}/receive`)
-      .set('Cookie', cookieHeader)
+      .set('Cookie', skCookie)
       .set('Idempotency-Key', 'rcv-1')
       .send({
-        locationId: depot.id,
         items: [{ itemId, quantity: 4 }],
       });
     expect(partialRes.status).toBe(200);
@@ -102,10 +110,9 @@ describe('purchases module (warka_test)', () => {
     // Same Idempotency-Key does not double-receive: stock and quantityReceived rise once, response matches first
     const replayRes = await request(app)
       .post(`/api/v1/purchase-orders/${poId}/receive`)
-      .set('Cookie', cookieHeader)
+      .set('Cookie', skCookie)
       .set('Idempotency-Key', 'rcv-1')
       .send({
-        locationId: depot.id,
         items: [{ itemId, quantity: 4 }],
       });
     expect(replayRes.status).toBe(200);
@@ -118,14 +125,14 @@ describe('purchases module (warka_test)', () => {
     // Cancel after partial receive -> 409 PO_NOT_CANCELLABLE
     const cancelAfterPartial = await request(app)
       .post(`/api/v1/purchase-orders/${poId}/cancel`)
-      .set('Cookie', cookieHeader);
+      .set('Cookie', ownerCookie);
     expect(cancelAfterPartial.status).toBe(409);
     expect(cancelAfterPartial.body.error.code).toBe('PO_NOT_CANCELLABLE');
 
     // Over-receive: 7 more (> 6 remaining) -> 409 RECEIVED_EXCEEDS_ORDERED, nothing written
     const overRes = await request(app)
       .post(`/api/v1/purchase-orders/${poId}/receive`)
-      .set('Cookie', cookieHeader)
+      .set('Cookie', skCookie)
       .set('Idempotency-Key', 'rcv-over')
       .send({
         locationId: depot.id,
@@ -148,7 +155,7 @@ describe('purchases module (warka_test)', () => {
     // Receive remaining 6 -> RECEIVED
     const finalRes = await request(app)
       .post(`/api/v1/purchase-orders/${poId}/receive`)
-      .set('Cookie', cookieHeader)
+      .set('Cookie', skCookie)
       .set('Idempotency-Key', 'rcv-2')
       .send({
         locationId: depot.id,
@@ -225,8 +232,10 @@ describe('purchases module (warka_test)', () => {
     const bizA = await createTestBusiness({ status: 'ACTIVE' });
     const bizB = await createTestBusiness({ status: 'ACTIVE' });
     const repA = await createTestUser({ businessId: bizA.id, role: 'SALES_REP' });
-    const skA = await createTestUser({ businessId: bizA.id, role: 'STOREKEEPER' });
-    const skB = await createTestUser({ businessId: bizB.id, role: 'STOREKEEPER' });
+    const ownerA = await createTestUser({ businessId: bizA.id, role: 'BUSINESS_ADMIN' });
+    const ownerB = await createTestUser({ businessId: bizB.id, role: 'BUSINESS_ADMIN' });
+    await createTestLocation(bizA.id, { type: 'DEPOT' });
+    await createTestLocation(bizB.id, { type: 'DEPOT' });
     const catA = await createTestCategory(bizA.id);
     const catB = await createTestCategory(bizB.id);
     const prodA = await createTestProduct(bizA.id, catA.id);
@@ -235,8 +244,8 @@ describe('purchases module (warka_test)', () => {
     const supB = await createTestSupplier(bizB.id);
 
     const repAuth = await loginAs('SALES_REP', { businessId: bizA.id, userId: repA.id });
-    const skAAuth = await loginAs('STOREKEEPER', { businessId: bizA.id, userId: skA.id });
-    const skBAuth = await loginAs('STOREKEEPER', { businessId: bizB.id, userId: skB.id });
+    const ownerAAuth = await loginAs('BUSINESS_ADMIN', { businessId: bizA.id, userId: ownerA.id });
+    const ownerBAuth = await loginAs('BUSINESS_ADMIN', { businessId: bizB.id, userId: ownerB.id });
 
     // SALES_REP gets 403
     const repRes = await request(app)
@@ -248,7 +257,7 @@ describe('purchases module (warka_test)', () => {
     // Create PO in bizB
     const poB = await request(app)
       .post('/api/v1/purchase-orders')
-      .set('Cookie', skBAuth.cookieHeader)
+      .set('Cookie', ownerBAuth.cookieHeader)
       .send({
         supplierId: supB.id,
         items: [{ productId: prodB.id, quantity: 2, unitCost: '50.00' }],
@@ -258,14 +267,14 @@ describe('purchases module (warka_test)', () => {
     // Cross-business PO -> 404
     const crossPO = await request(app)
       .get(`/api/v1/purchase-orders/${poB.body.id}`)
-      .set('Cookie', skAAuth.cookieHeader);
+      .set('Cookie', ownerAAuth.cookieHeader);
     expect(crossPO.status).toBe(404);
     expect(crossPO.body.error.code).toBe('NOT_FOUND');
 
     // Cross-business supplier -> 404
     const crossSup = await request(app)
       .post('/api/v1/purchase-orders')
-      .set('Cookie', skAAuth.cookieHeader)
+      .set('Cookie', ownerAAuth.cookieHeader)
       .send({
         supplierId: supB.id,
         items: [{ productId: prodA.id, quantity: 2, unitCost: '50.00' }],
@@ -276,7 +285,7 @@ describe('purchases module (warka_test)', () => {
     // Cross-business product -> 404
     const crossProd = await request(app)
       .post('/api/v1/purchase-orders')
-      .set('Cookie', skAAuth.cookieHeader)
+      .set('Cookie', ownerAAuth.cookieHeader)
       .send({
         supplierId: supA.id,
         items: [{ productId: prodB.id, quantity: 2, unitCost: '50.00' }],
@@ -287,13 +296,13 @@ describe('purchases module (warka_test)', () => {
 
   it('rolls back entire receive transaction when one item exceeds ordered quantity', async () => {
     const biz = await createTestBusiness({ status: 'ACTIVE' });
-    const sk = await createTestUser({ businessId: biz.id, role: 'STOREKEEPER' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
     const depot = await createTestLocation(biz.id, { type: 'DEPOT' });
     const cat = await createTestCategory(biz.id);
     const p1 = await createTestProduct(biz.id, cat.id);
     const p2 = await createTestProduct(biz.id, cat.id);
     const sup = await createTestSupplier(biz.id);
-    const { cookieHeader } = await loginAs('STOREKEEPER', { businessId: biz.id, userId: sk.id });
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', { businessId: biz.id, userId: owner.id });
 
     const poRes = await request(app)
       .post('/api/v1/purchase-orders')
@@ -340,6 +349,140 @@ describe('purchases module (warka_test)', () => {
     expect(movementsCount).toBe(0);
     expect(poAfter?.status).toBe('ISSUED');
     expect(poAfter?.items.every((i) => i.quantityReceived === 0)).toBe(true);
+  });
+
+  it('B14 branch purchasing: owner-only PO manage, multi-branch locationId required, storekeeper scoped to own branch (404 read, 403 receive)', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const branchA = await createTestLocation(biz.id, { name: 'Branch A', type: 'DEPOT' });
+    const branchB = await createTestLocation(biz.id, { name: 'Branch B', type: 'SHOWROOM' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
+    const skA = await createTestUser({
+      businessId: biz.id,
+      email: 'sk-branch-a@po.et',
+      role: 'STOREKEEPER',
+    });
+    await prisma.user.update({
+      where: { id: skA.id },
+      data: { locationId: branchA.id },
+    });
+
+    const cat = await createTestCategory(biz.id);
+    const prod = await createTestProduct(biz.id, cat.id);
+    const sup = await createTestSupplier(biz.id);
+
+    const ownerAuth = await loginAs('BUSINESS_ADMIN', { businessId: biz.id, userId: owner.id });
+    const skAAuth = await loginAs('STOREKEEPER', { businessId: biz.id, userId: skA.id });
+
+    // 1. Multi-branch business requires locationId on create
+    const missingLoc = await request(app)
+      .post('/api/v1/purchase-orders')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .send({
+        supplierId: sup.id,
+        items: [{ productId: prod.id, quantity: 5, unitCost: '20.00' }],
+      });
+    expect(missingLoc.status).toBe(400);
+    expect(missingLoc.body.error.code).toBe('VALIDATION_FAILED');
+
+    // 2. STOREKEEPER cannot create, edit, issue, or cancel POs (403)
+    const skCreate = await request(app)
+      .post('/api/v1/purchase-orders')
+      .set('Cookie', skAAuth.cookieHeader)
+      .send({
+        supplierId: sup.id,
+        locationId: branchA.id,
+        items: [{ productId: prod.id, quantity: 5, unitCost: '20.00' }],
+      });
+    expect(skCreate.status).toBe(403);
+    expect(skCreate.body.error.code).toBe('FORBIDDEN');
+
+    // Owner creates and issues PO for Branch A and PO for Branch B
+    const poARes = await request(app)
+      .post('/api/v1/purchase-orders')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .send({
+        supplierId: sup.id,
+        locationId: branchA.id,
+        items: [{ productId: prod.id, quantity: 5, unitCost: '20.00' }],
+      });
+    expect(poARes.status).toBe(201);
+    expect(poARes.body.locationId).toBe(branchA.id);
+
+    const poBRes = await request(app)
+      .post('/api/v1/purchase-orders')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .send({
+        supplierId: sup.id,
+        locationId: branchB.id,
+        items: [{ productId: prod.id, quantity: 5, unitCost: '20.00' }],
+      });
+    expect(poBRes.status).toBe(201);
+    expect(poBRes.body.locationId).toBe(branchB.id);
+
+    await request(app)
+      .post(`/api/v1/purchase-orders/${poARes.body.id}/issue`)
+      .set('Cookie', ownerAuth.cookieHeader)
+      .expect(200);
+    await request(app)
+      .post(`/api/v1/purchase-orders/${poBRes.body.id}/issue`)
+      .set('Cookie', ownerAuth.cookieHeader)
+      .expect(200);
+
+    // Storekeeper cannot issue or cancel
+    const skCancel = await request(app)
+      .post(`/api/v1/purchase-orders/${poARes.body.id}/cancel`)
+      .set('Cookie', skAAuth.cookieHeader);
+    expect(skCancel.status).toBe(403);
+
+    // 3. Storekeeper of Branch A sees only Branch A POs in list
+    const skList = await request(app)
+      .get('/api/v1/purchase-orders')
+      .set('Cookie', skAAuth.cookieHeader);
+    expect(skList.status).toBe(200);
+    expect(skList.body.total).toBe(1);
+    expect(skList.body.items[0].id).toBe(poARes.body.id);
+
+    // 4. Storekeeper of Branch A gets 404 on GET for Branch B PO
+    const skGetB = await request(app)
+      .get(`/api/v1/purchase-orders/${poBRes.body.id}`)
+      .set('Cookie', skAAuth.cookieHeader);
+    expect(skGetB.status).toBe(404);
+    expect(skGetB.body.error.code).toBe('NOT_FOUND');
+
+    // 5. Storekeeper of Branch A gets 403 on receive for Branch B PO
+    const skReceiveB = await request(app)
+      .post(`/api/v1/purchase-orders/${poBRes.body.id}/receive`)
+      .set('Cookie', skAAuth.cookieHeader)
+      .set('Idempotency-Key', 'b14-wrong-branch')
+      .send({
+        items: [{ itemId: poBRes.body.items[0].id, quantity: 1 }],
+      });
+    expect(skReceiveB.status).toBe(403);
+    expect(skReceiveB.body.error.code).toBe('FORBIDDEN');
+
+    // 6. Receive with mismatched locationId -> 400 VALIDATION_FAILED
+    const mismatchLoc = await request(app)
+      .post(`/api/v1/purchase-orders/${poARes.body.id}/receive`)
+      .set('Cookie', skAAuth.cookieHeader)
+      .set('Idempotency-Key', 'b14-mismatch-loc')
+      .send({
+        locationId: branchB.id,
+        items: [{ itemId: poARes.body.items[0].id, quantity: 2 }],
+      });
+    expect(mismatchLoc.status).toBe(400);
+    expect(mismatchLoc.body.error.code).toBe('VALIDATION_FAILED');
+
+    // 7. Storekeeper of Branch A receives Branch A PO -> stock increases at Branch A
+    const skReceiveA = await request(app)
+      .post(`/api/v1/purchase-orders/${poARes.body.id}/receive`)
+      .set('Cookie', skAAuth.cookieHeader)
+      .set('Idempotency-Key', 'b14-ok-branch-a')
+      .send({
+        items: [{ itemId: poARes.body.items[0].id, quantity: 2 }],
+      });
+    expect(skReceiveA.status).toBe(200);
+    expect(skReceiveA.body.status).toBe('PARTIALLY_RECEIVED');
+    await assertMovementsEqualStock(biz.id, prod.id, branchA.id);
   });
 });
 

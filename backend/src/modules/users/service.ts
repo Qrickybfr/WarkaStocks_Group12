@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Role } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import { hashPassword, verifyPassword } from '../../shared/auth';
 import type { TenantCtx } from '../../shared/context';
@@ -15,6 +15,7 @@ const USER_SELECT = {
   name: true,
   email: true,
   role: true,
+  roles: true,
   active: true,
   mustChangePassword: true,
   createdAt: true,
@@ -27,6 +28,7 @@ function toDTO(user: {
   name: string;
   email: string;
   role: string;
+  roles: Role[];
   active: boolean;
   mustChangePassword: boolean;
   createdAt: Date;
@@ -38,10 +40,23 @@ function toDTO(user: {
     name: user.name,
     email: user.email,
     role: user.role,
+    roles: user.roles.length > 0 ? user.roles : [user.role],
     isActive: user.active,
     mustChangePassword: user.mustChangePassword,
     createdAt: user.createdAt.toISOString(),
   };
+}
+
+function resolveStaffRoles(
+  role?: 'STOREKEEPER' | 'SALES_REP',
+  roles?: Array<'STOREKEEPER' | 'SALES_REP'>
+): { role: 'STOREKEEPER' | 'SALES_REP'; roles: Array<'STOREKEEPER' | 'SALES_REP'> } {
+  if (roles && roles.length > 0) {
+    const deduped = Array.from(new Set(roles));
+    return { role: deduped[0]!, roles: deduped };
+  }
+  const single = role ?? 'STOREKEEPER';
+  return { role: single, roles: [single] };
 }
 
 function generateTempPassword(): string {
@@ -105,6 +120,7 @@ export async function createUser(
   try {
     const user = await prisma.$transaction(async (tx) => {
       const locationId = await resolveDefaultLocationId(tx, ctx.businessId, input.locationId);
+      const resolvedRoles = resolveStaffRoles(input.role, input.roles);
 
       const created = await tx.user.create({
         data: {
@@ -113,7 +129,8 @@ export async function createUser(
           name: input.name,
           email,
           passwordHash,
-          role: input.role,
+          role: resolvedRoles.role,
+          roles: resolvedRoles.roles,
           mustChangePassword: true,
         },
         select: USER_SELECT,
@@ -137,7 +154,8 @@ export async function updateUserRole(
   id: string,
   input: UpdateUserRoleInput
 ): Promise<UserDTO> {
-  if (id === ctx.userId && (input.role !== undefined || input.isActive === false)) {
+  const hasRoleChange = input.role !== undefined || input.roles !== undefined;
+  if (id === ctx.userId && (hasRoleChange || input.isActive === false)) {
     throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot change your own role or deactivate yourself');
   }
 
@@ -151,7 +169,7 @@ export async function updateUserRole(
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'User not found');
     }
 
-    if (target.role === 'BUSINESS_ADMIN' && (input.role !== undefined || input.isActive === false)) {
+    if (target.role === 'BUSINESS_ADMIN' && (hasRoleChange || input.isActive === false)) {
       throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot modify the owner account role or status');
     }
 
@@ -168,11 +186,13 @@ export async function updateUserRole(
       }
     }
 
+    const resolvedRoles = hasRoleChange ? resolveStaffRoles(input.role, input.roles) : null;
+
     const updated = await tx.user.update({
       where: { id },
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.role !== undefined ? { role: input.role } : {}),
+        ...(resolvedRoles ? { role: resolvedRoles.role, roles: resolvedRoles.roles } : {}),
         ...(input.isActive !== undefined ? { active: input.isActive } : {}),
         ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
       },
@@ -182,7 +202,7 @@ export async function updateUserRole(
     const auditAction =
       input.isActive === false
         ? 'DEACTIVATE_USER'
-        : input.role !== undefined
+        : hasRoleChange
           ? 'UPDATE_USER_ROLE'
           : 'UPDATE_USER';
     await writeAudit(ctx, auditAction, 'User', id, tx);

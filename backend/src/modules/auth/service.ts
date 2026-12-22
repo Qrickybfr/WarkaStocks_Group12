@@ -12,7 +12,20 @@ import type {
   LoginInput,
   PasswordResetRequestInput,
   RegisterBusinessInput,
+  SwitchRoleInput,
 } from './schema';
+
+function getAllowedRolesForUser(user: { role: Role; roles: Role[] }): Role[] {
+  if (user.role === 'SUPER_ADMIN') return ['SUPER_ADMIN'];
+  if (user.role === 'BUSINESS_ADMIN') {
+    return ['BUSINESS_ADMIN', 'STOREKEEPER', 'SALES_REP'];
+  }
+  return user.roles.length > 0 ? user.roles : [user.role];
+}
+
+function isRoleAllowedForUser(user: { role: Role; roles: Role[] }, targetRole: Role): boolean {
+  return getAllowedRolesForUser(user).includes(targetRole);
+}
 
 function toApiBusiness(
   business: { id: string; name: string; status: BusinessStatus } | null
@@ -84,11 +97,10 @@ export async function login(_ctx: Ctx | null, input: LoginInput) {
 
   let effectiveRole: Role = user.role;
   if (input.role) {
-    if (user.role === 'BUSINESS_ADMIN') {
-      effectiveRole = input.role;
-    } else if (input.role !== user.role) {
+    if (!isRoleAllowedForUser(user, input.role)) {
       throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot switch to requested role');
     }
+    effectiveRole = input.role;
   }
 
   let locationId: string | null = user.locationId ?? null;
@@ -121,6 +133,7 @@ export async function login(_ctx: Ctx | null, input: LoginInput) {
       email: user.email,
       name: user.name,
       role: effectiveRole,
+      roles: getAllowedRolesForUser(user),
       businessId: user.businessId,
       locationId,
       mustChangePassword: user.mustChangePassword,
@@ -142,6 +155,7 @@ export async function getMe(ctx: Ctx) {
       email: true,
       name: true,
       role: true,
+      roles: true,
       businessId: true,
       locationId: true,
       mustChangePassword: true,
@@ -171,6 +185,7 @@ export async function getMe(ctx: Ctx) {
       email: user.email,
       name: user.name,
       role: ctx.role,
+      roles: getAllowedRolesForUser(user),
       businessId: user.businessId,
       locationId,
       mustChangePassword: user.mustChangePassword,
@@ -178,6 +193,77 @@ export async function getMe(ctx: Ctx) {
     role: ctx.role,
     business: toApiBusiness(user.business),
     permissions: getPermissionsForRole(ctx.role),
+  };
+}
+
+export async function switchRole(ctx: Ctx, input: SwitchRoleInput) {
+  const user = await prisma.user.findFirst({
+    where: {
+      id: ctx.userId,
+      businessId: ctx.businessId,
+    },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      roles: true,
+      active: true,
+      businessId: true,
+      locationId: true,
+      mustChangePassword: true,
+      business: {
+        select: { id: true, name: true, status: true },
+      },
+    },
+  });
+
+  if (!user || !user.active) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Authentication required');
+  }
+
+  if (!isRoleAllowedForUser(user, input.role)) {
+    throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot switch to requested role');
+  }
+
+  let locationId: string | null = user.locationId ?? null;
+  if (user.businessId && input.role !== user.role && !locationId) {
+    const firstActiveLoc = await prisma.location.findFirst({
+      where: { businessId: user.businessId, active: true },
+      orderBy: { name: 'asc' },
+      select: { id: true },
+    });
+    locationId = firstActiveLoc?.id ?? null;
+  }
+
+  const token = await signSession({
+    userId: user.id,
+    businessId: user.businessId,
+    role: input.role,
+  });
+
+  await writeAudit(
+    { businessId: user.businessId, userId: user.id, role: input.role },
+    `SWITCH_ROLE:${ctx.role}->${input.role}`,
+    'User',
+    user.id
+  );
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: input.role,
+      roles: getAllowedRolesForUser(user),
+      businessId: user.businessId,
+      locationId,
+      mustChangePassword: user.mustChangePassword,
+    },
+    role: input.role,
+    business: toApiBusiness(user.business),
+    permissions: getPermissionsForRole(input.role),
   };
 }
 
@@ -230,6 +316,7 @@ export async function registerBusiness(_ctx: Ctx | null, input: RegisterBusiness
           passwordHash,
           name: ownerName,
           role: 'BUSINESS_ADMIN',
+          roles: ['BUSINESS_ADMIN'],
           mustChangePassword: false,
         },
         select: {
