@@ -1,5 +1,12 @@
-import type { ApplicationStatus, BusinessStatus, Prisma } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
+import type {
+  ApplicationStatus,
+  BusinessStatus,
+  PasswordResetStatus,
+  Prisma,
+} from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
+import { hashPassword } from '../../shared/auth';
 import type { Ctx } from '../../shared/context';
 import { prisma } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
@@ -9,6 +16,8 @@ import type {
   AdminBusinessListItemDTO,
   AdminDashboardDTO,
   BusinessApplicationDTO,
+  PasswordResetRequestDTO,
+  RejectPasswordResetInput,
 } from './schema';
 
 export type BusinessTransitionAction = 'approve' | 'reject' | 'suspend' | 'reactivate';
@@ -61,7 +70,6 @@ function toApplicationDTO(app: {
   countryCode: string;
   phoneNumber: string;
   corporateRole: string;
-  nationalId: string;
   legalCompanyName: string;
   companyWebsite: string | null;
   registeredAddress: string;
@@ -85,7 +93,6 @@ function toApplicationDTO(app: {
     countryCode: app.countryCode,
     phoneNumber: app.phoneNumber,
     corporateRole: app.corporateRole,
-    nationalId: app.nationalId,
     legalCompanyName: app.legalCompanyName,
     companyWebsite: app.companyWebsite,
     registeredAddress: app.registeredAddress,
@@ -266,5 +273,201 @@ export async function getAdminDashboard(_ctx: Ctx): Promise<AdminDashboardDTO> {
       count: Number(r.count),
     })),
   };
+}
+
+function generateAdminTempPassword(): string {
+  return `Warka#${randomBytes(6).toString('hex')}!9A`;
+}
+
+export async function listPasswordResetRequests(_ctx: Ctx, query: Record<string, unknown>) {
+  const { page, pageSize, skip, take } = parsePagination(query);
+  const status =
+    typeof query.status === 'string' && query.status
+      ? (query.status as PasswordResetStatus)
+      : undefined;
+
+  const where: Prisma.PasswordResetRequestWhereInput = status ? { status } : {};
+
+  const [rows, total] = await Promise.all([
+    prisma.passwordResetRequest.findMany({
+      where,
+      orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
+      skip,
+      take,
+      select: {
+        id: true,
+        requestCode: true,
+        status: true,
+        requestedAt: true,
+        reviewedAt: true,
+        expiresAt: true,
+        completedAt: true,
+        note: true,
+        business: { select: { name: true } },
+        user: { select: { name: true, email: true } },
+      },
+    }),
+    prisma.passwordResetRequest.count({ where }),
+  ]);
+
+  const now = new Date();
+  const items: PasswordResetRequestDTO[] = rows.map((r) => {
+    const effectiveStatus =
+      r.status === 'APPROVED' && r.expiresAt && r.expiresAt < now ? 'EXPIRED' : r.status;
+    return {
+      id: r.id,
+      requestCode: r.requestCode,
+      businessName: r.business.name,
+      ownerName: r.user.name,
+      ownerEmail: r.user.email,
+      requestedAt: r.requestedAt.toISOString(),
+      status: effectiveStatus,
+      reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
+      expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null,
+      completedAt: r.completedAt ? r.completedAt.toISOString() : null,
+      note: r.note,
+    };
+  });
+
+  return paginatedResponse(items, page, pageSize, total);
+}
+
+export async function approvePasswordResetRequest(
+  ctx: Ctx,
+  requestId: string
+): Promise<{ temporaryPassword: string; expiresAt: string }> {
+  const temporaryPassword = generateAdminTempPassword();
+  const passwordHash = await hashPassword(temporaryPassword);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.passwordResetRequest.updateMany({
+      where: { id: requestId, status: 'PENDING' },
+      data: {
+        status: 'APPROVED',
+        reviewedAt: now,
+        reviewedBy: ctx.userId,
+        expiresAt,
+      },
+    });
+
+    if (updated.count === 0) {
+      const exists = await tx.passwordResetRequest.findUnique({
+        where: { id: requestId },
+        select: { id: true },
+      });
+      if (!exists) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Password reset request not found');
+      }
+      throw new AppError(
+        ERROR_CODES.INVALID_STATE_TRANSITION,
+        409,
+        'Password reset request is not pending'
+      );
+    }
+
+    const reqRow = await tx.passwordResetRequest.findUniqueOrThrow({
+      where: { id: requestId },
+      select: { userId: true, businessId: true },
+    });
+
+    await tx.user.update({
+      where: { id: reqRow.userId },
+      data: {
+        passwordHash,
+        mustChangePassword: true,
+        tempPasswordExpiresAt: expiresAt,
+        sessionsValidAfter: now,
+      },
+    });
+
+    await writeAudit(
+      { ...ctx, businessId: reqRow.businessId },
+      'APPROVE_PASSWORD_RESET',
+      'PasswordResetRequest',
+      requestId,
+      tx
+    );
+  });
+
+  return {
+    temporaryPassword,
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
+export async function rejectPasswordResetRequest(
+  ctx: Ctx,
+  requestId: string,
+  input: RejectPasswordResetInput
+) {
+  const now = new Date();
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.passwordResetRequest.updateMany({
+      where: { id: requestId, status: 'PENDING' },
+      data: {
+        status: 'REJECTED',
+        reviewedAt: now,
+        reviewedBy: ctx.userId,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      },
+    });
+
+    if (updated.count === 0) {
+      const exists = await tx.passwordResetRequest.findUnique({
+        where: { id: requestId },
+        select: { id: true },
+      });
+      if (!exists) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Password reset request not found');
+      }
+      throw new AppError(
+        ERROR_CODES.INVALID_STATE_TRANSITION,
+        409,
+        'Password reset request is not pending'
+      );
+    }
+
+    const reqRow = await tx.passwordResetRequest.findUniqueOrThrow({
+      where: { id: requestId },
+      select: {
+        id: true,
+        requestCode: true,
+        businessId: true,
+        status: true,
+        requestedAt: true,
+        reviewedAt: true,
+        expiresAt: true,
+        completedAt: true,
+        note: true,
+        business: { select: { name: true } },
+        user: { select: { name: true, email: true } },
+      },
+    });
+
+    await writeAudit(
+      { ...ctx, businessId: reqRow.businessId },
+      'REJECT_PASSWORD_RESET',
+      'PasswordResetRequest',
+      requestId,
+      tx
+    );
+
+    return {
+      id: reqRow.id,
+      requestCode: reqRow.requestCode,
+      businessName: reqRow.business.name,
+      ownerName: reqRow.user.name,
+      ownerEmail: reqRow.user.email,
+      requestedAt: reqRow.requestedAt.toISOString(),
+      status: reqRow.status,
+      reviewedAt: reqRow.reviewedAt ? reqRow.reviewedAt.toISOString() : null,
+      expiresAt: reqRow.expiresAt ? reqRow.expiresAt.toISOString() : null,
+      completedAt: reqRow.completedAt ? reqRow.completedAt.toISOString() : null,
+      note: reqRow.note,
+    };
+  });
 }
 

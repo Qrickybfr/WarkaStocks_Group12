@@ -248,10 +248,17 @@ export async function resetUserPassword(
     }
 
     const passwordHash = await hashPassword(temporaryPassword);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
     await tx.user.update({
       where: { id },
-      data: { passwordHash, mustChangePassword: true },
+      data: {
+        passwordHash,
+        mustChangePassword: true,
+        tempPasswordExpiresAt: expiresAt,
+        sessionsValidAfter: now,
+      },
     });
 
     await writeAudit(ctx, 'RESET_USER_PASSWORD', 'User', id, tx);

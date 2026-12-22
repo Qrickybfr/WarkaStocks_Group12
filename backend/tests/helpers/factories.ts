@@ -13,6 +13,11 @@ function nextId(prefix: string): string {
 export async function truncateAllTables(): Promise<void> {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      "BusinessSetting",
+      "ChatMessage",
+      "ChatThread",
+      "PasswordResetRequest",
+      "BusinessApplication",
       "Counter",
       "IdempotencyKey",
       "AuditLog",

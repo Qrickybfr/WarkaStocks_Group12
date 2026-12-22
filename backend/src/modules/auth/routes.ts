@@ -3,13 +3,13 @@ import {
   SESSION_COOKIE_NAME,
   createRequireAuth,
   getSessionCookieOptions,
-  requireAuth,
 } from '../../shared/auth';
 import { validate } from '../../shared/validate';
 import {
   changePasswordSchema,
   changeTempPasswordSchema,
   loginSchema,
+  passwordResetRequestSchema,
   registerBusinessSchema,
 } from './schema';
 import * as authService from './service';
@@ -36,7 +36,10 @@ authRouter.post('/logout', (_req, res) => {
   res.status(200).json({ ok: true });
 });
 
-authRouter.get('/me', createRequireAuth({ allowPending: true }), async (req, res, next) => {
+authRouter.get(
+  '/me',
+  createRequireAuth({ allowPending: true, allowMustChangePassword: true }),
+  async (req, res, next) => {
   try {
     const result = await authService.getMe(req.ctx!);
     res.status(200).json(result);
@@ -68,12 +71,13 @@ authRouter.post(
 
 authRouter.post(
   '/change-password',
-  requireAuth,
+  createRequireAuth({ allowPending: true, allowMustChangePassword: true }),
   validate({ body: changePasswordSchema }),
   async (req, res, next) => {
     try {
       const result = await authService.changePassword(req.ctx!, req.body);
-      res.status(200).json(result);
+      res.cookie(SESSION_COOKIE_NAME, result.token, getSessionCookieOptions());
+      res.status(200).json({ ok: true });
     } catch (err) {
       next(err);
     }
@@ -87,6 +91,19 @@ authRouter.post(
     try {
       const result = await authService.changeTempPassword(null, req.body);
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+authRouter.post(
+  '/password-reset-requests',
+  validate({ body: passwordResetRequestSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await authService.requestPasswordReset(req.body);
+      res.status(202).json(result);
     } catch (err) {
       next(err);
     }

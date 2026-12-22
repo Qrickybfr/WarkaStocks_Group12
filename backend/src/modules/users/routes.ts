@@ -37,6 +37,7 @@ usersRouter.post(
   async (req, res, next) => {
     try {
       const result = await usersService.createUser(tenantCtx(req), req.body);
+      res.set('Cache-Control', 'no-store');
       res.status(201).json(result);
     } catch (err) {
       next(err);
@@ -80,6 +81,7 @@ usersRouter.post(
   async (req, res, next) => {
     try {
       const result = await usersService.resetUserPassword(tenantCtx(req), req.params.id);
+      res.set('Cache-Control', 'no-store');
       res.status(200).json(result);
     } catch (err) {
       next(err);

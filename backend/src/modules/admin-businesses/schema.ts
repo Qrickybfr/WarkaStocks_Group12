@@ -1,4 +1,4 @@
-import { ApplicationStatus, BusinessStatus } from '@prisma/client';
+import { ApplicationStatus, BusinessStatus, PasswordResetStatus } from '@prisma/client';
 import { z } from 'zod';
 
 export const listBusinessesQuerySchema = z.object({
@@ -24,7 +24,6 @@ export interface BusinessApplicationDTO {
   countryCode: string;
   phoneNumber: string;
   corporateRole: string;
-  nationalId: string;
   legalCompanyName: string;
   companyWebsite: string | null;
   registeredAddress: string;
@@ -66,5 +65,35 @@ export interface AdminDashboardDTO {
   };
   applications: BusinessApplicationDTO[];
   registrationsByDay: Array<{ date: string; count: number }>;
+}
+
+export const listPasswordResetQuerySchema = z.object({
+  status: z.nativeEnum(PasswordResetStatus).optional(),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(500).optional(),
+});
+
+export const resetRequestIdParamsSchema = z.object({
+  id: z.string().min(1),
+});
+
+export const rejectPasswordResetSchema = z.object({
+  note: z.string().trim().max(500).optional(),
+});
+
+export type RejectPasswordResetInput = z.infer<typeof rejectPasswordResetSchema>;
+
+export interface PasswordResetRequestDTO {
+  id: string;
+  requestCode: string;
+  businessName: string;
+  ownerName: string;
+  ownerEmail: string;
+  requestedAt: string;
+  status: PasswordResetStatus;
+  reviewedAt: string | null;
+  expiresAt: string | null;
+  completedAt: string | null;
+  note: string | null;
 }
 

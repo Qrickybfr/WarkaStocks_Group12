@@ -63,4 +63,4 @@ Multi-tenant inventory and order management API for small businesses in Ethiopia
 - `PG_CONNECTION_TIMEOUT_MS` — `pg` pool connection timeout in ms (default `5000`)
 - `PG_STATEMENT_TIMEOUT_MS` — PostgreSQL `statement_timeout` in ms (default `15000`)
 
-> **Migration note:** `prisma migrate dev` will try to `DROP` the `pg_trgm` GIN indexes because they are raw SQL. Always read the generated `migration.sql` and delete any `DROP INDEX` lines for `*_trgm` indexes before applying.
+> **Migration note:** `prisma migrate dev` will try to `DROP` the raw-SQL indexes (`*_trgm` GIN indexes, `Product_businessId_sku_active_key`, `Product_businessId_name_active_key`, and `PasswordResetRequest_one_pending_per_user`) because they are raw SQL. Always read the generated `migration.sql` and delete any `DROP INDEX` lines for those indexes before applying.

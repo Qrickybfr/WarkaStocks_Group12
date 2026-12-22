@@ -10,6 +10,7 @@ export interface SessionPayload {
   userId: string;
   businessId: string | null;
   role: Role;
+  iat?: number;
 }
 
 function getJwtSecretKey(): Uint8Array {
@@ -41,6 +42,7 @@ export async function verifySession(token: string): Promise<SessionPayload> {
     userId: payload.sub,
     businessId: typeof payload.businessId === 'string' ? payload.businessId : null,
     role: payload.role as Role,
+    ...(typeof payload.iat === 'number' ? { iat: payload.iat } : {}),
   };
 }
 

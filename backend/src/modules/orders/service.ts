@@ -63,6 +63,7 @@ function toDTO(order: SelectedOrder, locationId: string | null): OrderDTO {
   return {
     id: order.id,
     orderNumber: order.orderNumber,
+    orderNo: order.orderNumber,
     status: order.status,
     total: order.total.toFixed(2),
     locationId,
@@ -113,6 +114,18 @@ export async function createOrder(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
   }
 
+  const actor = await prisma.user.findUnique({
+    where: { id: ctx.userId },
+    select: { role: true, locationId: true },
+  });
+  if (actor && actor.role === 'SALES_REP' && actor.locationId && actor.locationId !== input.locationId) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      'You can only create orders in your assigned branch'
+    );
+  }
+
   if (input.customerId && !customer) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Customer not found');
   }
@@ -151,10 +164,26 @@ export async function createOrder(
       `;
 
       if (updated.length === 0) {
+        const current = await tx.stockLevel.findUnique({
+          where: {
+            productId_locationId: {
+              productId: item.productId,
+              locationId: input.locationId,
+            },
+          },
+          select: { quantity: true },
+        });
         throw new AppError(
           ERROR_CODES.INSUFFICIENT_STOCK,
           409,
-          'Insufficient stock for one or more items'
+          'Insufficient stock for one or more items',
+          [
+            {
+              productId: item.productId,
+              available: current?.quantity ?? 0,
+              requested: item.quantity,
+            },
+          ]
         );
       }
     }

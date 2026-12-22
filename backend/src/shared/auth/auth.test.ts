@@ -57,11 +57,12 @@ describe('auth', () => {
     });
 
     const verified = await verifySession(token);
-    expect(verified).toEqual({
+    expect(verified).toMatchObject({
       userId: 'user-1',
       businessId: 'biz-1',
       role: 'BUSINESS_ADMIN',
     });
+    expect(typeof verified.iat).toBe('number');
 
     const cookieOpts = getSessionCookieOptions();
     expect(cookieOpts.httpOnly).toBe(true);

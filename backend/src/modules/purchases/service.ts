@@ -64,13 +64,17 @@ function toDTO(po: SelectedPO): PurchaseOrderDTO {
     };
   });
 
+  const expectedDate = po.expectedDate ? po.expectedDate.toISOString() : null;
   return {
     id: po.id,
     poNumber: po.poNumber,
+    poNo: po.poNumber,
     supplierId: po.supplierId,
     supplierName: po.supplier.name,
     status: po.status,
-    expectedDate: po.expectedDate ? po.expectedDate.toISOString() : null,
+    expectedDate,
+    expectedAt: expectedDate,
+    receivedAt: po.status === 'RECEIVED' ? po.updatedAt.toISOString() : null,
     total: total.toFixed(2),
     createdAt: po.createdAt.toISOString(),
     updatedAt: po.updatedAt.toISOString(),

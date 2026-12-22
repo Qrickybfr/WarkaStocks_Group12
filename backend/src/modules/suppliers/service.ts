@@ -25,6 +25,7 @@ function toDTO(s: Prisma.SupplierGetPayload<{ select: typeof supplierSelect }>):
     email: s.email,
     address: s.address,
     deliveryTimeDays: s.deliveryTimeDays,
+    leadTimeDays: s.deliveryTimeDays,
     createdAt: s.createdAt.toISOString(),
     updatedAt: s.updatedAt.toISOString(),
   };
@@ -78,7 +79,7 @@ export async function createSupplier(
         phone: input.phone,
         email: input.email ?? null,
         address: input.address ?? null,
-        deliveryTimeDays: input.deliveryTimeDays,
+        deliveryTimeDays: input.leadTimeDays ?? input.deliveryTimeDays ?? 0,
       },
       select: supplierSelect,
     });
@@ -112,8 +113,8 @@ export async function updateSupplier(
         ...(input.phone !== undefined ? { phone: input.phone } : {}),
         ...(input.email !== undefined ? { email: input.email } : {}),
         ...(input.address !== undefined ? { address: input.address } : {}),
-        ...(input.deliveryTimeDays !== undefined
-          ? { deliveryTimeDays: input.deliveryTimeDays }
+        ...(input.leadTimeDays !== undefined || input.deliveryTimeDays !== undefined
+          ? { deliveryTimeDays: input.leadTimeDays ?? input.deliveryTimeDays }
           : {}),
       },
       select: supplierSelect,

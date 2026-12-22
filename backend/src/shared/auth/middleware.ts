@@ -4,7 +4,10 @@ import { prisma } from '../db';
 import { AppError, ERROR_CODES } from '../errors';
 import { SESSION_COOKIE_NAME, verifySession } from './session';
 
-export function createRequireAuth(options?: { allowPending?: boolean }) {
+export function createRequireAuth(options?: {
+  allowPending?: boolean;
+  allowMustChangePassword?: boolean;
+}) {
   return async function requireAuthMiddleware(
     req: Request,
     _res: Response,
@@ -36,6 +39,8 @@ export function createRequireAuth(options?: { allowPending?: boolean }) {
           businessId: true,
           role: true,
           active: true,
+          mustChangePassword: true,
+          sessionsValidAfter: true,
           business: {
             select: { status: true },
           },
@@ -44,6 +49,21 @@ export function createRequireAuth(options?: { allowPending?: boolean }) {
 
       if (!user || !user.active) {
         throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Authentication required');
+      }
+
+      if (user.sessionsValidAfter) {
+        const minIat = Math.floor(user.sessionsValidAfter.getTime() / 1000);
+        if (typeof session.iat !== 'number' || session.iat < minIat) {
+          throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Session invalidated, please sign in again');
+        }
+      }
+
+      if (user.mustChangePassword && !options?.allowMustChangePassword) {
+        throw new AppError(
+          ERROR_CODES.PASSWORD_CHANGE_REQUIRED,
+          403,
+          'You must change your temporary password before continuing'
+        );
       }
 
       if (user.role !== 'SUPER_ADMIN') {

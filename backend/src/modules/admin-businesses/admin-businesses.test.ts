@@ -219,6 +219,7 @@ describe('admin-businesses module (warka_test)', () => {
       flagged: true,
       legalCompanyName: 'Hawi Trading PLC',
     });
+    expect(listRes.body.items[0].application).not.toHaveProperty('nationalId');
 
     const dashBefore = await request(app)
       .get('/api/v1/admin/dashboard')

@@ -11,7 +11,7 @@ export const listOrdersQuerySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   page: z.coerce.number().int().positive().optional(),
-  pageSize: z.coerce.number().int().positive().max(100).optional(),
+  pageSize: z.coerce.number().int().positive().max(500).optional(),
 });
 
 export const createOrderSchema = z
@@ -62,6 +62,7 @@ export interface OrderCustomerDTO {
 export interface OrderDTO {
   id: string;
   orderNumber: string;
+  orderNo: string;
   status: OrderStatus;
   total: string;
   locationId: string | null;

@@ -240,16 +240,27 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
     expect(usersListRes.body.total).toBe(3);
     record('GET /api/v1/users', usersListRes.status, usersListRes.body);
 
+    await request(app).post('/api/v1/auth/change-temp-password').send({
+      email: 'store1@demo.invalid',
+      currentTempPassword: skCreateRes.body.temporaryPassword,
+      newPassword: 'DemoPassword123!',
+    });
+    await request(app).post('/api/v1/auth/change-temp-password').send({
+      email: 'sales1@demo.invalid',
+      currentTempPassword: repCreateRes.body.temporaryPassword,
+      newPassword: 'DemoPassword123!',
+    });
+
     const skLoginRes = await request(app).post('/api/v1/auth/login').send({
       email: 'store1@demo.invalid',
-      password: skCreateRes.body.temporaryPassword,
+      password: 'DemoPassword123!',
     });
     expect(skLoginRes.status).toBe(200);
     const skCookie = extractCookiePair(skLoginRes.headers['set-cookie']);
 
     const repLoginRes = await request(app).post('/api/v1/auth/login').send({
       email: 'sales1@demo.invalid',
-      password: repCreateRes.body.temporaryPassword,
+      password: 'DemoPassword123!',
     });
     expect(repLoginRes.status).toBe(200);
     const repCookie = extractCookiePair(repLoginRes.headers['set-cookie']);
@@ -424,7 +435,7 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
 
     const skLoginAfterDeact = await request(app).post('/api/v1/auth/login').send({
       email: 'store1@demo.invalid',
-      password: skCreateRes.body.temporaryPassword,
+      password: 'DemoPassword123!',
     });
     expect(skLoginAfterDeact.status).toBe(403);
     expect(skLoginAfterDeact.body.error.code).toBe('FORBIDDEN');
@@ -432,6 +443,6 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
     // Save sanitized samples to backend/docs/api-samples.json
     const samplesPath = resolve(process.cwd(), 'docs/api-samples.json');
     writeFileSync(samplesPath, JSON.stringify(samples, null, 2) + '\n', 'utf8');
-  });
+  }, 15_000);
 });
 

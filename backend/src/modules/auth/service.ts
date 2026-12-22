@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Prisma, type BusinessStatus, type Role } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import { hashPassword, signSession, verifyPassword } from '../../shared/auth';
@@ -9,6 +10,7 @@ import type {
   ChangePasswordInput,
   ChangeTempPasswordInput,
   LoginInput,
+  PasswordResetRequestInput,
   RegisterBusinessInput,
 } from './schema';
 
@@ -59,6 +61,18 @@ export async function login(_ctx: Ctx | null, input: LoginInput) {
 
   if (!user.active) {
     throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Your account has been deactivated');
+  }
+
+  if (user.tempPasswordExpiresAt && user.tempPasswordExpiresAt < new Date()) {
+    await prisma.passwordResetRequest.updateMany({
+      where: { userId: user.id, status: 'APPROVED' },
+      data: { status: 'EXPIRED' },
+    });
+    throw new AppError(
+      ERROR_CODES.UNAUTHENTICATED,
+      401,
+      'Temporary password expired, request a new one'
+    );
   }
 
   if (user.role !== 'SUPER_ADMIN') {
@@ -289,6 +303,15 @@ export async function registerBusiness(_ctx: Ctx | null, input: RegisterBusiness
 }
 
 export async function changePassword(ctx: Ctx, input: ChangePasswordInput) {
+  if (input.newPassword === input.currentPassword) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_FAILED,
+      400,
+      'New password must be different from current password',
+      { newPassword: ['New password must be different from current password'] }
+    );
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: ctx.userId },
     select: { id: true, businessId: true, role: true, passwordHash: true, active: true },
@@ -306,22 +329,45 @@ export async function changePassword(ctx: Ctx, input: ChangePasswordInput) {
   }
 
   const newHash = await hashPassword(input.newPassword);
+  const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: user.id },
-      data: { passwordHash: newHash, mustChangePassword: false },
+      data: {
+        passwordHash: newHash,
+        mustChangePassword: false,
+        tempPasswordExpiresAt: null,
+        sessionsValidAfter: now,
+      },
+    });
+    await tx.passwordResetRequest.updateMany({
+      where: { userId: user.id, status: 'APPROVED' },
+      data: { status: 'COMPLETED', completedAt: now },
     });
     await writeAudit(ctx, 'CHANGE_PASSWORD', 'User', user.id, tx);
   });
 
-  return { ok: true };
+  const token = await signSession({
+    userId: user.id,
+    businessId: user.businessId,
+    role: ctx.role,
+  });
+
+  return { ok: true, token };
 }
 
 export async function changeTempPassword(_ctx: Ctx | null, input: ChangeTempPasswordInput) {
   const email = input.email.toLowerCase().trim();
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, businessId: true, role: true, passwordHash: true, active: true },
+    select: {
+      id: true,
+      businessId: true,
+      role: true,
+      passwordHash: true,
+      active: true,
+      tempPasswordExpiresAt: true,
+    },
   });
 
   const hashToVerify = user ? user.passwordHash : await getDummyHash();
@@ -336,11 +382,33 @@ export async function changeTempPassword(_ctx: Ctx | null, input: ChangeTempPass
     );
   }
 
+  if (user.tempPasswordExpiresAt && user.tempPasswordExpiresAt < new Date()) {
+    await prisma.passwordResetRequest.updateMany({
+      where: { userId: user.id, status: 'APPROVED' },
+      data: { status: 'EXPIRED' },
+    });
+    throw new AppError(
+      ERROR_CODES.UNAUTHENTICATED,
+      401,
+      'Temporary password expired, request a new one'
+    );
+  }
+
   const newHash = await hashPassword(input.newPassword);
+  const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: user.id },
-      data: { passwordHash: newHash, mustChangePassword: false },
+      data: {
+        passwordHash: newHash,
+        mustChangePassword: false,
+        tempPasswordExpiresAt: null,
+        sessionsValidAfter: now,
+      },
+    });
+    await tx.passwordResetRequest.updateMany({
+      where: { userId: user.id, status: 'APPROVED' },
+      data: { status: 'COMPLETED', completedAt: now },
     });
     await writeAudit(
       { businessId: user.businessId, userId: user.id, role: user.role },
@@ -352,4 +420,47 @@ export async function changeTempPassword(_ctx: Ctx | null, input: ChangeTempPass
   });
 
   return { ok: true };
+}
+
+export async function requestPasswordReset(input: PasswordResetRequestInput) {
+  const email = input.email.toLowerCase().trim();
+  const genericResponse = {
+    message: 'If an active owner account exists for that email, a password reset request has been submitted.',
+  };
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, businessId: true, role: true, active: true },
+  });
+
+  if (!user || !user.active || user.role !== 'BUSINESS_ADMIN' || !user.businessId) {
+    return genericResponse;
+  }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const requestCode = randomBytes(4).toString('hex').toUpperCase();
+    try {
+      await prisma.passwordResetRequest.create({
+        data: {
+          requestCode,
+          userId: user.id,
+          businessId: user.businessId,
+          status: 'PENDING',
+        },
+      });
+      break;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const msg = err.message ?? '';
+        if (msg.includes('requestCode')) {
+          continue;
+        }
+        // Partial unique index PasswordResetRequest_one_pending_per_user -> already requested
+        return genericResponse;
+      }
+      throw err;
+    }
+  }
+
+  return genericResponse;
 }

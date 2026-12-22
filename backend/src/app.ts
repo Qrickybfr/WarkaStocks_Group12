@@ -6,9 +6,11 @@ import { env } from './config/env';
 import {
   adminBusinessesRouter,
   adminDashboardRouter,
+  adminPasswordResetRouter,
 } from './modules/admin-businesses/routes';
 import { authRouter } from './modules/auth/routes';
-import { businessRouter } from './modules/business/routes';
+import { businessRouter, settingsRouter } from './modules/business/routes';
+import { adminChatRouter, publicChatRouter } from './modules/chat/routes';
 import { customersRouter } from './modules/customers/routes';
 import { dashboardRouter } from './modules/dashboard/routes';
 import { locationsRouter } from './modules/locations/routes';
@@ -22,7 +24,12 @@ import { usersRouter } from './modules/users/routes';
 import { errorHandler, notFoundHandler } from './shared/errors';
 import { healthRouter } from './shared/http/health';
 import { httpLogger } from './shared/http/logger';
-import { authRateLimiter, generalRateLimiter } from './shared/http/rateLimit';
+import {
+  authRateLimiter,
+  generalRateLimiter,
+  resetRequestEmailLimiter,
+  resetRequestIpLimiter,
+} from './shared/http/rateLimit';
 import { requestIdMiddleware } from './shared/http/requestId';
 
 export function createApp(): Express {
@@ -40,6 +47,7 @@ export function createApp(): Express {
       exposedHeaders: ['Content-Disposition'],
     })
   );
+  app.use('/api/v1/public/chat', publicChatRouter);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser(env.COOKIE_SECRET));
   app.use(generalRateLimiter);
@@ -48,10 +56,20 @@ export function createApp(): Express {
 
   app.use('/api/v1/auth/login', authRateLimiter);
   app.use('/api/v1/auth/register-business', authRateLimiter);
+  app.use('/api/v1/auth/change-password', authRateLimiter);
+  app.use('/api/v1/auth/change-temp-password', authRateLimiter);
+  app.use(
+    '/api/v1/auth/password-reset-requests',
+    resetRequestIpLimiter,
+    resetRequestEmailLimiter
+  );
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin/businesses', adminBusinessesRouter);
+  app.use('/api/v1/admin/password-reset-requests', adminPasswordResetRouter);
+  app.use('/api/v1/admin/chat', adminChatRouter);
   app.use('/api/v1/admin', adminDashboardRouter);
   app.use('/api/v1/business', businessRouter);
+  app.use('/api/v1/settings', settingsRouter);
   app.use('/api/v1/users', usersRouter);
   app.use('/api/v1/locations', locationsRouter);
   app.use('/api/v1/products', productsRouter);

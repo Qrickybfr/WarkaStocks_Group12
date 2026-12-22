@@ -21,7 +21,7 @@ export const listPurchaseOrdersQuerySchema = z.object({
   status: z.nativeEnum(POStatus).optional(),
   supplierId: z.string().trim().min(1).optional(),
   page: z.coerce.number().int().positive().optional(),
-  pageSize: z.coerce.number().int().positive().max(100).optional(),
+  pageSize: z.coerce.number().int().positive().max(500).optional(),
 });
 
 const poItemInputSchema = z.object({
@@ -122,10 +122,13 @@ export interface PurchaseOrderItemDTO {
 export interface PurchaseOrderDTO {
   id: string;
   poNumber: string;
+  poNo: string;
   supplierId: string;
   supplierName: string;
   status: POStatus;
   expectedDate: string | null;
+  expectedAt: string | null;
+  receivedAt: string | null;
   total: string;
   createdAt: string;
   updatedAt: string;

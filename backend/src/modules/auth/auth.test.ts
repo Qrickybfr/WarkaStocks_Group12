@@ -1,5 +1,6 @@
 import cookieParser from 'cookie-parser';
 import express from 'express';
+import { SignJWT } from 'jose';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -434,5 +435,235 @@ describe('auth module (warka_test)', () => {
       .send({ email: 'tempstaff@shop.et', password: 'FinalPassword123!' });
     expect(loginRes.status).toBe(200);
     expect(loginRes.body.user.mustChangePassword).toBe(false);
+  });
+
+  it('blocks non-auth endpoints with 403 while mustChangePassword is true, while allowing /auth/me, /auth/logout, and /auth/change-password', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const staff = await createTestUser({
+      businessId: biz.id,
+      email: 'mustchange@shop.et',
+      password: 'TempPassword123!',
+      role: 'STOREKEEPER',
+    });
+    await prisma.user.update({ where: { id: staff.id }, data: { mustChangePassword: true } });
+
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'mustchange@shop.et', password: 'TempPassword123!' });
+    expect(loginRes.status).toBe(200);
+    const cookie = loginRes.headers['set-cookie']?.[0] ?? '';
+
+    const blockedRes = await request(app).get('/api/v1/products').set('Cookie', cookie);
+    expect(blockedRes.status).toBe(403);
+    expect(blockedRes.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
+
+    const meRes = await request(app).get('/api/v1/auth/me').set('Cookie', cookie);
+    expect(meRes.status).toBe(200);
+
+    // Logout also works while mustChangePassword is true
+    const logoutWhileForced = await request(app).post('/api/v1/auth/logout').set('Cookie', cookie);
+    expect(logoutWhileForced.status).toBe(200);
+
+    const cpRes = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Cookie', cookie)
+      .send({ currentPassword: 'TempPassword123!', newPassword: 'NewStrongPassword123!' });
+    expect(cpRes.status).toBe(200);
+    const freshCookie = cpRes.headers['set-cookie']?.[0] ?? '';
+    expect(freshCookie).toContain('ws_session=');
+
+    // Fresh cookie from change-password works immediately
+    const unblockedRes = await request(app).get('/api/v1/products').set('Cookie', freshCookie);
+    expect(unblockedRes.status).toBe(200);
+
+    const logoutRes = await request(app).post('/api/v1/auth/logout').set('Cookie', freshCookie);
+    expect(logoutRes.status).toBe(200);
+  });
+
+  it('rejects old session token issued before sessionsValidAfter while fresh change-password cookie works', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({
+      businessId: biz.id,
+      email: 'sess-inval@shop.et',
+      password: 'OldPassword123!',
+      role: 'BUSINESS_ADMIN',
+    });
+
+    const olderToken = await new SignJWT({ businessId: biz.id, role: 'BUSINESS_ADMIN' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(owner.id)
+      .setIssuedAt(Math.floor(Date.now() / 1000) - 30)
+      .setExpirationTime('12h')
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET));
+
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+
+    const cpRes = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Cookie', cookieHeader)
+      .send({ currentPassword: 'OldPassword123!', newPassword: 'NewPassword123!' });
+    expect(cpRes.status).toBe(200);
+    const freshCookie = cpRes.headers['set-cookie']?.[0] ?? '';
+
+    const oldRes = await request(app)
+      .get('/api/v1/products')
+      .set('Cookie', `ws_session=${olderToken}`);
+    expect(oldRes.status).toBe(401);
+    expect(oldRes.body.error.code).toBe('UNAUTHENTICATED');
+
+    const freshRes = await request(app).get('/api/v1/products').set('Cookie', freshCookie);
+    expect(freshRes.status).toBe(200);
+  });
+
+  it('STOREKEEPER sending role BUSINESS_ADMIN or SALES_REP at login cannot switch roles', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    await createTestUser({
+      businessId: biz.id,
+      email: 'sk-escalate@shop.et',
+      password: 'Password123!',
+      role: 'STOREKEEPER',
+    });
+
+    const adminAttempt = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'sk-escalate@shop.et',
+        password: 'Password123!',
+        role: 'BUSINESS_ADMIN',
+      });
+    expect(adminAttempt.status).toBe(400);
+    expect(adminAttempt.body.error.code).toBe('VALIDATION_FAILED');
+    expect(adminAttempt.headers['set-cookie']).toBeUndefined();
+
+    const repAttempt = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'sk-escalate@shop.et',
+        password: 'Password123!',
+        role: 'SALES_REP',
+      });
+    expect(repAttempt.status).toBe(403);
+    expect(repAttempt.body.error.code).toBe('FORBIDDEN');
+    expect(repAttempt.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('B11 forgot-password full flow: request, no enumeration, no duplicate pending, admin approve/reject, expiry, and no-store', async () => {
+    const superAdmin = await createTestUser({ businessId: null, role: 'SUPER_ADMIN' });
+    const superAuth = await loginAs('SUPER_ADMIN', { userId: superAdmin.id });
+
+    const biz = await createTestBusiness({ name: 'Reset Shop', status: 'ACTIVE' });
+    const owner = await createTestUser({
+      businessId: biz.id,
+      email: 'forgot@resetshop.et',
+      password: 'InitialPassword123!',
+      name: 'Abebe Reset',
+      role: 'BUSINESS_ADMIN',
+    });
+    const ownerAuth = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+
+    // Unknown email returns same 202
+    const unknownRes = await request(app)
+      .post('/api/v1/auth/password-reset-requests')
+      .send({ email: 'nobody@resetshop.et' });
+    expect(unknownRes.status).toBe(202);
+
+    // Real owner submits reset request
+    const req1 = await request(app)
+      .post('/api/v1/auth/password-reset-requests')
+      .send({ email: 'forgot@resetshop.et' });
+    expect(req1.status).toBe(202);
+    expect(req1.body).toEqual(unknownRes.body);
+
+    // Duplicate open request does not create a second PENDING row and still returns 202
+    const req2 = await request(app)
+      .post('/api/v1/auth/password-reset-requests')
+      .send({ email: 'forgot@resetshop.et' });
+    expect(req2.status).toBe(202);
+
+    const pendingCount = await prisma.passwordResetRequest.count({
+      where: { userId: owner.id, status: 'PENDING' },
+    });
+    expect(pendingCount).toBe(1);
+
+    // BUSINESS_ADMIN cannot access admin reset queue (403)
+    const forbiddenQueue = await request(app)
+      .get('/api/v1/admin/password-reset-requests')
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(forbiddenQueue.status).toBe(403);
+
+    // SUPER_ADMIN lists queue
+    const queueRes = await request(app)
+      .get('/api/v1/admin/password-reset-requests?status=PENDING')
+      .set('Cookie', superAuth.cookieHeader);
+    expect(queueRes.status).toBe(200);
+    expect(queueRes.body.items).toHaveLength(1);
+    const reqId = queueRes.body.items[0].id as string;
+
+    // Approve generates >=12-char temp password with Cache-Control: no-store
+    const approveRes = await request(app)
+      .post(`/api/v1/admin/password-reset-requests/${reqId}/approve`)
+      .set('Cookie', superAuth.cookieHeader);
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.headers['cache-control']).toBe('no-store');
+    expect(approveRes.body.temporaryPassword.length).toBeGreaterThanOrEqual(12);
+    expect(approveRes.body.expiresAt).toBeTruthy();
+
+    // Repeat approve returns 409 INVALID_STATE_TRANSITION
+    const repeatApprove = await request(app)
+      .post(`/api/v1/admin/password-reset-requests/${reqId}/approve`)
+      .set('Cookie', superAuth.cookieHeader);
+    expect(repeatApprove.status).toBe(409);
+    expect(repeatApprove.body.error.code).toBe('INVALID_STATE_TRANSITION');
+
+    // Audit row does not contain the temporary password
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: 'APPROVE_PASSWORD_RESET', entityId: reqId },
+    });
+    expect(audit).not.toBeNull();
+    expect(JSON.stringify(audit)).not.toContain(approveRes.body.temporaryPassword);
+
+    // Owner logs in with temp password -> mustChangePassword = true
+    const tempLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'forgot@resetshop.et', password: approveRes.body.temporaryPassword });
+    expect(tempLogin.status).toBe(200);
+    expect(tempLogin.body.user.mustChangePassword).toBe(true);
+    const tempCookie = tempLogin.headers['set-cookie']?.[0] ?? '';
+
+    // Owner changes password -> clears flag, marks request COMPLETED
+    const cpRes = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Cookie', tempCookie)
+      .send({
+        currentPassword: approveRes.body.temporaryPassword,
+        newPassword: 'BrandNewPassword123!',
+      });
+    expect(cpRes.status).toBe(200);
+
+    const completedReq = await prisma.passwordResetRequest.findUniqueOrThrow({
+      where: { id: reqId },
+    });
+    expect(completedReq.status).toBe('COMPLETED');
+    expect(completedReq.completedAt).not.toBeNull();
+
+    // Expired temp password test
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: {
+        mustChangePassword: true,
+        tempPasswordExpiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+    const expiredLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'forgot@resetshop.et', password: 'BrandNewPassword123!' });
+    expect(expiredLogin.status).toBe(401);
+    expect(expiredLogin.body.error.message).toBe('Temporary password expired, request a new one');
   });
 });

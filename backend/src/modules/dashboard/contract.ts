@@ -16,6 +16,22 @@ export interface OwnerDashboardSummary extends StockOnlyDashboardSummary {
   completedOrders: number;
   pendingOrders: number;
   totalProducts: number;
+  attentionItems?: Array<{ id: string; name: string; sku: string; left: number }>;
+  recentOrders?: Array<{
+    id: string;
+    orderNo: string;
+    customer: string;
+    status: string;
+    amount: string;
+    createdAt: string;
+  }>;
+  throughput?: Array<{ day: string; inbound: number; outbound: number }>;
+  byBranch?: Array<{
+    locationId: string;
+    name: string;
+    stockUnits: number;
+    stockValue: string;
+  }>;
 }
 
 export type DashboardSummary = OwnerDashboardSummary | StockOnlyDashboardSummary;
@@ -25,6 +41,7 @@ export interface DashboardQueryParams {
   from?: string;
   /** `YYYY-MM-DD` (exclusive next Addis day) or ISO 8601 datetime with offset. */
   to?: string;
+  locationId?: string;
 }
 
 /**

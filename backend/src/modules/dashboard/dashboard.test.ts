@@ -128,7 +128,7 @@ describe('GET /api/v1/dashboard/summary', () => {
       computeDirectStock(fixture.businessA),
     ]);
 
-    expect(res.body).toEqual({
+    expect(res.body).toMatchObject({
       totalSales: revAgg._sum.total?.toFixed(2) ?? '0.00',
       completedOrders: revAgg._count._all,
       pendingOrders,
@@ -287,7 +287,7 @@ describe('GET /api/v1/dashboard/summary', () => {
     expect(resA.body.stockUnits).not.toBe(resB.body.stockUnits);
 
     expect(resEmpty.status).toBe(200);
-    expect(resEmpty.body).toEqual({
+    expect(resEmpty.body).toMatchObject({
       totalSales: '0.00',
       completedOrders: 0,
       pendingOrders: 0,
@@ -295,6 +295,10 @@ describe('GET /api/v1/dashboard/summary', () => {
       stockUnits: 0,
       stockValue: '0.00',
       lowStockCount: 0,
+      attentionItems: [],
+      recentOrders: [],
+      throughput: [],
+      byBranch: [],
     });
   });
 

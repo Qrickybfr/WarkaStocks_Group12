@@ -68,6 +68,7 @@ describe('requirePermission', () => {
       'reports:read',
       'reports:stock',
       'users:manage',
+      'settings:manage',
       'locations:read',
       'locations:write',
       'admin:businesses',

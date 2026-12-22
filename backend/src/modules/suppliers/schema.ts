@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const listSuppliersQuerySchema = z.object({
   q: z.string().trim().optional(),
   page: z.coerce.number().int().positive().optional(),
-  pageSize: z.coerce.number().int().positive().max(100).optional(),
+  pageSize: z.coerce.number().int().positive().max(500).optional(),
 });
 
 export const supplierIdParamsSchema = z.object({
@@ -15,7 +15,8 @@ export const createSupplierSchema = z.object({
   phone: z.string().trim().min(1, 'Phone is required'),
   email: z.string().trim().email('Valid email is required').optional(),
   address: z.string().trim().optional(),
-  deliveryTimeDays: z.coerce.number().int().min(0).default(0),
+  deliveryTimeDays: z.coerce.number().int().min(0).optional(),
+  leadTimeDays: z.coerce.number().int().min(0).optional(),
 });
 
 export const updateSupplierSchema = z
@@ -25,6 +26,7 @@ export const updateSupplierSchema = z
     email: z.string().trim().email('Valid email is required').nullable().optional(),
     address: z.string().trim().nullable().optional(),
     deliveryTimeDays: z.coerce.number().int().min(0).optional(),
+    leadTimeDays: z.coerce.number().int().min(0).optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, {
     message: 'At least one field must be provided',
@@ -40,6 +42,7 @@ export interface SupplierDTO {
   email: string | null;
   address: string | null;
   deliveryTimeDays: number;
+  leadTimeDays: number;
   createdAt: string;
   updatedAt: string;
 }

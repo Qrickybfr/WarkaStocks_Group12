@@ -23,6 +23,11 @@ export async function setup(): Promise<void> {
   try {
     await pool.query(`
       TRUNCATE TABLE
+        "BusinessSetting",
+        "ChatMessage",
+        "ChatThread",
+        "PasswordResetRequest",
+        "BusinessApplication",
         "Counter",
         "IdempotencyKey",
         "AuditLog",

@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   'reports:read': ['BUSINESS_ADMIN'],
   'reports:stock': ['BUSINESS_ADMIN', 'STOREKEEPER'],
   'users:manage': ['BUSINESS_ADMIN'],
+  'settings:manage': ['BUSINESS_ADMIN'],
   'locations:read': TENANT_ROLES,
   'locations:write': ['BUSINESS_ADMIN'],
   'admin:businesses': ['SUPER_ADMIN'],

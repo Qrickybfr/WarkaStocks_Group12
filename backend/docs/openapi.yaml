@@ -714,6 +714,52 @@ paths:
           description: Password changed and mustChangePassword cleared
         '400':
           description: VALIDATION_FAILED
+  /api/v1/auth/password-reset-requests:
+    post:
+      summary: Submit owner password reset request (public, always returns 202)
+      tags: [Auth]
+      responses:
+        '202':
+          description: Generic confirmation message
+        '429':
+          description: Rate limited (RATE_LIMITED)
+  /api/v1/admin/password-reset-requests:
+    get:
+      summary: List password reset requests (SUPER_ADMIN only)
+      tags: [Admin]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Paginated password reset requests
+        '403':
+          description: Forbidden
+  /api/v1/admin/password-reset-requests/{id}/approve:
+    post:
+      summary: Approve reset request and issue one-time temporary password (SUPER_ADMIN only)
+      tags: [Admin]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Returns temporaryPassword and expiresAt (Cache-Control no-store)
+        '404':
+          description: Not found
+        '409':
+          description: INVALID_STATE_TRANSITION
+  /api/v1/admin/password-reset-requests/{id}/reject:
+    post:
+      summary: Reject pending password reset request (SUPER_ADMIN only)
+      tags: [Admin]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Rejected reset request
+        '404':
+          description: Not found
+        '409':
+          description: INVALID_STATE_TRANSITION
   /api/v1/admin/dashboard:
     get:
       summary: Super Admin dashboard counts, priority applications, and registration trend
@@ -1285,6 +1331,115 @@ paths:
       responses:
         '200':
           description: CSV attachment
+  /api/v1/public/chat/threads:
+    post:
+      summary: Start a public contact chat thread (no auth required)
+      description: |
+        Public contact chat for prospective or existing business owners.
+        Owner name and email are unverified as submitted. Password resets only happen
+        through the password reset queue, never because of a chat message.
+      tags: [Chat]
+      responses:
+        '201':
+          description: Returns threadId and one-time token (Cache-Control no-store)
+        '429':
+          description: Rate limited (RATE_LIMITED)
+  /api/v1/public/chat/threads/{id}/messages:
+    post:
+      summary: Post an owner message to a public chat thread (requires X-Chat-Token)
+      tags: [Chat]
+      parameters:
+        - in: header
+          name: X-Chat-Token
+          required: true
+          schema: { type: string }
+      responses:
+        '201':
+          description: Created message (sender is lowercase "owner")
+        '400':
+          description: VALIDATION_FAILED (e.g. >1000 chars or >200 messages)
+        '404':
+          description: Thread not found or invalid token
+        '429':
+          description: Rate limited (RATE_LIMITED)
+    get:
+      summary: Poll messages in a public chat thread (requires X-Chat-Token, 60/min)
+      tags: [Chat]
+      parameters:
+        - in: header
+          name: X-Chat-Token
+          required: true
+          schema: { type: string }
+        - in: query
+          name: after
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Messages list (sender is lowercase "owner" | "admin")
+        '404':
+          description: Thread not found or invalid token
+        '429':
+          description: Rate limited (RATE_LIMITED)
+  /api/v1/admin/chat/threads:
+    get:
+      summary: List contact chat threads (SUPER_ADMIN only; ownerName/ownerEmail are unverified)
+      description: |
+        Lists public contact chat threads newest first. Note: ownerName and ownerEmail
+        are unverified user-submitted values; password resets only happen through the
+        password reset queue, never because of a chat message.
+      tags: [Chat]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Paginated threads with lastMessage
+        '403':
+          description: Forbidden
+  /api/v1/admin/chat/threads/{id}:
+    get:
+      summary: Get a contact chat thread with all messages (SUPER_ADMIN only)
+      tags: [Chat]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Thread detail with messages
+        '404':
+          description: Not found
+  /api/v1/admin/chat/threads/{id}/messages:
+    post:
+      summary: Reply to a contact chat thread (SUPER_ADMIN only)
+      tags: [Chat]
+      security:
+        - cookieAuth: []
+      responses:
+        '201':
+          description: Created message (sender is lowercase "admin")
+        '404':
+          description: Not found
+  /api/v1/settings/inventory:
+    get:
+      summary: Get per-business inventory, restock, and holiday settings (BUSINESS_ADMIN or STOREKEEPER)
+      tags: [Business]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Inventory settings (defaults returned when not yet customized)
+        '403':
+          description: Forbidden for SALES_REP or SUPER_ADMIN
+    patch:
+      summary: Update per-business inventory, restock, and holiday settings (BUSINESS_ADMIN only, settings:manage)
+      tags: [Business]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Updated inventory settings
+        '400':
+          description: Validation failed (invalid ranges or > 100 holidays)
+        '403':
+          description: Forbidden for non-owner roles
 components:
   securitySchemes:
     cookieAuth:

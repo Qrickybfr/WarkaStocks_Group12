@@ -58,7 +58,12 @@ export const changeTempPasswordSchema = z.object({
   newPassword: passwordPolicySchema,
 });
 
+export const passwordResetRequestSchema = z.object({
+  email: z.string().trim().email('Valid email is required'),
+});
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterBusinessInput = z.infer<typeof registerBusinessSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type ChangeTempPasswordInput = z.infer<typeof changeTempPasswordSchema>;
+export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;

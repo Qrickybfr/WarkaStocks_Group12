@@ -60,6 +60,19 @@ enum ApplicationStatus {
   SUSPENDED
 }
 
+enum PasswordResetStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+  EXPIRED
+}
+
+enum ChatSender {
+  OWNER
+  ADMIN
+}
+
 model Business {
   id        String         @id @default(cuid())
   name      String
@@ -82,9 +95,11 @@ model Business {
   suppliers          Supplier[]
   purchaseOrders     PurchaseOrder[]
   purchaseOrderItems PurchaseOrderItem[]
-  auditLogs          AuditLog[]
-  idempotencyKeys    IdempotencyKey[]
-  counters           Counter[]
+  auditLogs             AuditLog[]
+  idempotencyKeys       IdempotencyKey[]
+  counters              Counter[]
+  passwordResetRequests PasswordResetRequest[]
+  settings              BusinessSetting?
 }
 
 model BusinessApplication {
@@ -119,27 +134,76 @@ model BusinessApplication {
 }
 
 model User {
-  id                 String   @id @default(cuid())
-  businessId         String?
-  locationId         String?
-  email              String   @unique
-  passwordHash       String
-  name               String
-  role               Role
-  active             Boolean  @default(true)
-  mustChangePassword Boolean  @default(false)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                    String    @id @default(cuid())
+  businessId            String?
+  locationId            String?
+  email                 String    @unique
+  passwordHash          String
+  name                  String
+  role                  Role
+  active                Boolean   @default(true)
+  mustChangePassword    Boolean   @default(false)
+  tempPasswordExpiresAt DateTime?
+  sessionsValidAfter    DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  business        Business?        @relation(fields: [businessId], references: [id])
-  location        Location?        @relation(fields: [locationId], references: [id])
-  stockMovements  StockMovement[]
-  salesOrders     SalesOrder[]
-  auditLogs       AuditLog[]
-  idempotencyKeys IdempotencyKey[]
+  business              Business?              @relation(fields: [businessId], references: [id])
+  location              Location?              @relation(fields: [locationId], references: [id])
+  stockMovements        StockMovement[]
+  salesOrders           SalesOrder[]
+  auditLogs             AuditLog[]
+  idempotencyKeys       IdempotencyKey[]
+  passwordResetRequests PasswordResetRequest[]
 
   @@index([businessId])
   @@index([locationId])
+}
+
+model PasswordResetRequest {
+  id          String              @id @default(cuid())
+  requestCode String              @unique
+  userId      String
+  businessId  String
+  status      PasswordResetStatus @default(PENDING)
+  requestedAt DateTime            @default(now())
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  expiresAt   DateTime?
+  completedAt DateTime?
+  note        String?
+
+  user     User     @relation(fields: [userId], references: [id])
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@index([status, requestedAt(sort: Desc)])
+  @@index([userId, status])
+}
+
+model ChatThread {
+  id            String   @id @default(cuid())
+  businessName  String
+  ownerName     String
+  ownerEmail    String
+  tokenHash     String
+  createdAt     DateTime @default(now())
+  lastMessageAt DateTime @default(now())
+
+  messages ChatMessage[]
+
+  @@index([lastMessageAt(sort: Desc)])
+}
+
+model ChatMessage {
+  id        String     @id @default(cuid())
+  threadId  String
+  sender    ChatSender
+  text      String
+  createdAt DateTime   @default(now())
+
+  thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt(sort: Asc)])
 }
 
 model Location {
@@ -405,4 +469,18 @@ model Counter {
 
   @@unique([businessId, name])
   @@index([businessId])
+}
+
+model BusinessSetting {
+  id                    String   @id @default(cuid())
+  businessId            String   @unique
+  defaultReorderPoint   Int      @default(10)
+  defaultUnit           String   @default("Pieces (Pcs)")
+  lowStockAlertsEnabled Boolean  @default(true)
+  restockSettings       Json     @default("{}")
+  holidays              Json     @default("[]")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 }
