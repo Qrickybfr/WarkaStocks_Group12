@@ -19,6 +19,10 @@ describe("Purchases integration flow", () => {
       await screen.findByLabelText(/supplier \*/i),
       "Ethio Tech Supply",
     );
+    await user.type(
+      screen.getByLabelText(/supplier phone \*/i),
+      "+251911223344",
+    );
     await user.type(screen.getByLabelText(/^sku \*/i), "SKU-PO-1");
     await user.type(screen.getByLabelText(/product name \*/i), "Router Pro");
     await user.type(screen.getByLabelText(/unit \*/i), "Piece");
@@ -81,7 +85,7 @@ describe("Purchases integration flow", () => {
 
     await user.click(screen.getByRole("button", { name: /^received$/i }));
     expect(
-      await screen.findByText(/mark this order as received\? 1 product will be added/i),
+      await screen.findByText(/enter received quantities for 1 item/i),
     ).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: /confirm received/i }),

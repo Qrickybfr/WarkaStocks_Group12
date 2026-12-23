@@ -9,6 +9,7 @@ import { lineTotal, sum } from "@/components/orders/cents";
 import {
   CancelOrderDialog,
   ReceiveConfirmDialog,
+  type ReceiveLineSelection,
 } from "@/components/purchases/PurchaseActionDialogs";
 import { PurchaseStatusBadge } from "@/components/purchases/PurchaseStatusBadge";
 import { SuppliersPanel } from "@/components/suppliers/SuppliersPanel";
@@ -54,7 +55,13 @@ export interface PurchasesViewProps {
   savingAction?: boolean;
   onPageChange?: (page: number) => void;
   onFiltersChange?: (filters: PurchaseOrderFilters) => void;
-  onReceiveOrder?: (id: string, idempotencyKey: string) => Promise<void> | void;
+  onReceiveOrder?: (
+    id: string,
+    idempotencyKey: string,
+    items: ReceiveLineSelection[],
+    locationId?: string,
+  ) => Promise<void> | void;
+  onIssueOrder?: (id: string) => Promise<void> | void;
   onCancelOrder?: (id: string) => Promise<void> | void;
   onExportCsv?: () => void;
   onRetry?: () => void;
@@ -71,9 +78,27 @@ export interface PurchasesViewProps {
 const STATUS_TABS: { value: PurchaseOrderStatus | "ALL"; label: string }[] = [
   { value: "ALL", label: "All" },
   { value: "PENDING", label: "Pending" },
+  { value: "PARTIALLY_RECEIVED", label: "Partially received" },
   { value: "RECEIVED", label: "Received" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
+
+function isPendingGroupStatus(status: PurchaseOrderStatus): boolean {
+  return status === "DRAFT" || status === "ISSUED" || status === "PENDING";
+}
+
+function isPoReceivable(status: PurchaseOrderStatus): boolean {
+  return (
+    status === "ISSUED" ||
+    status === "PARTIALLY_RECEIVED" ||
+    status === "PENDING"
+  );
+}
+
+function isPoCancellable(po: PurchaseOrder): boolean {
+  if (!isPendingGroupStatus(po.status)) return false;
+  return po.items.every((item) => (item.quantityReceived ?? 0) === 0);
+}
 
 export function computeOrderTotals(po: PurchaseOrder) {
   let orderedUnits = 0;
@@ -109,6 +134,7 @@ export function PurchasesView({
   onPageChange,
   onFiltersChange,
   onReceiveOrder,
+  onIssueOrder,
   onCancelOrder,
   onExportCsv,
   onRetry,
@@ -142,15 +168,18 @@ export function PurchasesView({
   const statusCounts = useMemo(() => {
     const counts: Record<PurchaseOrderStatus | "ALL", number> = {
       ALL: purchaseOrders.length,
+      DRAFT: 0,
+      ISSUED: 0,
       PENDING: 0,
+      PARTIALLY_RECEIVED: 0,
       RECEIVED: 0,
       CANCELLED: 0,
     };
     for (const po of purchaseOrders) {
-      if (po.status in counts) {
-        counts[po.status] += 1;
-      } else {
+      if (isPendingGroupStatus(po.status)) {
         counts.PENDING += 1;
+      } else if (po.status in counts) {
+        counts[po.status] += 1;
       }
     }
     return counts;
@@ -158,8 +187,12 @@ export function PurchasesView({
 
   const filteredOrders = useMemo(() => {
     return purchaseOrders.filter((po) => {
-      if (filters.status !== "ALL" && po.status !== filters.status) {
-        return false;
+      if (filters.status !== "ALL") {
+        if (filters.status === "PENDING") {
+          if (!isPendingGroupStatus(po.status)) return false;
+        } else if (po.status !== filters.status) {
+          return false;
+        }
       }
       if (filters.supplierId && po.supplierId !== filters.supplierId) {
         return false;
@@ -208,29 +241,59 @@ export function PurchasesView({
   );
   const isBusy = savingAction || localSaving;
 
-  async function handleConfirmReceive() {
-    if (!receiveTarget) return;
+  async function handleConfirmReceive(items: ReceiveLineSelection[]) {
+    if (!receiveTarget || localSaving || savingAction) return;
     setDialogError(null);
     setLocalSaving(true);
     try {
-      await onReceiveOrder?.(receiveTarget.id, receiveIdemKey);
+      await onReceiveOrder?.(
+        receiveTarget.id,
+        receiveIdemKey,
+        items,
+        receiveTarget.locationId || undefined,
+      );
       setReceiveTarget(null);
     } catch (error) {
-      setDialogError(getErrorMessage(error));
+      setDialogError(
+        error instanceof Error && error.message
+          ? error.message
+          : getErrorMessage(error),
+      );
+    } finally {
+      setLocalSaving(false);
+    }
+  }
+
+  async function handleIssueOrder(id: string) {
+    if (localSaving || savingAction) return;
+    setDialogError(null);
+    setLocalSaving(true);
+    try {
+      await onIssueOrder?.(id);
+    } catch (error) {
+      setDialogError(
+        error instanceof Error && error.message
+          ? error.message
+          : getErrorMessage(error),
+      );
     } finally {
       setLocalSaving(false);
     }
   }
 
   async function handleConfirmCancel() {
-    if (!cancelTarget) return;
+    if (!cancelTarget || localSaving || savingAction) return;
     setDialogError(null);
     setLocalSaving(true);
     try {
       await onCancelOrder?.(cancelTarget.id);
       setCancelTarget(null);
     } catch (error) {
-      setDialogError(getErrorMessage(error));
+      setDialogError(
+        error instanceof Error && error.message
+          ? error.message
+          : getErrorMessage(error),
+      );
     } finally {
       setLocalSaving(false);
     }
@@ -253,7 +316,11 @@ export function PurchasesView({
       key: "supplierId",
       header: "Supplier",
       render: (row) => (
-        <span>{supplierNameById.get(row.supplierId) ?? "Unknown supplier"}</span>
+        <span>
+          {row.supplierName ??
+            supplierNameById.get(row.supplierId) ??
+            "Unknown supplier"}
+        </span>
       ),
     },
     {
@@ -293,13 +360,29 @@ export function PurchasesView({
     {
       key: "id",
       header: "Actions",
-      render: (row) =>
-        row.status === "PENDING" && (canReceive || canCancel) ? (
+      render: (row) => {
+        const showReceive = canReceive && isPoReceivable(row.status);
+        const showIssue = canCreate && row.status === "DRAFT";
+        const showCancel = canCancel && isPoCancellable(row);
+        if (!showReceive && !showIssue && !showCancel) return null;
+        return (
           <div className="flex items-center gap-2">
-            {canReceive && (
+            {showIssue && (
               <Button
                 type="button"
                 size="sm"
+                disabled={isBusy}
+                className="min-h-11 px-3"
+                onClick={() => void handleIssueOrder(row.id)}
+              >
+                Issue
+              </Button>
+            )}
+            {showReceive && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isBusy}
                 className="min-h-11 px-3"
                 onClick={() => {
                   setDialogError(null);
@@ -310,11 +393,12 @@ export function PurchasesView({
                 Received
               </Button>
             )}
-            {canCancel && (
+            {showCancel && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={isBusy}
                 className="min-h-11 px-3 text-danger hover:bg-danger-soft"
                 onClick={() => {
                   setDialogError(null);
@@ -325,7 +409,8 @@ export function PurchasesView({
               </Button>
             )}
           </div>
-        ) : null,
+        );
+      },
     },
   ];
 
@@ -549,7 +634,7 @@ export function PurchasesView({
         saving={isBusy}
         error={dialogError}
         onClose={() => setReceiveTarget(null)}
-        onConfirm={() => void handleConfirmReceive()}
+        onConfirm={(items) => void handleConfirmReceive(items)}
       />
 
       <CancelOrderDialog

@@ -5,9 +5,21 @@ const STATUS_META: Record<
   PurchaseOrderStatus,
   { label: string; className: string }
 > = {
+  DRAFT: {
+    label: "Pending",
+    className: "bg-warning-soft text-warning",
+  },
+  ISSUED: {
+    label: "Pending",
+    className: "bg-warning-soft text-warning",
+  },
   PENDING: {
     label: "Pending",
     className: "bg-warning-soft text-warning",
+  },
+  PARTIALLY_RECEIVED: {
+    label: "Partially received",
+    className: "bg-info-soft text-info",
   },
   RECEIVED: {
     label: "Received",

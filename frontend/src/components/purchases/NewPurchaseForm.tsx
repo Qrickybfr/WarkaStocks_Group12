@@ -2,7 +2,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { ErrorMessage } from "@/components/feedback/ErrorMessage";
 import { lineTotal, sum } from "@/components/orders/cents";
@@ -25,7 +25,9 @@ import type { Supplier } from "@/types/commerce";
 import type { Category, Product } from "@/types/inventory";
 import type { Location } from "@/types/platform";
 
-export type NewPurchasePayload = CreatePurchaseOrderInput;
+export interface NewPurchasePayload extends CreatePurchaseOrderInput {
+  supplierPhone?: string;
+}
 
 interface PurchaseItemDraft extends ProductFieldValues {
   key: string;
@@ -94,17 +96,20 @@ export function NewPurchaseForm({
   onSaveOrder,
 }: NewPurchaseFormProps) {
   const [supplierName, setSupplierName] = useState<string>("");
+  const [supplierPhone, setSupplierPhone] = useState<string>("");
   const [showSupplierDropdown, setShowSupplierDropdown] = useState(false);
   const [expectedAt, setExpectedAt] = useState<string>("");
   const [locationId, setLocationId] = useState<string>("");
   const [items, setItems] = useState<PurchaseItemDraft[]>([createEmptyItem()]);
 
   const [supplierError, setSupplierError] = useState<string | undefined>();
+  const [supplierPhoneError, setSupplierPhoneError] = useState<string | undefined>();
   const [itemErrors, setItemErrors] = useState<Record<string, ItemFieldErrors>>(
     {},
   );
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
 
   const effectiveLocationId = lockLocation
     ? (defaultLocationId ?? locations[0]?.id ?? "")
@@ -144,13 +149,17 @@ export function NewPurchaseForm({
       (s) => s.name.trim().toLowerCase() === nextName.trim().toLowerCase(),
     );
     if (matched) {
+      setSupplierPhone(matched.phone ?? "");
+      setSupplierPhoneError(undefined);
       setExpectedAt(addDaysIso(matched.leadTimeDays));
     }
   }
 
   function handleSelectSupplier(supplier: Supplier) {
     setSupplierName(supplier.name);
+    setSupplierPhone(supplier.phone ?? "");
     setSupplierError(undefined);
+    setSupplierPhoneError(undefined);
     setExpectedAt(addDaysIso(supplier.leadTimeDays));
     setShowSupplierDropdown(false);
   }
@@ -209,14 +218,26 @@ export function NewPurchaseForm({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitLockRef.current || submitting || saving) return;
+
     setSubmitError(null);
     setSupplierError(undefined);
+    setSupplierPhoneError(undefined);
     setItemErrors({});
 
     let hasError = false;
     const trimmedSupplier = supplierName.trim();
     if (!trimmedSupplier) {
       setSupplierError("Enter a supplier name");
+      hasError = true;
+    }
+
+    const matchedSupplier = suppliers.find(
+      (s) => s.name.trim().toLowerCase() === trimmedSupplier.toLowerCase(),
+    );
+    const trimmedPhone = supplierPhone.trim();
+    if (!matchedSupplier && !trimmedPhone) {
+      setSupplierPhoneError("Enter a supplier phone number");
       hasError = true;
     }
 
@@ -282,22 +303,25 @@ export function NewPurchaseForm({
       return;
     }
 
-    const matchedSupplier = suppliers.find(
-      (s) => s.name.trim().toLowerCase() === trimmedSupplier.toLowerCase(),
-    );
-
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
       await onSaveOrder?.({
         supplierName: trimmedSupplier,
         supplierId: matchedSupplier?.id,
+        supplierPhone: trimmedPhone || matchedSupplier?.phone,
         locationId: isMultiBranch ? effectiveLocationId || null : null,
         expectedAt: expectedAt.trim() ? expectedAt.trim() : null,
         items: validatedItems,
       });
     } catch (err) {
-      setSubmitError(getErrorMessage(err));
+      setSubmitError(
+        err instanceof Error && err.message
+          ? err.message
+          : getErrorMessage(err),
+      );
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   }
@@ -358,6 +382,28 @@ export function NewPurchaseForm({
           {supplierError && (
             <p className="mt-1 text-xs text-destructive" role="alert">
               {supplierError}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <Label htmlFor="po-supplier-phone" className="mb-1.5 block">
+            Supplier phone *
+          </Label>
+          <Input
+            id="po-supplier-phone"
+            type="tel"
+            placeholder="+251911..."
+            value={supplierPhone}
+            onChange={(e) => {
+              setSupplierPhone(e.target.value);
+              setSupplierPhoneError(undefined);
+            }}
+            aria-invalid={!!supplierPhoneError}
+          />
+          {supplierPhoneError && (
+            <p className="mt-1 text-xs text-destructive" role="alert">
+              {supplierPhoneError}
             </p>
           )}
         </div>

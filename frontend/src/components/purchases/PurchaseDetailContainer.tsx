@@ -3,6 +3,7 @@
 import { PurchaseDetailView } from "@/components/purchases/PurchaseDetailView";
 import {
   useCancelPurchaseOrder,
+  useIssuePurchaseOrder,
   usePurchaseOrders,
   useReceivePurchaseOrder,
   useSuppliers,
@@ -18,17 +19,18 @@ export function PurchaseDetailContainer({
   poId: string;
   role?: Role;
 }) {
+  const isStorekeeper = role === "STOREKEEPER";
+  const isOwner = role === "BUSINESS_ADMIN";
+
   const poQuery = usePurchaseOrders();
-  const suppliersQuery = useSuppliers();
+  const suppliersQuery = useSuppliers({ enabled: isOwner });
   const productsQuery = useProducts();
   const { branches, mode, currentBranchId, isLoading: branchesLoading } =
     useBranches();
 
   const cancelPo = useCancelPurchaseOrder();
+  const issuePo = useIssuePurchaseOrder();
   const receivePo = useReceivePurchaseOrder();
-
-  const isStorekeeper = role === "STOREKEEPER";
-  const isOwner = role === "BUSINESS_ADMIN";
 
   const rawOrder =
     (poQuery.data ?? []).find((po) => po.id === poId || po.poNo === poId) ??
@@ -51,17 +53,22 @@ export function PurchaseDetailContainer({
 
   const isLoading =
     poQuery.isLoading ||
-    suppliersQuery.isLoading ||
+    (isOwner && suppliersQuery.isLoading) ||
     productsQuery.isLoading ||
     branchesLoading;
   const loadError =
-    poQuery.error ?? suppliersQuery.error ?? productsQuery.error ?? null;
+    poQuery.error ??
+    (isOwner ? suppliersQuery.error : null) ??
+    productsQuery.error ??
+    null;
 
   const acting = cancelPo.isPending
     ? "cancel"
     : receivePo.isPending
       ? "receive"
-      : null;
+      : issuePo.isPending
+        ? "issue"
+        : null;
 
   return (
     <PurchaseDetailView
@@ -77,16 +84,25 @@ export function PurchaseDetailContainer({
       acting={acting}
       onRetry={() => {
         void poQuery.refetch();
-        void suppliersQuery.refetch();
+        if (isOwner) void suppliersQuery.refetch();
         void productsQuery.retry();
+      }}
+      onIssue={async () => {
+        if (!purchaseOrder) return;
+        await issuePo.mutateAsync(purchaseOrder.id);
       }}
       onCancel={async () => {
         if (!purchaseOrder) return;
         await cancelPo.mutateAsync(purchaseOrder.id);
       }}
-      onReceive={async (idempotencyKey) => {
+      onReceive={async (idempotencyKey, items) => {
         if (!purchaseOrder) return;
-        await receivePo.mutateAsync({ id: purchaseOrder.id, idempotencyKey });
+        await receivePo.mutateAsync({
+          id: purchaseOrder.id,
+          idempotencyKey,
+          locationId: purchaseOrder.locationId || currentBranchId || undefined,
+          items,
+        });
       }}
     />
   );

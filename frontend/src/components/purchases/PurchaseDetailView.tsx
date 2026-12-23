@@ -2,7 +2,7 @@
 
 import { Package } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorMessage } from "@/components/feedback/ErrorMessage";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -12,6 +12,7 @@ import { normalizeProductName } from "@/components/products/ProductFormFields";
 import {
   CancelOrderDialog,
   ReceiveConfirmDialog,
+  type ReceiveLineSelection,
 } from "@/components/purchases/PurchaseActionDialogs";
 import { PurchaseStatusBadge } from "@/components/purchases/PurchaseStatusBadge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import type { PurchaseOrder, Supplier } from "@/types/commerce";
 import type { Product } from "@/types/inventory";
 import type { Location } from "@/types/platform";
 
-export type PurchaseActionKind = "cancel" | "receive" | null;
+export type PurchaseActionKind = "cancel" | "receive" | "issue" | null;
 
 export interface PurchaseDetailViewProps {
   purchaseOrder?: PurchaseOrder | null;
@@ -35,8 +36,12 @@ export interface PurchaseDetailViewProps {
   loadError?: unknown;
   acting?: PurchaseActionKind;
   onRetry?: () => void;
+  onIssue?: () => Promise<void> | void;
   onCancel?: () => Promise<void> | void;
-  onReceive?: (idempotencyKey: string) => Promise<void> | void;
+  onReceive?: (
+    idempotencyKey: string,
+    items: ReceiveLineSelection[],
+  ) => Promise<void> | void;
 }
 
 export function PurchaseDetailView({
@@ -51,6 +56,7 @@ export function PurchaseDetailView({
   loadError = null,
   acting = null,
   onRetry,
+  onIssue,
   onCancel,
   onReceive,
 }: PurchaseDetailViewProps) {
@@ -60,6 +66,7 @@ export function PurchaseDetailView({
   const [localActing, setLocalActing] = useState<PurchaseActionKind>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [stockUpdated, setStockUpdated] = useState(false);
+  const actionLockRef = useRef(false);
 
   const existingNames = useMemo(
     () => new Set(products.map((p) => normalizeProductName(p.name))),
@@ -121,36 +128,81 @@ export function PurchaseDetailView({
     );
   }
 
-  const supplierName = supplier?.name ?? purchaseOrder.supplierId;
+  const supplierName =
+    purchaseOrder.supplierName ?? supplier?.name ?? purchaseOrder.supplierId;
   const branchName =
     locations.find((l) => l.id === purchaseOrder.locationId)?.name ?? null;
   const currentActing = acting ?? localActing;
   const isBusy = currentActing !== null;
-  const isPending = purchaseOrder.status === "PENDING";
+  const isPending =
+    purchaseOrder.status === "DRAFT" ||
+    purchaseOrder.status === "ISSUED" ||
+    purchaseOrder.status === "PENDING";
+  const isReceivable =
+    purchaseOrder.status === "ISSUED" ||
+    purchaseOrder.status === "PARTIALLY_RECEIVED" ||
+    purchaseOrder.status === "PENDING";
+  const isCancellable =
+    isPending &&
+    purchaseOrder.items.every((item) => (item.quantityReceived ?? 0) === 0);
+  const isDraft = purchaseOrder.status === "DRAFT";
 
-  async function handleConfirmReceive() {
+  async function handleConfirmReceive(items: ReceiveLineSelection[]) {
+    if (actionLockRef.current || isBusy) return;
+    actionLockRef.current = true;
     setActionError(null);
     setLocalActing("receive");
     try {
-      await onReceive?.(receiveIdemKey);
+      await onReceive?.(receiveIdemKey, items);
       setReceiveOpen(false);
       setStockUpdated(true);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setActionError(
+        error instanceof Error && error.message
+          ? error.message
+          : getErrorMessage(error),
+      );
     } finally {
+      actionLockRef.current = false;
+      setLocalActing(null);
+    }
+  }
+
+  async function handleIssue() {
+    if (actionLockRef.current || isBusy) return;
+    actionLockRef.current = true;
+    setActionError(null);
+    setLocalActing("issue");
+    try {
+      await onIssue?.();
+    } catch (error) {
+      setActionError(
+        error instanceof Error && error.message
+          ? error.message
+          : getErrorMessage(error),
+      );
+    } finally {
+      actionLockRef.current = false;
       setLocalActing(null);
     }
   }
 
   async function handleConfirmCancel() {
+    if (actionLockRef.current || isBusy) return;
+    actionLockRef.current = true;
     setActionError(null);
     setLocalActing("cancel");
     try {
       await onCancel?.();
       setCancelOpen(false);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setActionError(
+        error instanceof Error && error.message
+          ? error.message
+          : getErrorMessage(error),
+      );
     } finally {
+      actionLockRef.current = false;
       setLocalActing(null);
     }
   }
@@ -295,9 +347,18 @@ export function PurchaseDetailView({
         </div>
       </section>
 
-      {isPending && (canCancel || canReceive) && (
+      {((canCancel && (isCancellable || isDraft)) || (canReceive && isReceivable)) && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card p-4 shadow-lg md:static md:border-t-0 md:bg-transparent md:p-0 md:shadow-none">
-          {canCancel && (
+          {canCancel && isDraft && onIssue && (
+            <Button
+              type="button"
+              disabled={isBusy}
+              onClick={() => void handleIssue()}
+            >
+              {currentActing === "issue" ? "Issuing..." : "Issue"}
+            </Button>
+          )}
+          {canCancel && isCancellable && (
             <Button
               type="button"
               variant="outline"
@@ -311,7 +372,7 @@ export function PurchaseDetailView({
               Cancel
             </Button>
           )}
-          {canReceive && (
+          {canReceive && isReceivable && (
             <Button
               type="button"
               disabled={isBusy}
@@ -335,7 +396,7 @@ export function PurchaseDetailView({
         saving={isBusy}
         error={receiveOpen ? actionError : null}
         onClose={() => setReceiveOpen(false)}
-        onConfirm={() => void handleConfirmReceive()}
+        onConfirm={(items) => void handleConfirmReceive(items)}
       />
 
       <CancelOrderDialog

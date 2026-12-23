@@ -5,6 +5,7 @@ import { PurchasesView } from "@/components/purchases/PurchasesView";
 import {
   useCancelPurchaseOrder,
   useCreateSupplier,
+  useIssuePurchaseOrder,
   usePurchaseOrders,
   useReceivePurchaseOrder,
   useSuppliers,
@@ -14,16 +15,17 @@ import { useBranches } from "@/lib/hooks/platform/use-branches";
 import type { Role } from "@/types/platform";
 
 export function PurchasesContainer({ role = "BUSINESS_ADMIN" }: { role?: Role }) {
+  const isStorekeeper = role === "STOREKEEPER";
+  const isOwner = role === "BUSINESS_ADMIN";
+
   const poQuery = usePurchaseOrders();
-  const suppliersQuery = useSuppliers();
+  const suppliersQuery = useSuppliers({ enabled: isOwner });
   const productsQuery = useProducts();
   const { branches, mode, currentBranchId } = useBranches();
   const receivePo = useReceivePurchaseOrder();
   const cancelPo = useCancelPurchaseOrder();
+  const issuePo = useIssuePurchaseOrder();
   const createSupplier = useCreateSupplier();
-
-  const isStorekeeper = role === "STOREKEEPER";
-  const isOwner = role === "BUSINESS_ADMIN";
 
   const visibleOrders = useMemo(() => {
     const orders = poQuery.data ?? [];
@@ -34,9 +36,14 @@ export function PurchasesContainer({ role = "BUSINESS_ADMIN" }: { role?: Role })
   }, [poQuery.data, isStorekeeper, mode, currentBranchId]);
 
   const isLoading =
-    poQuery.isLoading || suppliersQuery.isLoading || productsQuery.isLoading;
+    poQuery.isLoading ||
+    (isOwner && suppliersQuery.isLoading) ||
+    productsQuery.isLoading;
   const loadError =
-    poQuery.error ?? suppliersQuery.error ?? productsQuery.error ?? null;
+    poQuery.error ??
+    (isOwner ? suppliersQuery.error : null) ??
+    productsQuery.error ??
+    null;
 
   return (
     <PurchasesView
@@ -51,10 +58,15 @@ export function PurchasesContainer({ role = "BUSINESS_ADMIN" }: { role?: Role })
       canManageSuppliers={isOwner}
       isLoading={isLoading}
       loadError={loadError}
-      savingAction={receivePo.isPending || cancelPo.isPending}
+      savingAction={
+        receivePo.isPending || cancelPo.isPending || issuePo.isPending
+      }
       savingSupplier={createSupplier.isPending}
-      onReceiveOrder={async (id, idempotencyKey) => {
-        await receivePo.mutateAsync({ id, idempotencyKey });
+      onReceiveOrder={async (id, idempotencyKey, items, locationId) => {
+        await receivePo.mutateAsync({ id, idempotencyKey, items, locationId });
+      }}
+      onIssueOrder={async (id) => {
+        await issuePo.mutateAsync(id);
       }}
       onCancelOrder={async (id) => {
         await cancelPo.mutateAsync(id);
@@ -64,7 +76,7 @@ export function PurchasesContainer({ role = "BUSINESS_ADMIN" }: { role?: Role })
       }}
       onRetry={() => {
         void poQuery.refetch();
-        void suppliersQuery.refetch();
+        if (isOwner) void suppliersQuery.refetch();
         void productsQuery.retry();
       }}
     />
