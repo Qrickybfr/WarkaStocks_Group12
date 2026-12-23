@@ -67,9 +67,7 @@ export const ownerInfoSchema = z.object({
     .trim()
     .min(7, "Enter a valid phone number")
     .regex(/^[0-9()\-\s+]+$/, "Enter a valid phone number"),
-  password: z
-    .string()
-    .min(10, "Password must be at least 10 characters"),
+  password: passwordPolicySchema,
   corporateRole: z.string().min(1, "Corporate role / title is required"),
   nationalId: z
     .string()

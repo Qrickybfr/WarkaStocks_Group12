@@ -78,7 +78,8 @@ export function SecuritySettings() {
     } catch (err) {
       setFeedback({
         tone: "error",
-        message: getErrorMessage(err),
+        message:
+          err instanceof Error && err.message ? err.message : getErrorMessage(err),
       });
     }
   }

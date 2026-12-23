@@ -1,5 +1,12 @@
+import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
+import {
+  extractSessionUserKey,
+  parseSessionPayload,
+  toRegisterBusinessPayload,
+} from "@/lib/api/mappers/auth";
 import { getErrorMessage } from "@/lib/errors";
-import { isBusinessStatus, isRole } from "@/lib/permissions";
+import { createOwnerResetRequest, completeForcedPasswordChange } from "@/lib/mock-auth-store";
 import {
   fetchTempSession,
   loginTempAuth,
@@ -8,12 +15,47 @@ import {
   switchTempActiveRole,
   syncRealSessionToTempBridge,
 } from "@/lib/temp-store/session-store";
+import { changeTempOwnerPassword } from "@/lib/temp-store/store-api";
 import type {
   AuthSession,
   BusinessRegistrationData,
-  BusinessStatus,
   Role,
 } from "@/types/platform";
+
+const ACTIVE_BRANCH_STORAGE_KEY = "warka-active-branch";
+
+interface StoredBranchState {
+  userKey: string | null;
+  locationId: string | null;
+}
+
+function readStoredBranch(): StoredBranchState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(ACTIVE_BRANCH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredBranchState>;
+    return {
+      userKey: typeof parsed.userKey === "string" ? parsed.userKey : null,
+      locationId: typeof parsed.locationId === "string" ? parsed.locationId : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredBranch(state: StoredBranchState | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!state || !state.locationId) {
+      window.sessionStorage.removeItem(ACTIVE_BRANCH_STORAGE_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(ACTIVE_BRANCH_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export class AuthApiError extends Error {
   code: string | null;
@@ -31,6 +73,11 @@ function getApiBaseUrl(): string | null {
 }
 
 function toAuthApiError(payload: unknown): AuthApiError {
+  if (payload instanceof AuthApiError) return payload;
+  if (payload instanceof ApiError) {
+    const msg = payload.message?.trim() || getErrorMessage({ error: { code: payload.code } });
+    return new AuthApiError(msg, payload.code);
+  }
   const record =
     payload && typeof payload === "object"
       ? (payload as Record<string, unknown>)
@@ -45,72 +92,6 @@ function toAuthApiError(payload: unknown): AuthApiError {
       ? nested.message
       : getErrorMessage(payload);
   return new AuthApiError(message, code);
-}
-
-function normalizeStatus(value: unknown): BusinessStatus | null {
-  if (typeof value !== "string") return null;
-  const upper = value.toUpperCase();
-  if (upper === "APPROVED") return "ACTIVE";
-  return isBusinessStatus(upper) ? upper : null;
-}
-
-function parseSessionPayload(raw: unknown): AuthSession | null {
-  if (!raw || typeof raw !== "object") return null;
-  const root = raw as Record<string, unknown>;
-  const data =
-    root.data && typeof root.data === "object"
-      ? (root.data as Record<string, unknown>)
-      : root;
-
-  const user =
-    data.user && typeof data.user === "object"
-      ? (data.user as Record<string, unknown>)
-      : data;
-
-  const rawRole = user.role ?? data.role;
-  if (typeof rawRole !== "string" || !isRole(rawRole)) {
-    return null;
-  }
-
-  const rawBusiness =
-    data.business && typeof data.business === "object"
-      ? (data.business as Record<string, unknown>)
-      : null;
-
-  let business: AuthSession["business"] = null;
-  if (rawBusiness) {
-    const status = normalizeStatus(rawBusiness.status);
-    if (status) {
-      business = {
-        id: typeof rawBusiness.id === "string" ? rawBusiness.id : undefined,
-        name:
-          typeof rawBusiness.name === "string"
-            ? rawBusiness.name
-            : typeof rawBusiness.legalCompanyName === "string"
-              ? rawBusiness.legalCompanyName
-              : "",
-        status,
-      };
-    }
-  }
-
-  return {
-    role: rawRole,
-    mustChangePassword: Boolean(
-      user.mustChangePassword ?? data.mustChangePassword,
-    ),
-    business,
-  };
-}
-
-async function throwParsedApiError(response: Response): Promise<never> {
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    // non-JSON response
-  }
-  throw toAuthApiError(payload);
 }
 
 export async function loginWithCredentials(input: {
@@ -133,19 +114,28 @@ export async function loginWithCredentials(input: {
     }
   }
 
-  const response = await fetch(`${baseUrl}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({
-      email: input.email,
-      password: input.password,
-      rememberDevice: input.rememberDevice,
-    }),
-  });
+  const body: {
+    email: string;
+    password: string;
+    rememberDevice?: boolean;
+    role?: "STOREKEEPER" | "SALES_REP";
+  } = {
+    email: input.email,
+    password: input.password,
+    rememberDevice: input.rememberDevice,
+  };
 
-  if (!response.ok) {
-    await throwParsedApiError(response);
+  if (input.role === "STOREKEEPER" || input.role === "SALES_REP") {
+    body.role = input.role;
+  }
+
+  try {
+    await apiClient.post("/auth/login", body, {
+      skipAuthRedirect: true,
+      suppressErrorToast: true,
+    });
+  } catch (err) {
+    throw toAuthApiError(err);
   }
 
   await fetchCurrentSession();
@@ -157,22 +147,36 @@ export async function fetchCurrentSession(): Promise<AuthSession | null> {
     return fetchTempSession();
   }
 
-  const response = await fetch(`${baseUrl}/auth/me`, {
-    method: "GET",
-    headers: { accept: "application/json" },
-    credentials: "include",
-    cache: "no-store",
-  });
+  try {
+    const json = await apiClient.get<unknown>("/auth/me", {
+      skipAuthRedirect: true,
+      suppressErrorToast: true,
+      cache: "no-store",
+    });
 
-  if (!response.ok) {
+    const session = parseSessionPayload(json);
+    if (!session) {
+      writeStoredBranch(null);
+      syncRealSessionToTempBridge(null);
+      return null;
+    }
+
+    const userKey = extractSessionUserKey(json);
+    const stored = readStoredBranch();
+    if (stored) {
+      if (stored.userKey && userKey && stored.userKey !== userKey) {
+        writeStoredBranch(null);
+      } else if (!session.locationId && stored.locationId && session.role !== "BUSINESS_ADMIN") {
+        session.locationId = stored.locationId;
+      }
+    }
+
+    syncRealSessionToTempBridge(session);
+    return session;
+  } catch {
     syncRealSessionToTempBridge(null);
     return null;
   }
-
-  const json: unknown = await response.json();
-  const session = parseSessionPayload(json);
-  syncRealSessionToTempBridge(session);
-  return session;
 }
 
 export async function registerBusinessAccount(
@@ -188,16 +192,16 @@ export async function registerBusinessAccount(
     }
   }
 
-  const response = await fetch(`${baseUrl}/auth/register-business`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(data),
-  });
-
-  if (!response.ok) {
-    await throwParsedApiError(response);
+  try {
+    await apiClient.post("/auth/register-business", toRegisterBusinessPayload(data), {
+      skipAuthRedirect: true,
+      suppressErrorToast: true,
+    });
+  } catch (err) {
+    throw toAuthApiError(err);
   }
+
+  await fetchCurrentSession();
 }
 
 export async function logoutSession(): Promise<void> {
@@ -208,13 +212,14 @@ export async function logoutSession(): Promise<void> {
   }
 
   try {
-    await fetch(`${baseUrl}/auth/logout`, {
-      method: "POST",
-      credentials: "include",
+    await apiClient.post("/auth/logout", undefined, {
+      skipAuthRedirect: true,
+      suppressErrorToast: true,
     });
   } catch {
     // Allow client redirect even if network request fails
   } finally {
+    writeStoredBranch(null);
     syncRealSessionToTempBridge(null);
   }
 }
@@ -228,19 +233,115 @@ export async function switchActiveRole(
     return switchTempActiveRole(targetRole, branchId);
   }
 
-  const response = await fetch(`${baseUrl}/auth/switch-role`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ role: targetRole, locationId: branchId ?? null }),
-  });
+  try {
+    const json = await apiClient.post<unknown>(
+      "/auth/switch-role",
+      { role: targetRole },
+      { suppressErrorToast: true },
+    );
 
-  if (!response.ok) {
-    await throwParsedApiError(response);
+    const session = parseSessionPayload(json);
+    const userKey = extractSessionUserKey(json);
+
+    if (session) {
+      if (targetRole === "BUSINESS_ADMIN") {
+        writeStoredBranch(null);
+      } else if (branchId !== undefined) {
+        writeStoredBranch(branchId ? { userKey, locationId: branchId } : null);
+        if (branchId) {
+          session.locationId = branchId;
+        }
+      } else {
+        const stored = readStoredBranch();
+        if (
+          stored?.locationId &&
+          (!stored.userKey || !userKey || stored.userKey === userKey) &&
+          !session.locationId
+        ) {
+          session.locationId = stored.locationId;
+        }
+      }
+    }
+
+    syncRealSessionToTempBridge(session);
+    return session;
+  } catch (err) {
+    throw toAuthApiError(err);
+  }
+}
+
+export async function changeAccountPassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<void> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    await changeTempOwnerPassword(input);
+    return;
   }
 
-  const json: unknown = await response.json();
-  const session = parseSessionPayload(json);
-  syncRealSessionToTempBridge(session);
-  return session;
+  try {
+    await apiClient.post("/auth/change-password", input, {
+      suppressErrorToast: true,
+    });
+  } catch (err) {
+    throw toAuthApiError(err);
+  }
+}
+
+export async function changeTempPasswordAccount(input: {
+  email: string;
+  currentTempPassword: string;
+  newPassword: string;
+}): Promise<{ ok: true; role?: Role } | { ok: false; error: string }> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    return completeForcedPasswordChange({
+      email: input.email,
+      currentTempPassword: input.currentTempPassword,
+    });
+  }
+
+  try {
+    await apiClient.post(
+      "/auth/change-temp-password",
+      {
+        email: input.email.trim().toLowerCase(),
+        currentTempPassword: input.currentTempPassword,
+        newPassword: input.newPassword,
+      },
+      {
+        skipAuthRedirect: true,
+        suppressErrorToast: true,
+      },
+    );
+
+    await logoutSession();
+    return { ok: true };
+  } catch (err) {
+    const authErr = toAuthApiError(err);
+    return { ok: false, error: authErr.message };
+  }
+}
+
+export async function requestOwnerPasswordReset(email: string): Promise<void> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    createOwnerResetRequest(email);
+    return;
+  }
+
+  try {
+    await apiClient.post(
+      "/auth/password-reset-requests",
+      { email: email.trim().toLowerCase() },
+      {
+        skipAuthRedirect: true,
+        suppressErrorToast: true,
+      },
+    );
+  } catch (err) {
+    throw toAuthApiError(err);
+  }
 }

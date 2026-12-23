@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   CheckCircle2,
@@ -19,10 +20,8 @@ import { WarkaLogoMark } from "@/components/auth/AuthIcons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  completeForcedPasswordChange,
-  getPendingTempEmail,
-} from "@/lib/mock-auth-store";
+import { changeTempPasswordAccount } from "@/components/auth/auth-api";
+import { getPendingTempEmail } from "@/lib/mock-auth-store";
 import { ROLE_HOME } from "@/lib/permissions";
 import {
   changePasswordSchema,
@@ -31,6 +30,7 @@ import {
 
 export function ChangePasswordForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [showTemp, setShowTemp] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -59,11 +59,12 @@ export function ChangePasswordForm() {
     }
   }, [setValue]);
 
-  function onSubmit(values: ChangePasswordFormValues) {
+  async function onSubmit(values: ChangePasswordFormValues) {
     setErrorMessage(null);
-    const result = completeForcedPasswordChange({
+    const result = await changeTempPasswordAccount({
       email: values.email,
       currentTempPassword: values.currentTempPassword,
+      newPassword: values.newPassword,
     });
 
     if (!result.ok) {
@@ -71,10 +72,15 @@ export function ChangePasswordForm() {
       return;
     }
 
-    setSuccessRole(result.role);
+    queryClient.clear();
+    setSuccessRole(result.role ?? "REDIRECT_LOGIN");
 
     setTimeout(() => {
-      router.push(ROLE_HOME[result.role]);
+      if (result.role) {
+        router.push(ROLE_HOME[result.role]);
+      } else {
+        router.push("/login?reason=password_changed");
+      }
       router.refresh();
     }, 900);
   }

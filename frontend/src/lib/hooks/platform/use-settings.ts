@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { changeAccountPassword } from "@/components/auth/auth-api";
 import { queryKeys } from "@/lib/query-keys";
 import {
-  changeTempOwnerPassword,
   createTempLocation,
   createTempStaffUser,
   deleteTempLocation,
@@ -159,7 +159,7 @@ export function useUpdateStockSettings() {
 export function useChangeOwnerPassword() {
   return useMutation({
     mutationFn: (input: { currentPassword: string; newPassword: string }) =>
-      changeTempOwnerPassword(input),
+      changeAccountPassword(input),
   });
 }
 

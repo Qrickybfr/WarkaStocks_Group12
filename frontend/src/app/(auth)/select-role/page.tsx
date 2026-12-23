@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { RoleSelection } from "@/components/auth/RoleSelection";
 import { ROLE_HOME, ROLE_LABEL } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
@@ -8,6 +9,9 @@ export default async function SelectRolePage() {
   const session = await getSession();
 
   if (session) {
+    if (session.mustChangePassword) {
+      redirect("/change-password");
+    }
     const homeHref = ROLE_HOME[session.role];
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6">

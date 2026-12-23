@@ -9,7 +9,10 @@ import { WarkaLogoMark } from "@/components/auth/AuthIcons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createOwnerResetRequest } from "@/lib/mock-auth-store";
+import {
+  AuthApiError,
+  requestOwnerPasswordReset,
+} from "@/components/auth/auth-api";
 import {
   forgotPasswordSchema,
   type ForgotPasswordFormValues,
@@ -31,12 +34,13 @@ export function ForgotPasswordForm() {
   async function onSubmit(values: ForgotPasswordFormValues) {
     setErrorMessage(null);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 450));
-      createOwnerResetRequest(values.email);
+      await requestOwnerPasswordReset(values.email);
       setSubmitted(true);
-    } catch {
+    } catch (err) {
       setErrorMessage(
-        "Unable to submit your password reset request right now. Please try again.",
+        err instanceof AuthApiError
+          ? err.message
+          : "Unable to submit your password reset request right now. Please try again.",
       );
     }
   }
@@ -74,9 +78,7 @@ export function ForgotPasswordForm() {
 
           <p className="text-center text-[11px] leading-relaxed text-[#667085]">
             Note: For security, no temporary password is generated immediately.
-            A Super Admin must review and approve your request first. (Mock
-            frontend service — request is visible in Super Admin &rarr;
-            Businesses &rarr; Password Reset Requests.)
+            A Super Admin must review and approve your request first.
           </p>
 
           <Link
