@@ -79,6 +79,65 @@ export function getActiveBusinessId(): string | null {
   return session?.businessId ?? null;
 }
 
+export function syncRealSessionToTempBridge(session: AuthSession | null): void {
+  if (!session) {
+    writeTempSession(null);
+    return;
+  }
+
+  const businessId = session.business?.id ?? null;
+  const realRoles =
+    session.realRoles && session.realRoles.length > 0
+      ? session.realRoles
+      : [session.realRole ?? session.role];
+  const realRole = session.realRole ?? realRoles[0] ?? session.role;
+
+  writeTempSession({
+    userId: "real-session-user",
+    role: realRole,
+    roles: realRoles,
+    activeRole: session.role,
+    businessId,
+    locationId: session.locationId ?? null,
+    mustChangePassword: session.mustChangePassword,
+  });
+
+  if (businessId) {
+    const db = readTempDatabase();
+    let changed = false;
+
+    if (!db.businesses.some((b) => b.id === businessId)) {
+      db.businesses.push({
+        id: businessId,
+        name: session.business?.name || "Business",
+        status: session.business?.status ?? "ACTIVE",
+        createdAt: new Date().toISOString(),
+      });
+      changed = true;
+    }
+
+    if (
+      session.locationId &&
+      !db.locations.some(
+        (l) => l.id === session.locationId && l.businessId === businessId,
+      )
+    ) {
+      db.locations.push({
+        id: session.locationId,
+        businessId,
+        name: "Assigned Branch",
+        type: "SHOWROOM",
+        isActive: true,
+      });
+      changed = true;
+    }
+
+    if (changed) {
+      writeTempDatabase(db);
+    }
+  }
+}
+
 export async function loginTempAuth(input: {
   email: string;
   password: string;

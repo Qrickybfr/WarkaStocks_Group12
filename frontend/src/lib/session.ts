@@ -94,8 +94,9 @@ function parseSessionPayload(raw: unknown): AuthSession | null {
 export async function getSession(): Promise<AuthSession | null> {
   const cookieStore = await cookies();
   const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  const backendUrl = process.env.BACKEND_URL?.trim().replace(/\/$/, "");
 
-  if (!apiUrl) {
+  if (!apiUrl && !backendUrl) {
     const raw = cookieStore.get("warka_session")?.value;
     if (!raw) return null;
     try {
@@ -108,8 +109,16 @@ export async function getSession(): Promise<AuthSession | null> {
   const cookieHeader = cookieStore.toString();
   if (!cookieHeader) return null;
 
+  const serverApiBase = backendUrl
+    ? `${backendUrl}/api/v1`
+    : apiUrl && /^https?:\/\//i.test(apiUrl)
+      ? apiUrl.replace(/\/$/, "")
+      : null;
+
+  if (!serverApiBase) return null;
+
   try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/auth/me`, {
+    const response = await fetch(`${serverApiBase}/auth/me`, {
       method: "GET",
       headers: {
         cookie: cookieHeader,

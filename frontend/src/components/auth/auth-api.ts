@@ -6,6 +6,7 @@ import {
   logoutTempAuth,
   registerTempBusiness,
   switchTempActiveRole,
+  syncRealSessionToTempBridge,
 } from "@/lib/temp-store/session-store";
 import type {
   AuthSession,
@@ -146,6 +147,8 @@ export async function loginWithCredentials(input: {
   if (!response.ok) {
     await throwParsedApiError(response);
   }
+
+  await fetchCurrentSession();
 }
 
 export async function fetchCurrentSession(): Promise<AuthSession | null> {
@@ -162,11 +165,14 @@ export async function fetchCurrentSession(): Promise<AuthSession | null> {
   });
 
   if (!response.ok) {
+    syncRealSessionToTempBridge(null);
     return null;
   }
 
   const json: unknown = await response.json();
-  return parseSessionPayload(json);
+  const session = parseSessionPayload(json);
+  syncRealSessionToTempBridge(session);
+  return session;
 }
 
 export async function registerBusinessAccount(
@@ -208,6 +214,8 @@ export async function logoutSession(): Promise<void> {
     });
   } catch {
     // Allow client redirect even if network request fails
+  } finally {
+    syncRealSessionToTempBridge(null);
   }
 }
 
@@ -232,5 +240,7 @@ export async function switchActiveRole(
   }
 
   const json: unknown = await response.json();
-  return parseSessionPayload(json);
+  const session = parseSessionPayload(json);
+  syncRealSessionToTempBridge(session);
+  return session;
 }

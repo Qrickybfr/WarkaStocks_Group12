@@ -37,6 +37,9 @@ export default async function Layout({
       realRoles={session.realRoles}
       userName={session.userName ?? null}
       businessName={session.business?.name ?? null}
+      businessId={session.business?.id ?? null}
+      businessStatus={session.business?.status ?? null}
+      locationId={session.locationId ?? null}
     >
       {children}
     </AppShell>

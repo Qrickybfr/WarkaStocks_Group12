@@ -1,12 +1,14 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { BackendWarmup } from "@/components/auth/BackendWarmup";
 import { LoginForm } from "@/components/auth/LoginForm";
 
 // Owner: Ezbel
 export default function LoginPage() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6">
+      <BackendWarmup />
       <div className="w-full max-w-[420px]">
         <div className="mb-4 flex items-center justify-between gap-2">
           <Link

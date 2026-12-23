@@ -9,6 +9,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import heroImage from "@/assets/hero_section.jpeg";
+import { BackendWarmup } from "@/components/auth/BackendWarmup";
 import {
   AboutSection,
   FeaturesSection,
@@ -25,6 +26,7 @@ const AUDIENCES = [
 export default function LandingPage() {
   return (
     <div>
+      <BackendWarmup />
       {/* Hero Section */}
       <section
         id="home"
