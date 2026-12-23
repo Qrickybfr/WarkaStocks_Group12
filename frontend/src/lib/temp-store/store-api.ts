@@ -1156,9 +1156,71 @@ export async function markTempOrderComplete(
   if (target.status !== "CONFIRMED") {
     throw createTempApiError("INVALID_STATE_TRANSITION");
   }
-  const updated = { ...target, status: "COMPLETE" as const };
+  const updated = { ...target, status: "COMPLETED" as const };
   writeTempDatabase({
     ...db,
+    orders: db.orders.map((o) => (o.id === orderId ? updated : o)),
+  });
+  return updated;
+}
+
+export async function cancelTempOrder(
+  orderId: string,
+  businessId?: string | null,
+): Promise<SalesOrder> {
+  await tempDelay();
+  const bizId = requireBusinessId(businessId);
+  const db = readTempDatabase();
+  const target = db.orders.find(
+    (o) => o.id === orderId && o.businessId === bizId,
+  );
+  if (!target) throw createTempApiError("NOT_FOUND");
+  if (target.status !== "PENDING" && target.status !== "CONFIRMED") {
+    throw createTempApiError("ORDER_NOT_CANCELLABLE");
+  }
+
+  let stockLevels = [...db.stockLevels];
+  const movements = [...db.movements];
+  for (const item of target.items) {
+    const existing = stockLevels.find(
+      (s) =>
+        s.businessId === bizId &&
+        s.productId === item.productId &&
+        s.locationId === target.locationId,
+    );
+    if (existing) {
+      stockLevels = stockLevels.map((s) =>
+        s.businessId === bizId &&
+        s.productId === item.productId &&
+        s.locationId === target.locationId
+          ? { ...s, quantity: s.quantity + item.quantity }
+          : s,
+      );
+    } else {
+      stockLevels.push({
+        businessId: bizId,
+        productId: item.productId,
+        locationId: target.locationId,
+        quantity: item.quantity,
+      });
+    }
+    movements.push({
+      id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      businessId: bizId,
+      productId: item.productId,
+      locationId: target.locationId,
+      type: "SALE_CANCEL",
+      quantity: item.quantity,
+      note: `Cancelled ${target.orderNo}`,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  const updated = { ...target, status: "CANCELLED" as const };
+  writeTempDatabase({
+    ...db,
+    stockLevels,
+    movements,
     orders: db.orders.map((o) => (o.id === orderId ? updated : o)),
   });
   return updated;
@@ -1934,7 +1996,7 @@ export async function getTempOwnerDashboard(
       return {
         orderNo: order.orderNo,
         customer: custName,
-        status: (order.status === "COMPLETE" ? "FULFILLED" : "CONFIRMED") as
+        status: (order.status === "COMPLETED" ? "FULFILLED" : "CONFIRMED") as
           | "CONFIRMED"
           | "FULFILLED",
         amount: `ETB ${fromCents(toCents(order.total))}`,

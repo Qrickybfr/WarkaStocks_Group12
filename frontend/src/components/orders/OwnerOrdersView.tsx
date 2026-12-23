@@ -23,9 +23,8 @@ export function OwnerOrdersView() {
     return (ordersQuery.data ?? []).map((order) => ({
       orderNo: order.orderNo,
       customer:
-        customers.find((c) => c.id === order.customerId)?.name ??
-        "Walk-in customer",
-      status: order.status === "COMPLETE" ? "FULFILLED" : "CONFIRMED",
+        customers.find((c) => c.id === order.customerId)?.name ?? "Walk-in",
+      status: order.status === "COMPLETED" ? "FULFILLED" : "CONFIRMED",
       amount: formatMoney(order.total),
     }));
   }, [ordersQuery.data, customersQuery.data]);

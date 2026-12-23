@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { NewSaleContainer } from "@/components/orders/NewSaleContainer";
+import { OrderDetailContainer } from "@/components/orders/OrderDetailContainer";
 import { OrdersContainer } from "@/components/orders/OrdersContainer";
 import { createTempProduct, listTempOrders, listTempStockLevels } from "@/lib/temp-store/store-api";
 import { renderWithProviders } from "../../helpers/render";
@@ -91,6 +92,52 @@ describe("Orders integration flow", () => {
         screen.queryByRole("button", { name: /mark complete/i }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("allows Sales Rep to cancel a CONFIRMED order and restores stock", async () => {
+    await seedActiveBusiness();
+    const product = await createTempProduct({
+      categoryId: null,
+      sku: "SKU-CAN",
+      name: "Keyboard",
+      unit: "Piece",
+      price: "250.00",
+      costPrice: "150.00",
+      reorderPoint: 1,
+      leadTimeDays: 0,
+      openingStock: 5,
+      openingLocationId: "loc-main",
+    });
+    const { confirmTempSale } = await import("@/lib/temp-store/store-api");
+    const order = await confirmTempSale({
+      locationId: "loc-main",
+      customerId: null,
+      idempotencyKey: "ord-cancel-1",
+      items: [{ productId: product.id, quantity: 2 }],
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<OrderDetailContainer orderId={order.id} />);
+
+    expect(await screen.findByText("SO-0001")).toBeInTheDocument();
+    expect(screen.getByText("Walk-in")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /cancel order/i }));
+    const confirmBtns = await screen.findAllByRole("button", {
+      name: /cancel order/i,
+    });
+    await user.click(confirmBtns[confirmBtns.length - 1]);
+
+    expect(await screen.findByText("Cancelled")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /cancel order/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /mark complete/i }),
+    ).not.toBeInTheDocument();
+
+    const levels = await listTempStockLevels();
+    expect(levels.find((l) => l.productId === product.id)?.quantity).toBe(5);
   });
 });
 

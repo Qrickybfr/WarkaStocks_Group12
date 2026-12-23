@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { SuccessMessage } from "@/components/feedback/SuccessMessage";
@@ -66,6 +66,7 @@ export function NewSaleForm({
     {},
   );
   const [saleCompleted, setSaleCompleted] = useState(false);
+  const confirmLockRef = useRef(false);
 
   const effectiveLocationId =
     lockedLocationId ??
@@ -145,8 +146,17 @@ export function NewSaleForm({
   }
 
   async function handleConfirm() {
-    if (lines.length === 0 || hasOverStockLine || submitting || saving) return;
+    if (
+      lines.length === 0 ||
+      hasOverStockLine ||
+      submitting ||
+      saving ||
+      confirmLockRef.current
+    ) {
+      return;
+    }
 
+    confirmLockRef.current = true;
     setSubmitError(null);
     setSubmitting(true);
     try {
@@ -168,14 +178,27 @@ export function NewSaleForm({
       const stockDetails = isInsufficientStock(error);
       if (stockDetails && stockDetails.length > 0) {
         const nextOverrides: Record<string, number> = {};
+        const detailParts: string[] = [];
         for (const detail of stockDetails) {
           nextOverrides[detail.productId] = detail.available;
+          const prodName =
+            products.find((p) => p.id === detail.productId)?.name ??
+            "Product";
+          detailParts.push(
+            `${prodName}: ${detail.available} available, ${detail.requested} requested`,
+          );
         }
         setStockOverrides((prev) => ({ ...prev, ...nextOverrides }));
+        setSubmitError(`Insufficient stock (${detailParts.join("; ")}).`);
       } else {
-        setSubmitError(getErrorMessage(error));
+        setSubmitError(
+          error instanceof Error && error.message
+            ? error.message
+            : getErrorMessage(error),
+        );
       }
     } finally {
+      confirmLockRef.current = false;
       setSubmitting(false);
     }
   }

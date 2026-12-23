@@ -39,8 +39,10 @@ export interface OrdersViewProps {
 
 const STATUS_TABS: { value: OrderStatus | "ALL"; label: string }[] = [
   { value: "ALL", label: "All" },
+  { value: "PENDING", label: "Pending" },
   { value: "CONFIRMED", label: "Confirmed" },
-  { value: "COMPLETE", label: "Complete" },
+  { value: "COMPLETED", label: "Completed" },
+  { value: "CANCELLED", label: "Cancelled" },
 ];
 
 export function OrdersView({
@@ -135,7 +137,7 @@ export function OrdersView({
       header: "Customer",
       render: (row) => {
         if (!row.customerId) {
-          return <span className="text-muted-foreground">Walk-in customer</span>;
+          return <span className="text-muted-foreground">Walk-in</span>;
         }
         const name = customerNameById.get(row.customerId) ?? row.customerId;
         return (

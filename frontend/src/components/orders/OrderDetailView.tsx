@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorMessage } from "@/components/feedback/ErrorMessage";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { SuccessMessage } from "@/components/feedback/SuccessMessage";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/errors";
 import {
   formatDateTime,
@@ -28,6 +29,7 @@ export interface OrderDetailViewProps {
   saving?: boolean;
   onRetry?: () => void;
   onMarkComplete?: () => Promise<void> | void;
+  onCancelOrder?: () => Promise<void> | void;
 }
 
 export function OrderDetailView({
@@ -41,10 +43,13 @@ export function OrderDetailView({
   saving = false,
   onRetry,
   onMarkComplete,
+  onCancelOrder,
 }: OrderDetailViewProps) {
   const [submitting, setSubmitting] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [completedMsg, setCompletedMsg] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const actionLockRef = useRef(false);
 
   const productNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -88,24 +93,55 @@ export function OrderDetailView({
   }
 
   async function handleComplete() {
+    if (actionLockRef.current || saving || submitting) return;
+    actionLockRef.current = true;
     setActionError(null);
     setSubmitting(true);
     try {
       await onMarkComplete?.();
-      setCompletedMsg(true);
+      setStatusMessage("Order marked as completed.");
     } catch (err) {
-      setActionError(getErrorMessage(err));
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : getErrorMessage(err),
+      );
     } finally {
+      actionLockRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  async function handleCancel() {
+    if (actionLockRef.current || saving || submitting) return;
+    actionLockRef.current = true;
+    setActionError(null);
+    setSubmitting(true);
+    try {
+      await onCancelOrder?.();
+      setConfirmCancelOpen(false);
+      setStatusMessage("Order cancelled and stock restored.");
+    } catch (err) {
+      setConfirmCancelOpen(false);
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : getErrorMessage(err),
+      );
+    } finally {
+      actionLockRef.current = false;
       setSubmitting(false);
     }
   }
 
   const isBusy = saving || submitting;
   const canComplete = !readOnly && order.status === "CONFIRMED";
+  const canCancel =
+    !readOnly && (order.status === "PENDING" || order.status === "CONFIRMED");
 
   return (
     <div className="space-y-5">
-      {completedMsg && <SuccessMessage message="Order marked as complete." />}
+      {statusMessage && <SuccessMessage message={statusMessage} />}
       {actionError && <ErrorMessage message={actionError} />}
 
       <section className="rounded-xl border border-border bg-card p-5 shadow-xs">
@@ -128,7 +164,7 @@ export function OrderDetailView({
                   {customer?.name ?? order.customerId}
                 </Link>
               ) : (
-                <span className="text-muted-foreground">Walk-in customer</span>
+                <span className="text-muted-foreground">Walk-in</span>
               )}
             </p>
 
@@ -142,14 +178,29 @@ export function OrderDetailView({
             )}
           </div>
 
-          {canComplete && (
-            <Button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void handleComplete()}
-            >
-              {isBusy ? "Saving..." : "Mark complete"}
-            </Button>
+          {(canComplete || canCancel) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canCancel && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isBusy}
+                  onClick={() => setConfirmCancelOpen(true)}
+                  className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                >
+                  Cancel order
+                </Button>
+              )}
+              {canComplete && (
+                <Button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleComplete()}
+                >
+                  {isBusy ? "Saving..." : "Mark complete"}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </section>
@@ -226,6 +277,32 @@ export function OrderDetailView({
           </li>
         </ul>
       </section>
+
+      <Dialog
+        open={confirmCancelOpen}
+        onOpenChange={setConfirmCancelOpen}
+        title="Cancel this order?"
+        description={`Cancel ${order.orderNo} and restore its items back to stock?`}
+      >
+        <div className="mt-4 flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isBusy}
+            onClick={() => setConfirmCancelOpen(false)}
+          >
+            Keep order
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={isBusy}
+            onClick={() => void handleCancel()}
+          >
+            {isBusy ? "Cancelling..." : "Cancel order"}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

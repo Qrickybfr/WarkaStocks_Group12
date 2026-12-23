@@ -2,13 +2,21 @@ import { cn } from "@/lib/utils";
 import type { OrderStatus } from "@/types/commerce";
 
 const STATUS_META: Record<OrderStatus, { label: string; className: string }> = {
+  PENDING: {
+    label: "Pending",
+    className: "bg-warning-soft text-warning",
+  },
   CONFIRMED: {
     label: "Confirmed",
     className: "bg-info-soft text-info",
   },
-  COMPLETE: {
-    label: "Complete",
+  COMPLETED: {
+    label: "Completed",
     className: "bg-success-soft text-success",
+  },
+  CANCELLED: {
+    label: "Cancelled",
+    className: "bg-danger-soft text-danger",
   },
 };
 
@@ -32,4 +40,3 @@ export function OrderStatusBadge({
     </span>
   );
 }
-

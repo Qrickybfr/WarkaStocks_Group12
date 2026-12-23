@@ -21,9 +21,9 @@ const customerSchema = z.object({
   phone: z
     .string()
     .trim()
+    .min(1, "Phone number is required")
     .refine(
       (val) => {
-        if (!val) return true;
         if (!/^[0-9+\-\s]+$/.test(val)) return false;
         const digits = val.replace(/\D/g, "").length;
         return digits >= 7 && digits <= 15;
@@ -93,9 +93,9 @@ export function CustomerFormDialog({
     try {
       await onSubmit({
         name: values.name,
-        phone: values.phone || undefined,
-        email: values.email || undefined,
-        address: values.address || undefined,
+        phone: values.phone,
+        email: customer ? values.email : values.email || undefined,
+        address: customer ? values.address : values.address || undefined,
       });
       onClose();
     } catch (err) {
@@ -149,7 +149,7 @@ export function CustomerFormDialog({
         </div>
 
         <div>
-          <Label htmlFor="customer-phone">Phone (optional)</Label>
+          <Label htmlFor="customer-phone">Phone</Label>
           <Input
             id="customer-phone"
             type="tel"

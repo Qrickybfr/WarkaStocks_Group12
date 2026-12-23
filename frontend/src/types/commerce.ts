@@ -6,7 +6,7 @@ export interface Customer {
   address?: string;
 }
 
-export type OrderStatus = "CONFIRMED" | "COMPLETE";
+export type OrderStatus = "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
 
 export interface SalesOrderItem {
   productId: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { queryKeys } from "@/lib/query-keys";
 import { useLocations } from "@/lib/hooks/platform/use-settings";
 import {
@@ -25,8 +25,14 @@ export interface UseBranchesResult {
 }
 
 const TEMP_SESSION_KEY = ["temp-session"] as const;
+const emptySubscribe = () => () => {};
 
 export function useBranches(): UseBranchesResult {
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
   const queryClient = useQueryClient();
   const locationsQuery = useLocations();
   const sessionQuery = useQuery({
@@ -48,8 +54,8 @@ export function useBranches(): UseBranchesResult {
     [allLocations],
   );
 
-  const mode: BranchMode = branches.length >= 2 ? "multi" : "single";
-  const defaultBranchId = branches[0]?.id ?? null;
+  const mode: BranchMode = mounted && branches.length >= 2 ? "multi" : "single";
+  const defaultBranchId = mounted ? (branches[0]?.id ?? null) : null;
 
   const session = sessionQuery.data ?? null;
   const isOwnerAccount = session?.role === "BUSINESS_ADMIN";

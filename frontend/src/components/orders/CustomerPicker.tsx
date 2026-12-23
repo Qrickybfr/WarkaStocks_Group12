@@ -46,8 +46,26 @@ export function CustomerPicker({
   async function handleQuickAddSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmedName = newName.trim();
+    const trimmedPhone = newPhone.trim();
     if (!trimmedName) {
       setCreateError("Customer name is required.");
+      return;
+    }
+    if (!trimmedPhone) {
+      setCreateError("Phone number is required.");
+      return;
+    }
+    if (!/^[0-9+\-\s]+$/.test(trimmedPhone)) {
+      setCreateError(
+        "Enter a valid phone number (7 to 15 digits; +, - and spaces allowed).",
+      );
+      return;
+    }
+    const digits = trimmedPhone.replace(/\D/g, "").length;
+    if (digits < 7 || digits > 15) {
+      setCreateError(
+        "Enter a valid phone number (7 to 15 digits; +, - and spaces allowed).",
+      );
       return;
     }
     if (!onCreateCustomer) return;
@@ -57,14 +75,18 @@ export function CustomerPicker({
     try {
       const created = await onCreateCustomer({
         name: trimmedName,
-        phone: newPhone.trim() || undefined,
+        phone: trimmedPhone,
       });
       onSelectCustomer(created.id);
       setNewName("");
       setNewPhone("");
       setQuickAddOpen(false);
     } catch (error) {
-      setCreateError(getErrorMessage(error));
+      setCreateError(
+        error instanceof Error && error.message
+          ? error.message
+          : getErrorMessage(error),
+      );
     } finally {
       setCreating(false);
     }
@@ -108,7 +130,7 @@ export function CustomerPicker({
             />
           </div>
           <div>
-            <Label htmlFor="quick-customer-phone">Phone (optional)</Label>
+            <Label htmlFor="quick-customer-phone">Phone</Label>
             <Input
               id="quick-customer-phone"
               type="tel"
@@ -116,6 +138,7 @@ export function CustomerPicker({
               onChange={(e) => setNewPhone(e.target.value)}
               placeholder="0911..."
               className="mt-1"
+              required
             />
           </div>
           <div className="flex items-center gap-2">
