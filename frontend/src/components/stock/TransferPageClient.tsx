@@ -3,6 +3,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useRef } from "react";
+import { idempotencyKey } from "@/lib/api/client";
 import { useStock } from "@/lib/hooks/inventory/use-stocks";
 import { useProducts } from "@/lib/hooks/inventory/use-products";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
@@ -13,15 +15,24 @@ export function TransferPageClient() {
   const { products } = useProducts();
   const { transferStock } = useStock();
   const { branches, mode, currentBranchId, defaultBranchId } = useBranches();
+  const attemptRef = useRef<{ signature: string; key: string } | null>(null);
 
-  function handleTransfer(data: {
+  async function handleTransfer(data: {
     productId: string;
     fromLocationId: string;
     toLocationId: string;
     quantity: number;
     reason: string;
   }) {
-    transferStock(data);
+    const signature = JSON.stringify(data);
+    const key =
+      attemptRef.current?.signature === signature
+        ? attemptRef.current.key
+        : idempotencyKey();
+    attemptRef.current = { signature, key };
+
+    await transferStock({ ...data, idempotencyKey: key });
+    attemptRef.current = null;
     router.push("/stock");
   }
 

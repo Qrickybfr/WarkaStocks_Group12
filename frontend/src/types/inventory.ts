@@ -24,9 +24,11 @@ export interface StockLevel {
 }
 
 export type MovementType =
+  | "RECEIPT"
   | "OPENING_IMPORT"
   | "PURCHASE_RECEIPT"
   | "SALE"
+  | "SALE_CANCEL"
   | "TRANSFER_OUT"
   | "TRANSFER_IN"
   | "ADJUSTMENT"

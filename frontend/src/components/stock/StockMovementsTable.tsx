@@ -1,5 +1,5 @@
 
-import type { Product, StockMovement } from "@/types/inventory";
+import type { MovementType, Product, StockMovement } from "@/types/inventory";
 import type { Location } from "@/types/platform";
 
 type StockMovementsTableProps = {
@@ -8,10 +8,12 @@ type StockMovementsTableProps = {
   locations: Location[];
 };
 
-const LABELS = {
+const LABELS: Record<MovementType, string> = {
+  RECEIPT: "Purchase receipt",
   OPENING_IMPORT: "Opening import",
   PURCHASE_RECEIPT: "Purchase receipt",
   SALE: "Sale",
+  SALE_CANCEL: "Sale cancelled",
   TRANSFER_OUT: "Transfer out",
   TRANSFER_IN: "Transfer in",
   ADJUSTMENT: "Adjustment",

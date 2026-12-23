@@ -17,7 +17,7 @@ type StockTransferFormProps = {
     toLocationId: string;
     quantity: number;
     reason: string;
-  }) => void;
+  }) => void | Promise<void>;
 };
 
 export function StockTransferForm({
@@ -40,7 +40,7 @@ export function StockTransferForm({
       ? fromLocationId
       : (locations[0]?.id ?? ""));
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
@@ -64,7 +64,7 @@ export function StockTransferForm({
     setSubmitting(true);
 
     try {
-      onSubmit({
+      await onSubmit({
         productId,
         fromLocationId: effectiveFromLocationId,
         toLocationId,

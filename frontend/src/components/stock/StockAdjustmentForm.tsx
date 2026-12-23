@@ -59,15 +59,25 @@ export function StockAdjustmentForm({
     event.preventDefault();
     setError("");
 
-    const parsedQuantity = Number(quantity);
-
     if (!productId || !effectiveLocationId) {
       setError("Please select a product and branch.");
       return;
     }
 
+    if (quantity.trim() === "") {
+      setError("Please enter a quantity.");
+      return;
+    }
+
+    const parsedQuantity = Number(quantity);
+
     if (!Number.isInteger(parsedQuantity) || parsedQuantity < 0) {
       setError("Quantity must be a non-negative whole number.");
+      return;
+    }
+
+    if (type === "DAMAGE" && parsedQuantity < 1) {
+      setError("Damaged quantity must be at least 1.");
       return;
     }
 
@@ -98,14 +108,18 @@ export function StockAdjustmentForm({
         reason: reason.trim(),
       });
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : getErrorMessage(err),
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} noValidate className="space-y-5">
       <div>
         <label className="mb-1 block text-sm font-medium">Product</label>
         <Select
@@ -175,10 +189,11 @@ export function StockAdjustmentForm({
         </label>
         <input
           type="number"
-          min="0"
+          min={type === "DAMAGE" ? 1 : 0}
           step="1"
           value={quantity}
           onChange={(event) => setQuantity(event.target.value)}
+          onWheel={(event) => event.currentTarget.blur()}
           className="h-10 w-full rounded-md border bg-background px-3 text-sm"
           placeholder="Enter quantity"
           required

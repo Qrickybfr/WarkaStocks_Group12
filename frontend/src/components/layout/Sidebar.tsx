@@ -5,7 +5,7 @@ import { ArrowRight, Check, ChevronsUpDown, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import logo from "@/assets/Warks_stocks_logo.png";
 import { switchActiveRole } from "@/components/auth/auth-api";
 import { BranchSwitchDialog } from "@/components/auth/BranchSwitchDialog";
@@ -46,6 +46,8 @@ function saveLastOwnerBranch(branchId: string) {
     // Ignore storage unavailability
   }
 }
+
+const emptySubscribe = () => () => {};
 
 export function Sidebar({
   role,
@@ -89,6 +91,11 @@ export function Sidebar({
   const searchParams = useSearchParams();
   const { branches, mode, defaultBranchId, currentBranchId } = useBranches();
 
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [branchDialogRole, setBranchDialogRole] = useState<Role | null>(null);
   const [switchingRole, setSwitchingRole] = useState(false);
@@ -149,11 +156,12 @@ export function Sidebar({
     void performRoleSwitch(targetRole, currentBranchId ?? defaultBranchId);
   }
 
+  const effectiveMode = mounted ? mode : "single";
   const items = getNav(role).filter(
     (item) =>
       !(
         role !== "SUPER_ADMIN" &&
-        mode === "single" &&
+        effectiveMode === "single" &&
         item.href === "/stock/transfer"
       ),
   );

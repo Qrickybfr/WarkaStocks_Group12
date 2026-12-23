@@ -2,6 +2,19 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { apiClient } from "@/lib/api/client";
+import { useMockArea } from "@/lib/api/flags";
+import {
+  flattenStockItems,
+  mapCategoryDto,
+  mapProductDto,
+  toCreateProductPayload,
+  toUpdateProductPayload,
+  type BackendCategoryDTO,
+  type BackendProductDTO,
+  type BackendStockItemDTO,
+} from "@/lib/api/mappers/inventory";
+import { fetchAllPages } from "@/lib/api/pagination";
 import { getErrorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -31,49 +44,102 @@ export interface ProductFormValues {
 
 export function useProducts() {
   const queryClient = useQueryClient();
+  const isMockProducts = useMockArea("PRODUCTS");
+  const isMockStock = useMockArea("STOCK");
 
   const productsQuery = useQuery<Product[]>({
     queryKey: queryKeys.products,
-    queryFn: () => listTempProducts(),
+    queryFn: async () => {
+      if (isMockProducts) return listTempProducts();
+      const dtos = await fetchAllPages<BackendProductDTO>((page, pageSize) =>
+        apiClient.get(`/products?active=true&page=${page}&pageSize=${pageSize}`),
+      );
+      return dtos.map(mapProductDto);
+    },
   });
 
   const categoriesQuery = useQuery<Category[]>({
     queryKey: queryKeys.categories,
-    queryFn: () => listTempCategories(),
+    queryFn: async () => {
+      if (isMockProducts) return listTempCategories();
+      const dtos = await fetchAllPages<BackendCategoryDTO>((page, pageSize) =>
+        apiClient.get(`/categories?page=${page}&pageSize=${pageSize}`),
+      );
+      return dtos.map(mapCategoryDto);
+    },
   });
 
   const stockQuery = useQuery<StockLevel[]>({
     queryKey: queryKeys.stock,
-    queryFn: () => listTempStockLevels(),
+    queryFn: async () => {
+      if (isMockStock) return listTempStockLevels();
+      const dtos = await fetchAllPages<BackendStockItemDTO>((page, pageSize) =>
+        apiClient.get(`/stock?page=${page}&pageSize=${pageSize}`),
+      );
+      return flattenStockItems(dtos);
+    },
   });
 
   const invalidateProductRelated = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.products }),
       queryClient.invalidateQueries({ queryKey: queryKeys.stock }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.stockMovements() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
       queryClient.invalidateQueries({ queryKey: queryKeys.reports }),
     ]);
   }, [queryClient]);
 
   const addMutation = useMutation({
-    mutationFn: (values: ProductFormValues) => createTempProduct(values),
+    mutationFn: async (values: ProductFormValues) => {
+      if (isMockProducts) return createTempProduct(values);
+      const dto = await apiClient.post<BackendProductDTO>(
+        "/products",
+        toCreateProductPayload(values),
+        { suppressErrorToast: true },
+      );
+      return mapProductDto(dto);
+    },
     onSuccess: invalidateProductRelated,
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, values }: { id: string; values: ProductFormValues }) =>
-      updateTempProduct(id, values),
+    mutationFn: async ({
+      id,
+      values,
+    }: {
+      id: string;
+      values: ProductFormValues;
+    }) => {
+      if (isMockProducts) return updateTempProduct(id, values);
+      const dto = await apiClient.patch<BackendProductDTO>(
+        `/products/${id}`,
+        toUpdateProductPayload(values),
+        { suppressErrorToast: true },
+      );
+      return mapProductDto(dto);
+    },
     onSuccess: invalidateProductRelated,
   });
 
   const deactivateMutation = useMutation({
-    mutationFn: (id: string) => deleteTempProduct(id),
+    mutationFn: async (id: string) => {
+      if (isMockProducts) return deleteTempProduct(id);
+      await apiClient.post(`/products/${id}/deactivate`);
+    },
     onSuccess: invalidateProductRelated,
   });
 
   const addCategoryMutation = useMutation({
-    mutationFn: (name: string) => createTempCategory(name),
+    mutationFn: async (name: string) => {
+      if (isMockProducts) return createTempCategory(name);
+      const dto = await apiClient.post<BackendCategoryDTO>(
+        "/categories",
+        { name: name.trim() },
+        { suppressErrorToast: true },
+      );
+      return mapCategoryDto(dto);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories });
     },

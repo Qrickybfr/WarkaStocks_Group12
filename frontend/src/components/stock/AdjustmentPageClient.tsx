@@ -3,6 +3,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useRef } from "react";
+import { idempotencyKey } from "@/lib/api/client";
 import { useProducts } from "@/lib/hooks/inventory/use-products";
 import { useStock } from "@/lib/hooks/inventory/use-stocks";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
@@ -14,6 +16,7 @@ export function AdjustmentPageClient() {
   const { adjustStock, getStock } = useStock();
   const { branches, mode, currentBranchId, defaultBranchId, canChooseBranch } =
     useBranches();
+  const attemptRef = useRef<{ signature: string; key: string } | null>(null);
   const activeProducts = products.filter((p) => p.isActive !== false);
   const preferredBranchId = currentBranchId ?? defaultBranchId;
 
@@ -24,7 +27,15 @@ export function AdjustmentPageClient() {
     type: "COUNT" | "DAMAGE";
     reason: string;
   }) {
-    await adjustStock(data);
+    const signature = JSON.stringify(data);
+    const key =
+      attemptRef.current?.signature === signature
+        ? attemptRef.current.key
+        : idempotencyKey();
+    attemptRef.current = { signature, key };
+
+    await adjustStock({ ...data, idempotencyKey: key });
+    attemptRef.current = null;
     router.push("/stock");
   }
 

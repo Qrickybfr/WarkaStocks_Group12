@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { AdjustmentPageClient } from "@/components/stock/AdjustmentPageClient";
 import { StockPage } from "@/components/stock/StockPage";
-import { createTempProduct } from "@/lib/temp-store/store-api";
+import {
+  createTempProduct,
+  listTempStockLevels,
+} from "@/lib/temp-store/store-api";
 import { renderWithProviders } from "../../helpers/render";
 import { seedActiveBusiness } from "../../helpers/temp-store";
 
@@ -99,6 +102,80 @@ describe("Stock integration flow", () => {
         screen.getByText(/cannot record 5 damaged when only 3 available/i),
       ).toBeInTheDocument(),
     );
+  });
+
+  it("allows valid damaged quantity and physical count adjustments in AdjustmentPageClient", async () => {
+    await seedActiveBusiness();
+    const product = await createTempProduct({
+      categoryId: null,
+      sku: "MIDA-010",
+      name: "MIDA Phone 10",
+      unit: "pcs",
+      price: "1500.00",
+      costPrice: "1000.00",
+      reorderPoint: 5,
+      leadTimeDays: 0,
+      openingStock: 10,
+      openingLocationId: "loc-main",
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<AdjustmentPageClient />, {
+      withStockProvider: true,
+    });
+
+    const productTrigger = await screen.findByRole("combobox", {
+      name: /product/i,
+    });
+    await user.click(productTrigger);
+    await user.click(await screen.findByText(/mida phone 10 \(mida-010\)/i));
+
+    const typeTrigger = screen.getByRole("combobox", {
+      name: /adjustment type/i,
+    });
+    await user.click(typeTrigger);
+    await user.click(await screen.findByText("Damaged stock"));
+
+    const qtyInput = screen.getByRole("spinbutton");
+    expect(qtyInput).toHaveAttribute("min", "1");
+
+    await user.type(qtyInput, "0");
+    await user.type(screen.getByRole("textbox"), "Broken screen");
+    await user.click(screen.getByRole("button", { name: /save adjustment/i }));
+    expect(
+      await screen.findByText(/damaged quantity must be at least 1/i),
+    ).toBeInTheDocument();
+
+    await user.clear(qtyInput);
+    await user.type(qtyInput, "3");
+    await user.click(screen.getByRole("button", { name: /save adjustment/i }));
+
+    await waitFor(async () => {
+      const levels = await listTempStockLevels();
+      expect(
+        levels.find(
+          (l) => l.productId === product.id && l.locationId === "loc-main",
+        )?.quantity,
+      ).toBe(7);
+    });
+
+    // Physical stock count still accepts 0
+    await user.click(typeTrigger);
+    await user.click(await screen.findByText("Physical stock count"));
+    expect(qtyInput).toHaveAttribute("min", "0");
+
+    await user.clear(qtyInput);
+    await user.type(qtyInput, "0");
+    await user.click(screen.getByRole("button", { name: /save adjustment/i }));
+
+    await waitFor(async () => {
+      const levels = await listTempStockLevels();
+      expect(
+        levels.find(
+          (l) => l.productId === product.id && l.locationId === "loc-main",
+        )?.quantity,
+      ).toBe(0);
+    });
   });
 });
 
