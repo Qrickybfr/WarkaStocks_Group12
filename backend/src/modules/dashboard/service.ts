@@ -84,9 +84,12 @@ export async function getSummary(
       distinct: ['reason'],
       select: { reason: true },
     });
-    locationOrderNumbers = movs
-      .map((m) => m.reason)
-      .filter((r): r is string => typeof r === 'string' && r.length > 0);
+    const orderNumbers = new Set<string>();
+    for (const m of movs) {
+      if (typeof m.reason !== 'string' || m.reason.length === 0) continue;
+      orderNumbers.add(m.reason.startsWith('Order ') ? m.reason.slice('Order '.length) : m.reason);
+    }
+    locationOrderNumbers = Array.from(orderNumbers);
   }
   const locationWhere =
     locationOrderNumbers !== undefined ? { orderNumber: { in: locationOrderNumbers } } : {};
@@ -238,13 +241,26 @@ export async function getSummary(
         GROUP BY l.id
       ),
       order_locations AS (
-        SELECT DISTINCT ON (sm.reason)
-          sm.reason AS "orderNumber",
+        SELECT DISTINCT ON (
+          CASE
+            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
+            ELSE sm.reason
+          END
+        )
+          CASE
+            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
+            ELSE sm.reason
+          END AS "orderNumber",
           sm."locationId"
         FROM "StockMovement" sm
         WHERE sm."businessId" = ${businessId}
           AND sm.type = 'SALE'
-        ORDER BY sm.reason, sm."createdAt" ASC
+        ORDER BY
+          CASE
+            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
+            ELSE sm.reason
+          END,
+          sm."createdAt" ASC
       ),
       branch_sales AS (
         SELECT

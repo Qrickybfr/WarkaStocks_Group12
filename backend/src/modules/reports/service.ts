@@ -225,7 +225,7 @@ export async function salesReport(
       ? Prisma.sql`AND so."createdAt" <= ${createdAtFilter.lte}`
       : Prisma.empty;
   const locCondition = locationId
-    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND sm.reason = so."orderNumber" AND sm."locationId" = ${locationId})`
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so."orderNumber" OR sm.reason = 'Order ' || so."orderNumber") AND sm."locationId" = ${locationId})`
     : Prisma.empty;
 
   const [summaryRows, dailyRows, topProductRows, orderRows] = await Promise.all([
@@ -248,7 +248,7 @@ export async function salesReport(
             AND so2.status::text = ANY(${statuses}::text[])
             ${createdAtFilter?.gte ? Prisma.sql`AND so2."createdAt" >= ${createdAtFilter.gte}` : Prisma.empty}
             ${createdAtFilter?.lt ? Prisma.sql`AND so2."createdAt" < ${createdAtFilter.lt}` : createdAtFilter?.lte ? Prisma.sql`AND so2."createdAt" <= ${createdAtFilter.lte}` : Prisma.empty}
-            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND sm.reason = so2."orderNumber" AND sm."locationId" = ${locationId})` : Prisma.empty}
+            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so2."orderNumber" OR sm.reason = 'Order ' || so2."orderNumber") AND sm."locationId" = ${locationId})` : Prisma.empty}
         ), 0)::int AS "unitsSold"
       FROM "SalesOrder" so
       WHERE so."businessId" = ${businessId}
@@ -509,7 +509,7 @@ export async function businessReport(
         AND so.status = 'COMPLETED'
         AND so."createdAt" >= ${windowStart}
         AND so."createdAt" < ${windowEnd}
-        ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND sm.reason = so."orderNumber" AND sm."locationId" = ${locationId})` : Prisma.empty}
+        ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so."orderNumber" OR sm.reason = 'Order ' || so."orderNumber") AND sm."locationId" = ${locationId})` : Prisma.empty}
       GROUP BY 1
     `,
     prisma.$queryRaw<Array<{ date: string; purchases: string }>>`
@@ -545,13 +545,26 @@ export async function businessReport(
           ${locationId ? Prisma.sql`AND l.id = ${locationId}` : Prisma.empty}
       ),
       order_locations AS (
-        SELECT DISTINCT ON (sm.reason)
-          sm.reason AS "orderNumber",
+        SELECT DISTINCT ON (
+          CASE
+            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
+            ELSE sm.reason
+          END
+        )
+          CASE
+            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
+            ELSE sm.reason
+          END AS "orderNumber",
           sm."locationId"
         FROM "StockMovement" sm
         WHERE sm."businessId" = ${businessId}
           AND sm.type = 'SALE'
-        ORDER BY sm.reason, sm."createdAt" ASC
+        ORDER BY
+          CASE
+            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
+            ELSE sm.reason
+          END,
+          sm."createdAt" ASC
       ),
       branch_sales AS (
         SELECT
@@ -631,7 +644,7 @@ export async function businessReport(
             AND so.status = 'COMPLETED'
             AND so."createdAt" >= ${windowStart}
             AND so."createdAt" < ${windowEnd}
-            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND sm.reason = so."orderNumber" AND sm."locationId" = ${locationId})` : Prisma.empty}
+            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so."orderNumber" OR sm.reason = 'Order ' || so."orderNumber") AND sm."locationId" = ${locationId})` : Prisma.empty}
         ) AS "orderCount",
         (
           SELECT COALESCE(SUM(so.total), 0)::numeric(20, 2)::text
@@ -640,7 +653,7 @@ export async function businessReport(
             AND so.status = 'COMPLETED'
             AND so."createdAt" >= ${windowStart}
             AND so."createdAt" < ${windowEnd}
-            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND sm.reason = so."orderNumber" AND sm."locationId" = ${locationId})` : Prisma.empty}
+            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so."orderNumber" OR sm.reason = 'Order ' || so."orderNumber") AND sm."locationId" = ${locationId})` : Prisma.empty}
         ) AS "totalSales",
         (
           SELECT COALESCE(SUM(poi."quantityOrdered" * poi."unitCost"), 0)::numeric(20, 2)::text

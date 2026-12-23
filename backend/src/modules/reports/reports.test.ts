@@ -489,5 +489,151 @@ describe('M8 JSON reports', () => {
       await prisma.user.deleteMany({ where: { businessId: biz.id } });
       await prisma.business.delete({ where: { id: biz.id } });
     });
+
+    it('matches "Order <orderNumber>" movements once per multi-item order across branch rows and locationId filter', async () => {
+      const biz = await prisma.business.create({
+        data: { name: 'Reports Branch Match Biz', status: 'ACTIVE' },
+      });
+      const loc1 = await prisma.location.create({
+        data: { businessId: biz.id, name: 'Showroom A', type: 'SHOWROOM' },
+      });
+      const loc2 = await prisma.location.create({
+        data: { businessId: biz.id, name: 'Depot B', type: 'DEPOT' },
+      });
+      const owner = await prisma.user.create({
+        data: {
+          businessId: biz.id,
+          email: `rep-branch-${Date.now()}@test.et`,
+          passwordHash: 'hash',
+          name: 'Owner',
+          role: 'BUSINESS_ADMIN',
+        },
+      });
+      const prod1 = await prisma.product.create({
+        data: {
+          businessId: biz.id,
+          sku: `RB-1-${Date.now()}`,
+          name: 'Prod 1',
+          unit: 'pcs',
+          price: '300.00',
+          costPrice: '150.00',
+        },
+      });
+      const prod2 = await prisma.product.create({
+        data: {
+          businessId: biz.id,
+          sku: `RB-2-${Date.now()}`,
+          name: 'Prod 2',
+          unit: 'pcs',
+          price: '200.00',
+          costPrice: '100.00',
+        },
+      });
+
+      const now = new Date();
+      const orderNumber = 'SO-000202';
+      await prisma.salesOrder.create({
+        data: {
+          businessId: biz.id,
+          orderNumber,
+          status: 'COMPLETED',
+          total: '800.00',
+          createdBy: owner.id,
+          createdAt: now,
+          items: {
+            create: [
+              {
+                businessId: biz.id,
+                productId: prod1.id,
+                quantity: 2,
+                unitPrice: '300.00',
+                lineTotal: '600.00',
+              },
+              {
+                businessId: biz.id,
+                productId: prod2.id,
+                quantity: 1,
+                unitPrice: '200.00',
+                lineTotal: '200.00',
+              },
+            ],
+          },
+        },
+      });
+      await prisma.stockMovement.createMany({
+        data: [
+          {
+            businessId: biz.id,
+            productId: prod1.id,
+            locationId: loc1.id,
+            type: 'SALE',
+            amount: -2,
+            reason: `Order ${orderNumber}`,
+            userId: owner.id,
+            createdAt: now,
+          },
+          {
+            businessId: biz.id,
+            productId: prod2.id,
+            locationId: loc1.id,
+            type: 'SALE',
+            amount: -1,
+            reason: `Order ${orderNumber}`,
+            userId: owner.id,
+            createdAt: now,
+          },
+        ],
+      });
+
+      try {
+        const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+          businessId: biz.id,
+          userId: owner.id,
+        });
+
+        const bizRes = await request(app)
+          .get('/api/v1/reports/business')
+          .query({ days: 30 })
+          .set('Cookie', cookieHeader);
+        expect(bizRes.status).toBe(200);
+        expect(bizRes.body.summary.totalSales).toBe('800.00');
+        expect(bizRes.body.summary.orderCount).toBe(1);
+
+        const row1 = (bizRes.body.rows as Array<{ locationId: string; orders: number; sales: string }>).find(
+          (r) => r.locationId === loc1.id
+        );
+        const row2 = (bizRes.body.rows as Array<{ locationId: string; orders: number; sales: string }>).find(
+          (r) => r.locationId === loc2.id
+        );
+        expect(row1?.orders).toBe(1);
+        expect(row1?.sales).toBe('800.00');
+        expect(row2?.orders).toBe(0);
+        expect(row2?.sales).toBe('0.00');
+
+        const filteredBizRes = await request(app)
+          .get('/api/v1/reports/business')
+          .query({ days: 30, locationId: loc1.id })
+          .set('Cookie', cookieHeader);
+        expect(filteredBizRes.status).toBe(200);
+        expect(filteredBizRes.body.summary.totalSales).toBe('800.00');
+        expect(filteredBizRes.body.summary.orderCount).toBe(1);
+
+        const filteredSalesRes = await request(app)
+          .get('/api/v1/reports/sales')
+          .query({ locationId: loc1.id })
+          .set('Cookie', cookieHeader);
+        expect(filteredSalesRes.status).toBe(200);
+        expect(filteredSalesRes.body.summary.totalSales).toBe('800.00');
+        expect(filteredSalesRes.body.summary.orderCount).toBe(1);
+      } finally {
+        await prisma.salesOrderItem.deleteMany({ where: { businessId: biz.id } });
+        await prisma.salesOrder.deleteMany({ where: { businessId: biz.id } });
+        await prisma.stockMovement.deleteMany({ where: { businessId: biz.id } });
+        await prisma.product.deleteMany({ where: { businessId: biz.id } });
+        await prisma.location.deleteMany({ where: { businessId: biz.id } });
+        await prisma.user.deleteMany({ where: { businessId: biz.id } });
+        await prisma.business.delete({ where: { id: biz.id } });
+      }
+    });
   });
 });
