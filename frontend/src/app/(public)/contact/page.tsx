@@ -22,9 +22,6 @@ const CONTACT_DETAILS = [
 
 export default async function ContactPage() {
   const session = await getSession();
-  const canSendMessages =
-    session?.role === "BUSINESS_ADMIN" &&
-    session.business?.status === "ACTIVE";
 
   return (
     <div className="bg-background">
@@ -67,8 +64,8 @@ export default async function ContactPage() {
         </div>
 
         <ContactAdminChat
-          canSendMessages={canSendMessages}
-          businessName={session?.business?.name ?? null}
+          initialBusinessName={session?.business?.name ?? ""}
+          initialOwnerName={session?.userName ?? ""}
         />
       </div>
     </div>
