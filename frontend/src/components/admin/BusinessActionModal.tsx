@@ -36,11 +36,13 @@ const ACTION_COPY: Record<
 export function BusinessActionModal({
   business,
   action,
+  isPending = false,
   onCancel,
   onConfirm,
 }: {
   business: BusinessApplicationRecord;
   action: BusinessActionType;
+  isPending?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -103,12 +105,18 @@ export function BusinessActionModal({
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-[#f2f4f7] pt-4">
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isPending}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
 
           <Button
             type="button"
+            disabled={isPending}
             onClick={onConfirm}
             className={cn(
               meta.tone === "danger"
@@ -116,7 +124,7 @@ export function BusinessActionModal({
                 : "bg-[#0d3b29] text-white hover:bg-primary",
             )}
           >
-            {meta.confirmLabel}
+            {isPending ? "Saving..." : meta.confirmLabel}
           </Button>
         </div>
       </div>

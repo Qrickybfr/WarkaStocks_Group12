@@ -125,6 +125,17 @@ export async function apiRequest<T>(
         ) {
           window.location.assign("/change-password");
         }
+      } else if (
+        apiError.status === 403 &&
+        apiError.code === "BUSINESS_NOT_ACTIVE" &&
+        !shouldSkip401Redirect(path, skipAuthRedirect)
+      ) {
+        if (
+          typeof window !== "undefined" &&
+          window.location.pathname !== "/pending-approval"
+        ) {
+          window.location.assign("/pending-approval?status=suspended");
+        }
       }
 
       if (!suppressErrorToast) {

@@ -27,18 +27,20 @@ export interface UseBranchesResult {
 const TEMP_SESSION_KEY = ["temp-session"] as const;
 const emptySubscribe = () => () => {};
 
-export function useBranches(): UseBranchesResult {
+export function useBranches(options?: { enabled?: boolean }): UseBranchesResult {
+  const enabled = options?.enabled ?? true;
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false,
   );
   const queryClient = useQueryClient();
-  const locationsQuery = useLocations();
+  const locationsQuery = useLocations({ enabled });
   const sessionQuery = useQuery({
     queryKey: TEMP_SESSION_KEY,
     queryFn: () => getActiveTempSession(),
     staleTime: 0,
+    enabled,
   });
 
   const allLocations = useMemo(

@@ -12,6 +12,10 @@ import {
 import { useState } from "react";
 import { ApplicationDetailDrawer } from "@/components/admin/ApplicationDetailDrawer";
 import {
+  BusinessActionModal,
+  type BusinessActionType,
+} from "@/components/admin/BusinessActionModal";
+import {
   ApprovalQueueError,
   ApprovalQueueSkeleton,
 } from "@/components/admin/ApprovalQueueStates";
@@ -45,16 +49,6 @@ const STATUS_BADGE: Record<
     badgeClass: "bg-warning-soft text-warning",
     dotClass: "bg-warning",
   },
-  PENDING_MOTI: {
-    label: "Pending MOTI",
-    badgeClass: "bg-success-soft text-success",
-    dotClass: "bg-success",
-  },
-  IN_REVIEW: {
-    label: "In Review",
-    badgeClass: "bg-info-soft text-info",
-    dotClass: "bg-info",
-  },
   APPROVED: {
     label: "Approved",
     badgeClass: "bg-success-soft text-success",
@@ -86,6 +80,10 @@ export function ApprovalQueue() {
 
   const [selectedApp, setSelectedApp] =
     useState<BusinessApplicationRecord | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    app: BusinessApplicationRecord;
+    action: BusinessActionType;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
     message: string;
@@ -96,8 +94,9 @@ export function ApprovalQueue() {
   }
 
   async function handleApprove(app: BusinessApplicationRecord) {
+    if (updateApproval.isPending) return;
     try {
-      await updateApproval.mutateAsync({ id: app.id, status: "APPROVED" });
+      await updateApproval.mutateAsync({ id: app.id, action: "approve" });
       setSelectedApp(null);
       setFeedback({
         tone: "success",
@@ -112,8 +111,9 @@ export function ApprovalQueue() {
   }
 
   async function handleReject(app: BusinessApplicationRecord) {
+    if (updateApproval.isPending) return;
     try {
-      await updateApproval.mutateAsync({ id: app.id, status: "REJECTED" });
+      await updateApproval.mutateAsync({ id: app.id, action: "reject" });
       setSelectedApp(null);
       setFeedback({
         tone: "success",
@@ -127,15 +127,18 @@ export function ApprovalQueue() {
     }
   }
 
-  async function handleStatusChange(
-    app: BusinessApplicationRecord,
-    status: ApprovalQueueStatus,
-  ) {
+  async function handleConfirmBusinessAction() {
+    if (!pendingAction || updateApproval.isPending) return;
+    const { app, action } = pendingAction;
     try {
-      await updateApproval.mutateAsync({ id: app.id, status });
+      await updateApproval.mutateAsync({ id: app.id, action });
+      setPendingAction(null);
       setFeedback({
         tone: "success",
-        message: `${app.legalCompanyName} status updated to ${STATUS_BADGE[status].label}.`,
+        message:
+          action === "suspend"
+            ? `${app.legalCompanyName} has been suspended.`
+            : `${app.legalCompanyName} has been reactivated.`,
       });
     } catch (err) {
       setFeedback({
@@ -381,9 +384,10 @@ export function ApprovalQueue() {
                               type="button"
                               variant="outline"
                               size="sm"
+                              disabled={updateApproval.isPending}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void handleStatusChange(app, "SUSPENDED");
+                                setPendingAction({ app, action: "suspend" });
                               }}
                               className="h-7 px-2 text-[11px] text-danger hover:bg-danger-soft"
                             >
@@ -394,26 +398,14 @@ export function ApprovalQueue() {
                               type="button"
                               variant="outline"
                               size="sm"
+                              disabled={updateApproval.isPending}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void handleStatusChange(app, "APPROVED");
+                                setPendingAction({ app, action: "reactivate" });
                               }}
                               className="h-7 px-2 text-[11px] text-success hover:bg-success-soft"
                             >
                               Reactivate
-                            </Button>
-                          ) : app.status === "REJECTED" ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleStatusChange(app, "APPROVED");
-                              }}
-                              className="h-7 px-2 text-[11px] text-success hover:bg-success-soft"
-                            >
-                              Approve
                             </Button>
                           ) : null}
                           <button
@@ -476,9 +468,20 @@ export function ApprovalQueue() {
       {selectedApp && (
         <ApplicationDetailDrawer
           application={selectedApp}
+          isPending={updateApproval.isPending}
           onClose={() => setSelectedApp(null)}
           onApprove={handleApprove}
           onReject={handleReject}
+        />
+      )}
+
+      {pendingAction && (
+        <BusinessActionModal
+          business={pendingAction.app}
+          action={pendingAction.action}
+          isPending={updateApproval.isPending}
+          onCancel={() => setPendingAction(null)}
+          onConfirm={() => void handleConfirmBusinessAction()}
         />
       )}
     </div>

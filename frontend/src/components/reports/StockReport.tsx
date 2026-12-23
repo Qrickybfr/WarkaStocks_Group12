@@ -14,7 +14,12 @@ import {
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { fromCents, toCents } from "@/components/orders/cents";
-import { downloadCsv, formatCsvMoney } from "@/components/reports/csv";
+import {
+  downloadBackendCsv,
+  downloadCsv,
+  formatCsvMoney,
+} from "@/components/reports/csv";
+import { useMockArea } from "@/lib/api/flags";
 import {
   getAddisDateString,
   ReportToolbar,
@@ -98,6 +103,7 @@ export function StockReport({
   onFiltersChange,
 }: StockReportProps) {
   const isClient = useIsClient();
+  const isMockReports = useMockArea("REPORTS");
   const [locationIdOverride, setLocationId] = useState<string | null>(null);
   const locationId = isMultiBranch
     ? (locationIdOverride ?? defaultLocationId)
@@ -159,8 +165,18 @@ export function StockReport({
         data.rows.length > 0),
   );
 
-  function handleExportCsv() {
+  async function handleExportCsv() {
     const today = getAddisDateString(0);
+    if (!isMockReports) {
+      const params = new URLSearchParams();
+      if (locationId) params.set("locationId", locationId);
+      const qs = params.toString();
+      await downloadBackendCsv(
+        `/reports/stock.csv${qs ? `?${qs}` : ""}`,
+        `stock-report-${today}.csv`,
+      );
+      return;
+    }
     const headers = isMultiBranch
       ? [
           "Product",
@@ -305,7 +321,7 @@ export function StockReport({
         }}
         isLoading={isLoading}
         hasData={hasData}
-        onExportCsv={handleExportCsv}
+        onExportCsv={() => void handleExportCsv()}
         onExportPdf={handleExportPdf}
       />
 

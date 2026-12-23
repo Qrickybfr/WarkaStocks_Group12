@@ -69,9 +69,12 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
   });
 
   const session = sessionQuery.data ?? null;
+  const isBusinessActive =
+    !session?.businessStatus || session.businessStatus === "ACTIVE";
   const canReadTenantStock =
     isMockStock ||
     (Boolean(session?.businessId) &&
+      isBusinessActive &&
       session?.activeRole !== "SUPER_ADMIN" &&
       !session?.mustChangePassword);
   const canReadMovements =

@@ -1,6 +1,5 @@
 "use client";
 
-import { RefreshCw, TrendingUp } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import {
   Bar,
@@ -23,12 +22,8 @@ function useIsClient() {
 
 export function WeeklyThroughputChart({
   data,
-  avgVerificationTime,
-  stockGrowth,
 }: {
   data: ThroughputPoint[];
-  avgVerificationTime: string;
-  stockGrowth: string;
 }) {
   const isClient = useIsClient();
 
@@ -99,34 +94,6 @@ export function WeeklyThroughputChart({
         ) : (
           <div className="h-full w-full rounded-xl bg-[#f8f9fc]" />
         )}
-      </div>
-
-      <div className="mt-6 grid gap-4 border-t border-[#f2f4f7] pt-5 sm:grid-cols-2">
-        <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
-            <RefreshCw className="size-4" />
-          </div>
-          <div className="leading-tight">
-            <p className="text-sm font-bold text-[#101828]">
-              {avgVerificationTime}
-            </p>
-            <p className="mt-0.5 text-xs text-[#667085]">
-              Avg. verification time
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
-            <TrendingUp className="size-4" />
-          </div>
-          <div className="leading-tight">
-            <p className="text-sm font-bold text-[#101828]">{stockGrowth}</p>
-            <p className="mt-0.5 text-xs text-[#667085]">
-              Stock growth this quarter
-            </p>
-          </div>
-        </div>
       </div>
     </section>
   );

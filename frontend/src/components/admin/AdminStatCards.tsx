@@ -4,7 +4,6 @@ import {
   Building2,
   CheckCircle2,
   Clock,
-  TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -22,7 +21,6 @@ export function AdminStatCards({ counts }: { counts: AdminSummaryCounts }) {
       id: "total",
       label: "Total Businesses",
       value: counts.totalBusinesses.toLocaleString(),
-      trend: "+12% from last month",
       Icon: Building2,
       tone: "primary" as const,
       highlight: false,
@@ -31,7 +29,6 @@ export function AdminStatCards({ counts }: { counts: AdminSummaryCounts }) {
       id: "pending",
       label: "Pending Applications",
       value: counts.pendingApplications.toLocaleString(),
-      trend: "+8% new submissions",
       Icon: Clock,
       tone: "warning" as const,
       highlight: true,
@@ -42,7 +39,6 @@ export function AdminStatCards({ counts }: { counts: AdminSummaryCounts }) {
       id: "approved",
       label: "Approved Businesses",
       value: counts.approvedBusinesses.toLocaleString(),
-      trend: "+15% from last month",
       Icon: CheckCircle2,
       tone: "success" as const,
       highlight: false,
@@ -51,7 +47,6 @@ export function AdminStatCards({ counts }: { counts: AdminSummaryCounts }) {
       id: "suspended",
       label: "Suspended Businesses",
       value: counts.suspendedBusinesses.toLocaleString(),
-      trend: "Compliance monitoring",
       Icon: Ban,
       tone: "danger" as const,
       highlight: false,
@@ -110,20 +105,6 @@ export function AdminStatCards({ counts }: { counts: AdminSummaryCounts }) {
                   <ArrowRight className="size-3" />
                 </Link>
               )}
-            </div>
-
-            <div className="mt-2.5 flex items-center gap-1.5 text-xs">
-              {card.tone !== "danger" && (
-                <span className="inline-flex items-center gap-1 rounded bg-success-soft px-1.5 py-0.5 text-[11px] font-semibold text-success">
-                  <TrendingUp className="size-3" />
-                  <span>{card.trend.split(" ")[0]}</span>
-                </span>
-              )}
-              <span className="text-[#667085]">
-                {card.tone === "danger"
-                  ? card.trend
-                  : card.trend.split(" ").slice(1).join(" ")}
-              </span>
             </div>
           </div>
         );

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Clock,
@@ -8,6 +9,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  RotateCcw,
   Search,
   ShieldAlert,
   X,
@@ -15,6 +17,14 @@ import {
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { getErrorMessage } from "@/lib/errors";
+import { useMockArea } from "@/lib/api/flags";
+import type { AdminPasswordResetRecord } from "@/lib/api/mappers/admin";
+import {
+  useAdminPasswordResets,
+  useApprovePasswordReset,
+  useRejectPasswordReset,
+} from "@/lib/hooks/platform/use-admin";
 import {
   approveOwnerResetRequest,
   generateOwnerTempPasswordForRequest,
@@ -23,20 +33,36 @@ import {
   rejectOwnerResetRequest,
   subscribeMockAuthStore,
 } from "@/lib/mock-auth-store";
-import type {
-  PasswordResetRequest,
-  PasswordResetRequestStatus,
-} from "@/types/platform";
+import type { PasswordResetRequest } from "@/types/platform";
 import { cn } from "@/lib/utils";
 
-type StatusFilter = "ALL" | PasswordResetRequestStatus;
+type UnifiedResetStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "COMPLETED"
+  | "EXPIRED";
+
+type StatusFilter = "ALL" | "PENDING" | "APPROVED" | "REJECTED" | "COMPLETED";
+
+type UnifiedResetRequest = {
+  id: string;
+  requestCode: string;
+  businessName: string;
+  ownerName: string;
+  ownerEmail: string;
+  requestedAt: string;
+  status: UnifiedResetStatus;
+  note?: string | null;
+  expiresAt?: string | null;
+};
 
 const STATUS_STYLE: Record<
-  PasswordResetRequestStatus,
+  UnifiedResetStatus,
   { label: string; badge: string; dot: string }
 > = {
   PENDING: {
-    label: "Pending",
+    label: "Pending Review",
     badge: "bg-warning-soft text-warning",
     dot: "bg-warning",
   },
@@ -63,43 +89,86 @@ const STATUS_STYLE: Record<
 };
 
 function formatDateTime(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("en-US", {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString("en-US", {
     month: "short",
-    day: "2-digit",
+    day: "numeric",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
 }
 
+function toUnifiedFromApi(
+  record: AdminPasswordResetRecord,
+): UnifiedResetRequest {
+  return {
+    id: record.id,
+    requestCode: record.requestCode,
+    businessName: record.businessName,
+    ownerName: record.ownerName,
+    ownerEmail: record.ownerEmail,
+    requestedAt: record.requestedAt,
+    status: record.status,
+    note: record.note,
+    expiresAt: record.expiresAt,
+  };
+}
+
+function toUnifiedFromMock(record: PasswordResetRequest): UnifiedResetRequest {
+  return {
+    id: record.id,
+    requestCode: record.requestCode,
+    businessName: record.businessName,
+    ownerName: record.ownerName,
+    ownerEmail: record.ownerEmail,
+    requestedAt: record.requestedAt,
+    status: record.status,
+    note: record.note,
+  };
+}
+
 export function PasswordResetRequestsPanel() {
-  const requests = useSyncExternalStore(
+  const isMockAdmin = useMockArea("ADMIN");
+  const mockRequests = useSyncExternalStore(
     subscribeMockAuthStore,
     loadResetRequests,
     getServerResetRequestsSnapshot,
   );
+  const resetsQuery = useAdminPasswordResets();
+  const approveMutation = useApprovePasswordReset();
+  const rejectMutation = useRejectPasswordReset();
+
+  const requests: UnifiedResetRequest[] = isMockAdmin
+    ? mockRequests.map(toUnifiedFromMock)
+    : (resetsQuery.data ?? []).map(toUnifiedFromApi);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [selectedRequest, setSelectedRequest] =
-    useState<PasswordResetRequest | null>(null);
+    useState<UnifiedResetRequest | null>(null);
+  const [confirmMode, setConfirmMode] = useState<"approve" | "reject" | null>(
+    null,
+  );
+  const [rejectNote, setRejectNote] = useState("");
   const [generatedCredential, setGeneratedCredential] = useState<{
     requestId: string;
     tempPassword: string;
     expiresAt: string;
   } | null>(null);
-  const [showTempPassword, setShowTempPassword] = useState(true);
+  const [showTempPassword, setShowTempPassword] = useState(false);
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";
     message: string;
   } | null>(null);
 
+  const isMutating = approveMutation.isPending || rejectMutation.isPending;
+
   const filtered = requests.filter((req) => {
     const matchesStatus =
-      statusFilter === "ALL" || req.status === statusFilter;
+      statusFilter === "ALL" ? true : req.status === statusFilter;
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
       !q ||
@@ -110,8 +179,11 @@ export function PasswordResetRequestsPanel() {
     return matchesStatus && matchesQuery;
   });
 
-  function openRequest(req: PasswordResetRequest) {
+  function openRequest(req: UnifiedResetRequest) {
     setSelectedRequest(req);
+    setConfirmMode(null);
+    setRejectNote("");
+    setShowTempPassword(false);
     setCopied(false);
     if (generatedCredential && generatedCredential.requestId !== req.id) {
       setGeneratedCredential(null);
@@ -120,31 +192,95 @@ export function PasswordResetRequestsPanel() {
 
   function closeModal() {
     setSelectedRequest(null);
+    setConfirmMode(null);
+    setRejectNote("");
     setGeneratedCredential(null);
+    setShowTempPassword(false);
     setCopied(false);
   }
 
-  function handleApprove(req: PasswordResetRequest) {
+  async function handleConfirmApprove() {
+    if (!selectedRequest || isMutating) return;
+    if (isMockAdmin) {
+      try {
+        approveOwnerResetRequest(selectedRequest.id);
+        const result = generateOwnerTempPasswordForRequest(selectedRequest.id);
+        setSelectedRequest(toUnifiedFromMock(result.request));
+        setGeneratedCredential({
+          requestId: result.request.id,
+          tempPassword: result.tempPassword,
+          expiresAt: result.expiresAt,
+        });
+        setConfirmMode(null);
+        setShowTempPassword(true);
+        setCopied(false);
+        setFeedback({
+          tone: "success",
+          message: `Temporary password generated for ${result.request.businessName} (expires in 24 hours). Deliver it securely from the review dialog.`,
+        });
+      } catch (err) {
+        setFeedback({
+          tone: "error",
+          message: getErrorMessage(err),
+        });
+      }
+      return;
+    }
+
     try {
-      const { request } = approveOwnerResetRequest(req.id);
-      setSelectedRequest(request);
+      const result = await approveMutation.mutateAsync(selectedRequest.id);
+      setSelectedRequest(toUnifiedFromApi(result.request));
+      setGeneratedCredential({
+        requestId: result.request.id,
+        tempPassword: result.temporaryPassword,
+        expiresAt: result.expiresAt,
+      });
+      setConfirmMode(null);
+      setShowTempPassword(true);
+      setCopied(false);
+      // SECURITY: Never include the temporary password inside notifications/toasts
       setFeedback({
         tone: "success",
-        message: `Reset request ${request.requestCode} approved for ${request.businessName}. You can now generate a temporary password.`,
+        message: `Temporary password generated for ${result.request.businessName} (expires in 24 hours). Deliver it securely from the review dialog.`,
       });
     } catch (err) {
       setFeedback({
         tone: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to approve request.",
+        message: getErrorMessage(err),
       });
     }
   }
 
-  function handleReject(req: PasswordResetRequest) {
+  async function handleConfirmReject() {
+    if (!selectedRequest || isMutating) return;
+    if (isMockAdmin) {
+      try {
+        const updated = rejectOwnerResetRequest(selectedRequest.id);
+        setSelectedRequest(toUnifiedFromMock(updated));
+        setConfirmMode(null);
+        setRejectNote("");
+        setGeneratedCredential(null);
+        setFeedback({
+          tone: "success",
+          message: `Reset request ${updated.requestCode} for ${updated.businessName} has been rejected.`,
+        });
+      } catch (err) {
+        setFeedback({
+          tone: "error",
+          message: getErrorMessage(err),
+        });
+      }
+      return;
+    }
+
     try {
-      const updated = rejectOwnerResetRequest(req.id);
-      setSelectedRequest(updated);
+      const updated = await rejectMutation.mutateAsync({
+        id: selectedRequest.id,
+        note: rejectNote.trim() || undefined,
+      });
+      setSelectedRequest(toUnifiedFromApi(updated));
+      setConfirmMode(null);
+      setRejectNote("");
       setGeneratedCredential(null);
       setFeedback({
         tone: "success",
@@ -153,35 +289,7 @@ export function PasswordResetRequestsPanel() {
     } catch (err) {
       setFeedback({
         tone: "error",
-        message:
-          err instanceof Error ? err.message : "Failed to reject request.",
-      });
-    }
-  }
-
-  function handleGenerateTempPassword(req: PasswordResetRequest) {
-    try {
-      const result = generateOwnerTempPasswordForRequest(req.id);
-      setSelectedRequest(result.request);
-      setGeneratedCredential({
-        requestId: result.request.id,
-        tempPassword: result.tempPassword,
-        expiresAt: result.expiresAt,
-      });
-      setShowTempPassword(true);
-      setCopied(false);
-      // SECURITY: Never include the temporary password inside notifications/toasts
-      setFeedback({
-        tone: "success",
-        message: `Temporary password generated for ${result.request.businessName} (expires in 1 hour). Deliver it securely from the review dialog.`,
-      });
-    } catch (err) {
-      setFeedback({
-        tone: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Failed to generate temporary password.",
+        message: getErrorMessage(err),
       });
     }
   }
@@ -259,7 +367,6 @@ export function PasswordResetRequestsPanel() {
                 "APPROVED",
                 "REJECTED",
                 "COMPLETED",
-                "EXPIRED",
               ] as StatusFilter[]
             ).map((status) => (
               <button
@@ -279,7 +386,36 @@ export function PasswordResetRequestsPanel() {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {!isMockAdmin && resetsQuery.isLoading ? (
+          <div className="space-y-3 p-6">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-12 animate-pulse rounded-lg bg-muted/50"
+              />
+            ))}
+          </div>
+        ) : !isMockAdmin && resetsQuery.isError ? (
+          <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+            <AlertTriangle className="size-7 text-danger" />
+            <p className="mt-3 text-sm font-semibold text-[#101828]">
+              Failed to load password reset requests
+            </p>
+            <p className="mt-1 text-xs text-[#667085]">
+              {getErrorMessage(resetsQuery.error)}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void resetsQuery.refetch()}
+              className="mt-4"
+            >
+              <RotateCcw className="size-3.5" />
+              <span>Retry</span>
+            </Button>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <KeyRound className="mx-auto size-7 text-muted-foreground" />
             <p className="mt-3 text-sm font-semibold text-[#101828]">
@@ -442,7 +578,7 @@ export function PasswordResetRequestsPanel() {
                   </span>
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-warning">
                     <Clock className="size-3" />
-                    Expires in 1 hour
+                    Expires in 24 hours
                   </span>
                 </div>
 
@@ -490,59 +626,134 @@ export function PasswordResetRequestsPanel() {
 
                 <p className="mt-2.5 text-[11px] leading-relaxed text-secondary-foreground">
                   Deliver this temporary password to the verified Business Owner
-                  through a secure channel. Never send it in URLs or logs. The
-                  Owner will be forced to change it immediately after login.
+                  through a secure channel. It is shown once and cleared when
+                  this dialog closes. The Owner will be forced to change it
+                  immediately after login.
                 </p>
               </div>
             )}
 
+            {confirmMode === "approve" &&
+              selectedRequest.status === "PENDING" && (
+                <div className="mt-4 rounded-xl border border-primary/25 bg-secondary/35 p-4 text-xs">
+                  <p className="font-semibold text-[#101828]">
+                    Confirm Approval &amp; Temporary Password
+                  </p>
+                  <p className="mt-1 text-[#475467]">
+                    Approving generates a one-time temporary password valid for
+                    24 hours and invalidates any existing sessions for this
+                    owner.
+                  </p>
+                  <div className="mt-3 flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isMutating}
+                      onClick={() => setConfirmMode(null)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isMutating}
+                      onClick={() => void handleConfirmApprove()}
+                      className="bg-[#0d3b29] font-semibold text-white hover:bg-primary"
+                    >
+                      {isMutating
+                        ? "Generating..."
+                        : "Confirm Approve & Generate"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+            {confirmMode === "reject" &&
+              selectedRequest.status === "PENDING" && (
+                <div className="mt-4 rounded-xl border border-danger/25 bg-danger-soft/35 p-4 text-xs">
+                  <p className="font-semibold text-[#101828]">
+                    Confirm Reject Request
+                  </p>
+                  <label
+                    htmlFor="reject-reset-note"
+                    className="mt-2 block text-[11px] font-medium text-[#475467]"
+                  >
+                    Optional note
+                  </label>
+                  <Input
+                    id="reject-reset-note"
+                    type="text"
+                    maxLength={500}
+                    value={rejectNote}
+                    onChange={(e) => setRejectNote(e.target.value)}
+                    placeholder="Reason for rejection (optional)..."
+                    className="mt-1 h-9 bg-card text-xs"
+                  />
+                  <div className="mt-3 flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isMutating}
+                      onClick={() => {
+                        setConfirmMode(null);
+                        setRejectNote("");
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={isMutating}
+                      onClick={() => void handleConfirmReject()}
+                    >
+                      {isMutating ? "Rejecting..." : "Confirm Reject"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
             <div className="mt-5 flex items-start gap-2 rounded-xl border border-[#eaecf0] bg-[#f8f9fc] px-3.5 py-2.5 text-[11px] text-[#667085]">
               <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-primary" />
               <p>
-                Mock frontend workflow: real password generation, hashing,
-                1-hour expiration, and secure delivery must be enforced by the
-                backend API.
+                Temporary passwords expire in 24 hours and require a password
+                change at next sign-in.
               </p>
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#f2f4f7] pt-4">
-              {selectedRequest.status === "PENDING" && (
+              {selectedRequest.status === "PENDING" && !confirmMode && (
                 <>
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => handleReject(selectedRequest)}
+                    disabled={isMutating}
+                    onClick={() => setConfirmMode("reject")}
                     className="border-danger/30 text-danger hover:bg-danger-soft"
                   >
                     Reject Request
                   </Button>
                   <Button
                     type="button"
-                    onClick={() => handleApprove(selectedRequest)}
+                    disabled={isMutating}
+                    onClick={() => setConfirmMode("approve")}
                     className="bg-[#0d3b29] font-semibold hover:bg-primary"
                   >
-                    Approve Request
+                    <KeyRound className="size-4" />
+                    <span>Approve &amp; Generate Temp Password</span>
                   </Button>
                 </>
               )}
 
-              {(selectedRequest.status === "APPROVED" ||
-                selectedRequest.status === "EXPIRED") && (
-                <Button
-                  type="button"
-                  onClick={() => handleGenerateTempPassword(selectedRequest)}
-                  className="bg-[#0d3b29] font-semibold hover:bg-primary"
-                >
-                  <KeyRound className="size-4" />
-                  <span>
-                    {activeCredential
-                      ? "Regenerate Temporary Password"
-                      : "Generate Temporary Password"}
-                  </span>
-                </Button>
-              )}
-
-              <Button type="button" variant="outline" onClick={closeModal}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isMutating}
+                onClick={closeModal}
+              >
                 Close
               </Button>
             </div>

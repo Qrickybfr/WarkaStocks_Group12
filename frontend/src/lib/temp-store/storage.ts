@@ -15,7 +15,13 @@ import type {
   StockLevel,
   StockMovement,
 } from "@/types/inventory";
-import type { Business, Location, Role, User } from "@/types/platform";
+import type {
+  Business,
+  BusinessStatus,
+  Location,
+  Role,
+  User,
+} from "@/types/platform";
 
 export const TEMP_STORAGE_PREFIX = "warka-temp:";
 const DB_KEY = `${TEMP_STORAGE_PREFIX}db`;
@@ -38,6 +44,7 @@ export interface TempSessionRecord {
   roles?: Role[];
   activeRole: Role;
   businessId: string | null;
+  businessStatus?: BusinessStatus;
   locationId: string | null;
   mustChangePassword?: boolean;
 }

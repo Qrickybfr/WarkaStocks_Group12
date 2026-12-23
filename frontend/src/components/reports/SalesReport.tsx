@@ -13,7 +13,12 @@ import {
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { toCents } from "@/components/orders/cents";
-import { downloadCsv, formatCsvMoney } from "@/components/reports/csv";
+import {
+  downloadBackendCsv,
+  downloadCsv,
+  formatCsvMoney,
+} from "@/components/reports/csv";
+import { useMockArea } from "@/lib/api/flags";
 import {
   getPresetRange,
   ReportToolbar,
@@ -88,6 +93,7 @@ export function SalesReport({
   onFiltersChange,
 }: SalesReportProps) {
   const isClient = useIsClient();
+  const isMockReports = useMockArea("REPORTS");
   const [dateRange, setDateRange] = useState<ReportDateRange>(() =>
     getPresetRange("30d"),
   );
@@ -145,8 +151,18 @@ export function SalesReport({
     }
   }
 
-  function handleExportCsv() {
+  async function handleExportCsv() {
     if (!data) return;
+    if (!isMockReports) {
+      const params = new URLSearchParams();
+      if (dateRange.from) params.set("from", dateRange.from);
+      if (dateRange.to) params.set("to", dateRange.to);
+      await downloadBackendCsv(
+        `/reports/sales.csv?${params.toString()}`,
+        `sales-report-${dateRange.from}-to-${dateRange.to}.csv`,
+      );
+      return;
+    }
     const headers = isMultiBranch
       ? ["Rank", "Product", "SKU", "Branch", "Units", "Revenue (ETB)", "Share (%)"]
       : ["Rank", "Product", "SKU", "Units", "Revenue (ETB)", "Share (%)"];
@@ -245,7 +261,7 @@ export function SalesReport({
         onDateRangeChange={handleDateRangeChange}
         isLoading={isLoading}
         hasData={hasData}
-        onExportCsv={handleExportCsv}
+        onExportCsv={() => void handleExportCsv()}
         onExportPdf={handleExportPdf}
       />
 
@@ -550,6 +566,13 @@ export function SalesReport({
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Sales by Customer
                 </h2>
+                {data.summary.orderCount > data.orders.length && (
+                  <p className="text-xs text-muted-foreground">
+                    Showing the latest {formatQuantity(data.orders.length)} of{" "}
+                    {formatQuantity(data.summary.orderCount)} orders. Export CSV
+                    to download all orders.
+                  </p>
+                )}
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b-2 border-foreground/20 text-[11px] uppercase tracking-wider text-muted-foreground">

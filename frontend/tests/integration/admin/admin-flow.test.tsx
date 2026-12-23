@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApprovalQueue } from "@/components/admin/ApprovalQueue";
 import { BusinessesManagement } from "@/components/admin/BusinessesManagement";
 import { registerTempBusiness } from "@/lib/temp-store/session-store";
@@ -9,7 +9,21 @@ import { renderWithProviders } from "../../helpers/render";
 import { resetTempStore } from "../../helpers/temp-store";
 
 describe("Super Admin integration flow", () => {
-  it("approves a pending business in ApprovalQueue and shows it view-only in BusinessesManagement", async () => {
+  const prevMockAdmin = process.env.NEXT_PUBLIC_USE_MOCK_ADMIN;
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_USE_MOCK_ADMIN = "true";
+  });
+
+  afterEach(() => {
+    if (prevMockAdmin === undefined) {
+      delete process.env.NEXT_PUBLIC_USE_MOCK_ADMIN;
+    } else {
+      process.env.NEXT_PUBLIC_USE_MOCK_ADMIN = prevMockAdmin;
+    }
+  });
+
+  it("approves a pending business in ApprovalQueue and allows suspending in BusinessesManagement with confirmation", async () => {
     resetTempStore();
     await registerTempBusiness({
       firstName: "Hanna",
@@ -53,13 +67,16 @@ describe("Super Admin integration flow", () => {
     });
     unmount();
 
-    // BusinessesManagement lists approved businesses as view-only (no Suspend button)
+    // BusinessesManagement lists active & suspended businesses with confirmed Suspend/Reactivate
     renderWithProviders(<BusinessesManagement />);
     expect(await screen.findByText("Ethio Traders")).toBeInTheDocument();
-    expect(screen.getByText("Approved")).toBeInTheDocument();
+    expect(screen.getByText("Active")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^suspend$/i }));
     expect(
-      screen.queryByRole("button", { name: /suspend/i }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("dialog"),
+    ).toHaveTextContent(/suspend business account/i);
+    await user.click(screen.getByRole("button", { name: /suspend business/i }));
+    expect(await screen.findByText("Suspended")).toBeInTheDocument();
   });
 });
 

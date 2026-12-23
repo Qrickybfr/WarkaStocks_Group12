@@ -4,7 +4,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
-  Eye,
+  ExternalLink,
   FileText,
   X,
 } from "lucide-react";
@@ -17,19 +17,19 @@ import {
 } from "@/lib/business-applications-store";
 import { cn } from "@/lib/utils";
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function isHttpUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value.trim());
 }
 
 export function ApplicationDetailDrawer({
   application,
+  isPending = false,
   onClose,
   onApprove,
   onReject,
 }: {
   application: BusinessApplicationRecord;
+  isPending?: boolean;
   onClose: () => void;
   onApprove: (application: BusinessApplicationRecord) => void;
   onReject: (application: BusinessApplicationRecord) => void;
@@ -37,11 +37,12 @@ export function ApplicationDetailDrawer({
   const [confirmAction, setConfirmAction] = useState<
     "approve" | "reject" | null
   >(null);
-  const [showDocPreview, setShowDocPreview] = useState(false);
 
   const pending = isPendingStatus(application.status);
-  const canApprove = pending || application.status === "REJECTED";
+  const canApprove = pending;
   const fullName = `${application.firstName} ${application.lastName}`.trim();
+  const tradeLicenseDoc =
+    application.tradeLicenseUrl ?? application.tradeLicenseFile?.name ?? null;
 
   return (
     <div
@@ -141,9 +142,6 @@ export function ApplicationDetailDrawer({
                 <p className="mt-1 text-xs font-bold text-[#101828]">
                   {application.countryCode} {application.phoneNumber}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#667085]">
-                  National ID: {application.nationalId}
-                </p>
               </div>
 
               <div className="rounded-xl border border-[#eaecf0] bg-[#f8f9fc] p-3.5 sm:col-span-2">
@@ -222,56 +220,41 @@ export function ApplicationDetailDrawer({
                 Verification Documents
               </h3>
               <span className="text-[11px] font-medium text-[#667085]">
-                {application.tradeLicenseFile
-                  ? "1 Attached File"
-                  : "No File Attached"}
+                {tradeLicenseDoc ? "1 Attached File" : "Not uploaded"}
               </span>
             </div>
 
-            {application.tradeLicenseFile ? (
-              <div className="mt-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#eaecf0] bg-card px-4 py-3 shadow-2xs">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger">
-                      <FileText className="size-4" />
-                    </span>
-                    <div className="min-w-0">
+            {tradeLicenseDoc ? (
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#eaecf0] bg-card px-4 py-3 shadow-2xs">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger">
+                    <FileText className="size-4" />
+                  </span>
+                  <div className="min-w-0">
+                    {isHttpUrl(tradeLicenseDoc) ? (
+                      <a
+                        href={tradeLicenseDoc}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 truncate text-xs font-semibold text-primary hover:underline"
+                      >
+                        <span className="truncate">{tradeLicenseDoc}</span>
+                        <ExternalLink className="size-3.5 shrink-0" />
+                      </a>
+                    ) : (
                       <p className="truncate text-xs font-semibold text-[#101828]">
-                        {application.tradeLicenseFile.name}
+                        {tradeLicenseDoc}
                       </p>
-                      <p className="text-[11px] text-[#667085]">
-                        {formatBytes(application.tradeLicenseFile.size)} &bull;{" "}
-                        Uploaded {application.submittedLabel}
-                      </p>
-                    </div>
+                    )}
+                    <p className="text-[11px] text-[#667085]">
+                      Trade license document
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowDocPreview((prev) => !prev)}
-                    aria-label="Preview document details"
-                    className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#475467] hover:bg-muted"
-                  >
-                    <Eye className="size-4" />
-                  </button>
                 </div>
-
-                {showDocPreview && (
-                  <div className="rounded-xl border border-primary/20 bg-secondary/45 p-3.5 text-xs text-secondary-foreground">
-                    <p className="font-semibold">
-                      Document Metadata Preview (Mock)
-                    </p>
-                    <p className="mt-1 text-[11px]">
-                      File: {application.tradeLicenseFile.name} (
-                      {application.tradeLicenseFile.type}) &mdash;{" "}
-                      {formatBytes(application.tradeLicenseFile.size)}. Real
-                      file downloads will be served from backend object storage.
-                    </p>
-                  </div>
-                )}
               </div>
             ) : (
               <div className="mt-3 rounded-xl border border-dashed border-[#d0d5dd] bg-[#f8f9fc] px-4 py-4 text-xs text-[#667085]">
-                No trade license document was uploaded (optional in Step 2).
+                Not uploaded
               </div>
             )}
           </section>
@@ -284,6 +267,7 @@ export function ApplicationDetailDrawer({
               <Button
                 type="button"
                 variant="outline"
+                disabled={isPending}
                 onClick={() => setConfirmAction("reject")}
                 className="min-h-10 w-full flex-1 border-danger/30 bg-danger-soft/60 text-xs font-semibold text-danger hover:bg-danger-soft"
               >
@@ -292,6 +276,7 @@ export function ApplicationDetailDrawer({
               </Button>
               <Button
                 type="button"
+                disabled={isPending}
                 onClick={() => setConfirmAction("approve")}
                 className="min-h-10 w-full flex-1 bg-[#0d3b29] text-xs font-semibold text-white hover:bg-primary"
               >
@@ -306,16 +291,6 @@ export function ApplicationDetailDrawer({
                 <strong className="text-[#101828]">{application.status}</strong>
               </span>
               <div className="flex items-center gap-2">
-                {application.status === "REJECTED" && (
-                  <Button
-                    type="button"
-                    onClick={() => setConfirmAction("approve")}
-                    className="min-h-10 bg-[#0d3b29] text-xs font-semibold text-white hover:bg-primary"
-                  >
-                    <Check className="size-3.5" />
-                    <span>Approve Application</span>
-                  </Button>
-                )}
                 <Button type="button" variant="outline" onClick={onClose}>
                   Close
                 </Button>
@@ -358,6 +333,7 @@ export function ApplicationDetailDrawer({
               <Button
                 type="button"
                 variant="outline"
+                disabled={isPending}
                 onClick={() => setConfirmAction(null)}
                 className="min-h-11"
               >
@@ -365,6 +341,7 @@ export function ApplicationDetailDrawer({
               </Button>
               <Button
                 type="button"
+                disabled={isPending}
                 onClick={() => {
                   setConfirmAction(null);
                   onApprove(application);
@@ -393,6 +370,7 @@ export function ApplicationDetailDrawer({
               <Button
                 type="button"
                 variant="outline"
+                disabled={isPending}
                 onClick={() => setConfirmAction(null)}
                 className="min-h-11"
               >
@@ -401,6 +379,7 @@ export function ApplicationDetailDrawer({
               <Button
                 type="button"
                 variant="destructive"
+                disabled={isPending}
                 onClick={() => {
                   setConfirmAction(null);
                   onReject(application);

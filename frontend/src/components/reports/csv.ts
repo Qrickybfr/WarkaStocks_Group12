@@ -1,13 +1,21 @@
 import { fromCents, toCents } from "@/components/orders/cents";
+import { getApiBaseUrl } from "@/lib/api/client";
+import { parseApiErrorResponse } from "@/lib/api/errors";
 
 const ADDIS_TIME_ZONE = "Africa/Addis_Ababa";
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+const NEGATIVE_NUMBER_RE = /^-\d+(\.\d+)?$/;
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   const str = value === null || value === undefined ? "" : String(value);
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+  const safe =
+    FORMULA_PREFIX_RE.test(str) && !NEGATIVE_NUMBER_RE.test(str)
+      ? `'${str}`
+      : str;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return str;
+  return safe;
 }
 
 export function formatCsvMoney(value: string | number | null | undefined): string {
@@ -52,6 +60,10 @@ export function downloadCsv(
 ): void {
   const content = buildCsvContent(headers, rows);
   const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+  triggerBlobDownload(blob, filename);
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -60,5 +72,25 @@ export function downloadCsv(
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+export async function downloadBackendCsv(
+  path: string,
+  fallbackFilename: string,
+): Promise<void> {
+  const baseUrl = getApiBaseUrl();
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const response = await fetch(`${baseUrl}${normalizedPath}`, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw await parseApiErrorResponse(response);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename = match?.[1] || fallbackFilename;
+  triggerBlobDownload(blob, filename);
 }
 

@@ -43,7 +43,7 @@ export function Header({
     currentBranch,
     canChooseBranch,
     setCurrentBranch,
-  } = useBranches();
+  } = useBranches({ enabled: role !== "SUPER_ADMIN" });
 
   const effectiveRealRole = realRole ?? role;
   const isRealOwner = effectiveRealRole === "BUSINESS_ADMIN";

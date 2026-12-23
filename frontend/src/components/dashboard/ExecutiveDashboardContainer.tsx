@@ -26,9 +26,13 @@ export function ExecutiveDashboardContainer({
   }
 
   if (query.isError) {
+    const message =
+      query.error instanceof Error && query.error.message
+        ? query.error.message
+        : getErrorMessage(query.error);
     return (
       <ErrorState
-        description={getErrorMessage(query.error)}
+        description={message}
         onRetry={() => void query.refetch()}
       />
     );

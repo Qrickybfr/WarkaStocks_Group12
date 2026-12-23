@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { canAccess } from "@/lib/permissions";
-import { getSession } from "@/lib/session";
+import { getSessionOrStatus } from "@/lib/session";
 
 export const instant = false;
 
@@ -11,7 +11,8 @@ export default async function Layout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getSession();
+  const { session, businessSuspended } = await getSessionOrStatus();
+  if (businessSuspended) redirect("/pending-approval?status=suspended");
   if (!session) redirect("/select-role");
   if (session.mustChangePassword) redirect("/change-password");
   if (session.role === "SUPER_ADMIN") redirect("/forbidden");

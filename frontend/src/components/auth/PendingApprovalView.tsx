@@ -85,7 +85,13 @@ export function PendingApprovalView() {
               className="min-h-11 flex-1 rounded-full px-5"
             >
               <ArrowLeft className="size-4" />
-              <span>Back to Role Selection</span>
+              <span>
+                {leaving
+                  ? "Signing out..."
+                  : isSuspended
+                    ? "Sign out"
+                    : "Back to Role Selection"}
+              </span>
             </Button>
             <Link
               href="/"

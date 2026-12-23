@@ -89,7 +89,9 @@ export function Sidebar({
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { branches, mode, defaultBranchId, currentBranchId } = useBranches();
+  const { branches, mode, defaultBranchId, currentBranchId } = useBranches({
+    enabled: role !== "SUPER_ADMIN",
+  });
 
   const mounted = useSyncExternalStore(
     emptySubscribe,

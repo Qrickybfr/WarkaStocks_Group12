@@ -5,8 +5,6 @@ import type {
 
 export type ApprovalQueueStatus =
   | "AWAITING_REVIEW"
-  | "PENDING_MOTI"
-  | "IN_REVIEW"
   | "APPROVED"
   | "REJECTED"
   | "SUSPENDED";
@@ -24,7 +22,7 @@ export interface BusinessApplicationRecord {
   countryCode: string;
   phoneNumber: string;
   corporateRole: string;
-  nationalId: string;
+  nationalId?: string;
   legalCompanyName: string;
   companyWebsite?: string;
   registeredAddress: string;
@@ -34,6 +32,7 @@ export interface BusinessApplicationRecord {
   tradeLicenseNumber?: string;
   tradeLicenseExpiry?: string;
   tradeLicenseFile?: TradeLicenseFileMeta | null;
+  tradeLicenseUrl?: string | null;
   digitalSignature: string;
 }
 
@@ -144,9 +143,5 @@ export function updateApplicationStatusInStore(
 }
 
 export function isPendingStatus(status: ApprovalQueueStatus) {
-  return (
-    status === "AWAITING_REVIEW" ||
-    status === "PENDING_MOTI" ||
-    status === "IN_REVIEW"
-  );
+  return status === "AWAITING_REVIEW";
 }

@@ -170,10 +170,7 @@ export async function getTempAdminDashboard() {
   await tempDelay();
   const db = readTempDatabase();
   const pendingApplications = db.applications.filter(
-    (a) =>
-      a.status === "AWAITING_REVIEW" ||
-      a.status === "PENDING_MOTI" ||
-      a.status === "IN_REVIEW",
+    (a) => a.status === "AWAITING_REVIEW",
   ).length;
   const approvedBusinesses = db.businesses.filter(
     (b) => b.status === "ACTIVE",

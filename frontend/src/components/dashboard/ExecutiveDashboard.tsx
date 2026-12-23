@@ -22,9 +22,6 @@ export function ExecutiveDashboard({
 }) {
   const summary = data ?? {
     businessName: "Your Business",
-    policyStatus: "Verified Business",
-    avgVerificationTime: "0 active SKUs",
-    stockGrowth: "0 orders",
     stats: [],
     throughput: [],
     attentionItems: [],
@@ -69,11 +66,7 @@ export function ExecutiveDashboard({
 
       <StatCards stats={summary.stats} />
 
-      <WeeklyThroughputChart
-        data={summary.throughput}
-        avgVerificationTime={summary.avgVerificationTime}
-        stockGrowth={summary.stockGrowth}
-      />
+      <WeeklyThroughputChart data={summary.throughput} />
 
       {isMultiBranch && !branchFilter && summary.byBranch.length > 0 && (
         <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">

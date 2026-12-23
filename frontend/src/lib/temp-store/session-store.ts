@@ -98,6 +98,7 @@ export function syncRealSessionToTempBridge(session: AuthSession | null): void {
     roles: realRoles,
     activeRole: session.role,
     businessId,
+    businessStatus: session.business?.status,
     locationId: session.locationId ?? null,
     mustChangePassword: session.mustChangePassword,
   });

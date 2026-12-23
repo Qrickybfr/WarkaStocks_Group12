@@ -50,10 +50,11 @@ export interface ResetStaffPasswordResponse {
   temporaryPassword: string;
 }
 
-export function useLocations() {
+export function useLocations(options?: { enabled?: boolean }) {
   const isMockStock = useMockArea("STOCK");
   return useQuery<Location[]>({
     queryKey: queryKeys.locations,
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       if (isMockStock) return listTempLocations();
       const dtos = await fetchAllPages<BackendLocationDTO>((page, pageSize) =>
@@ -238,8 +239,9 @@ export function useUpdateBusinessProfile() {
 }
 
 export function useStockSettings() {
-  const isMockInventorySettings =
-    useMockArea("PRODUCTS") && useMockArea("SETTINGS");
+  const isMockProducts = useMockArea("PRODUCTS");
+  const isMockSettings = useMockArea("SETTINGS");
+  const isMockInventorySettings = isMockProducts && isMockSettings;
   return useQuery<TempBusinessSettings>({
     queryKey: [...queryKeys.settings, "stock"],
     queryFn: async () => {
@@ -254,8 +256,9 @@ export function useStockSettings() {
 
 export function useUpdateStockSettings() {
   const queryClient = useQueryClient();
-  const isMockInventorySettings =
-    useMockArea("PRODUCTS") && useMockArea("SETTINGS");
+  const isMockProducts = useMockArea("PRODUCTS");
+  const isMockSettings = useMockArea("SETTINGS");
+  const isMockInventorySettings = isMockProducts && isMockSettings;
   return useMutation({
     mutationFn: async (input: Partial<TempBusinessSettings>) => {
       if (isMockInventorySettings) return updateTempStockSettings(input);

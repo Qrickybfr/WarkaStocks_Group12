@@ -31,7 +31,9 @@ export const queryKeys = {
   adminDashboard: ["admin", "dashboard"] as const,
   adminBusinesses: ["admin", "businesses"] as const,
   adminApprovals: ["admin", "approvals"] as const,
+  adminPasswordResets: ["admin", "password-resets"] as const,
   adminMessages: ["admin", "messages"] as const,
+  adminMessageThread: (id: string) => ["admin", "messages", id] as const,
 
   reports: ["reports"] as const,
   reportsList: (filters?: QueryFilters) => ["reports", "list", filters ?? {}] as const,

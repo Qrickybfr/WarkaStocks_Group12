@@ -19,14 +19,13 @@ export interface ReportDateRange {
 const ADDIS_TIME_ZONE = "Africa/Addis_Ababa";
 
 export function getAddisDateString(offsetDays = 0): string {
-  const now = new Date();
-  now.setUTCDate(now.getUTCDate() + offsetDays);
+  const target = new Date(Date.now() + offsetDays * 86_400_000);
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: ADDIS_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(now);
+  }).formatToParts(target);
 
   const get = (type: string) =>
     parts.find((p) => p.type === type)?.value ?? "";
