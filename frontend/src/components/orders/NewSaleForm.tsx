@@ -1,0 +1,258 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ErrorState } from "@/components/feedback/ErrorState";
+import { LoadingState } from "@/components/feedback/LoadingState";
+import { SuccessMessage } from "@/components/feedback/SuccessMessage";
+import { lineTotal, sum } from "@/components/orders/cents";
+import { CustomerPicker } from "@/components/orders/CustomerPicker";
+import { ProductSearch } from "@/components/orders/ProductSearch";
+import { SaleLines, type SaleLineItem } from "@/components/orders/SaleLines";
+import { SaleSummary } from "@/components/orders/SaleSummary";
+import { Button } from "@/components/ui/button";
+import { getErrorMessage, isInsufficientStock } from "@/lib/errors";
+import type { Customer } from "@/types/commerce";
+import type { Product, StockLevel } from "@/types/inventory";
+import type { Location } from "@/types/platform";
+
+export interface NewSalePayload {
+  locationId: string;
+  customerId: string | null;
+  idempotencyKey: string;
+  items: { productId: string; quantity: number }[];
+}
+
+export interface NewSaleFormProps {
+  products?: Product[];
+  customers?: Customer[];
+  locations?: Location[];
+  lockedLocationId?: string | null;
+  isMultiBranch?: boolean;
+  stock?: StockLevel[];
+  isLoading?: boolean;
+  loadError?: unknown;
+  saving?: boolean;
+  onConfirm?: (payload: NewSalePayload) => Promise<void> | void;
+  onSearch?: (text: string) => void;
+  onCreateCustomer?: (input: {
+    name: string;
+    phone?: string;
+  }) => Promise<Customer> | Customer;
+}
+
+export function NewSaleForm({
+  products = [],
+  customers = [],
+  locations = [],
+  lockedLocationId = null,
+  isMultiBranch = false,
+  stock = [],
+  isLoading = false,
+  loadError = null,
+  saving = false,
+  onConfirm,
+  onSearch,
+  onCreateCustomer,
+}: NewSaleFormProps) {
+  const [idempotencyKey, setIdempotencyKey] = useState(() =>
+    crypto.randomUUID(),
+  );
+  const [selectedLocationId, setSelectedLocationId] = useState("");
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [lines, setLines] = useState<SaleLineItem[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [stockOverrides, setStockOverrides] = useState<Record<string, number>>(
+    {},
+  );
+  const [saleCompleted, setSaleCompleted] = useState(false);
+
+  const effectiveLocationId =
+    lockedLocationId ??
+    (selectedLocationId && locations.some((l) => l.id === selectedLocationId)
+      ? selectedLocationId
+      : (locations[0]?.id ?? ""));
+
+  const availableByProductId = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const entry of stock) {
+      if (entry.locationId === effectiveLocationId) {
+        map[entry.productId] = entry.quantity;
+      }
+    }
+    return { ...map, ...stockOverrides };
+  }, [stock, effectiveLocationId, stockOverrides]);
+
+  const hasOverStockLine = useMemo(
+    () =>
+      lines.some(
+        (line) => line.quantity > (availableByProductId[line.product.id] ?? 0),
+      ),
+    [lines, availableByProductId],
+  );
+
+  const itemCount = useMemo(
+    () => lines.reduce((acc, line) => acc + line.quantity, 0),
+    [lines],
+  );
+
+  const total = useMemo(
+    () =>
+      sum(
+        lines.map((line) => lineTotal(line.product.price, line.quantity)),
+      ),
+    [lines],
+  );
+
+  function handleAddProduct(product: Product) {
+    setSaleCompleted(false);
+    setSubmitError(null);
+    setLines((prev) => {
+      const existing = prev.find((item) => item.product.id === product.id);
+      if (existing) {
+        return prev.map((item) =>
+          item.product.id === product.id
+            ? { ...item, quantity: item.quantity + 1 }
+            : item,
+        );
+      }
+      return [...prev, { product, quantity: 1 }];
+    });
+  }
+
+  function handleChangeQuantity(productId: string, quantity: number) {
+    const safeQty = Math.max(1, Math.trunc(quantity));
+    setSubmitError(null);
+    setLines((prev) =>
+      prev.map((item) =>
+        item.product.id === productId ? { ...item, quantity: safeQty } : item,
+      ),
+    );
+  }
+
+  function handleRemoveLine(productId: string) {
+    setSubmitError(null);
+    setLines((prev) => prev.filter((item) => item.product.id !== productId));
+  }
+
+  function handleStartNewSale() {
+    setLines([]);
+    setCustomerId(null);
+    setSubmitError(null);
+    setStockOverrides({});
+    setSaleCompleted(false);
+    setIdempotencyKey(crypto.randomUUID());
+  }
+
+  async function handleConfirm() {
+    if (lines.length === 0 || hasOverStockLine || submitting || saving) return;
+
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      await onConfirm?.({
+        locationId: effectiveLocationId,
+        customerId,
+        idempotencyKey,
+        items: lines.map((line) => ({
+          productId: line.product.id,
+          quantity: line.quantity,
+        })),
+      });
+      setLines([]);
+      setCustomerId(null);
+      setStockOverrides({});
+      setSaleCompleted(true);
+      setIdempotencyKey(crypto.randomUUID());
+    } catch (error) {
+      const stockDetails = isInsufficientStock(error);
+      if (stockDetails && stockDetails.length > 0) {
+        const nextOverrides: Record<string, number> = {};
+        for (const detail of stockDetails) {
+          nextOverrides[detail.productId] = detail.available;
+        }
+        setStockOverrides((prev) => ({ ...prev, ...nextOverrides }));
+      } else {
+        setSubmitError(getErrorMessage(error));
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loadError) {
+    return (
+      <ErrorState
+        description={
+          typeof loadError === "string"
+            ? loadError
+            : getErrorMessage(loadError)
+        }
+      />
+    );
+  }
+
+  if (isLoading) {
+    return <LoadingState message="Loading products and stock..." />;
+  }
+
+  return (
+    <div className="space-y-4 pb-60 lg:pb-0">
+      {saleCompleted && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
+          <SuccessMessage message="Sale confirmed successfully." />
+          <Button type="button" variant="outline" onClick={handleStartNewSale}>
+            New sale
+          </Button>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-start">
+        <div className="space-y-4">
+          <ProductSearch
+            products={products}
+            stock={stock}
+            locationId={effectiveLocationId}
+            isLoading={isLoading}
+            onAddProduct={handleAddProduct}
+            onSearch={onSearch}
+          />
+
+          <SaleLines
+            lines={lines}
+            availableByProductId={availableByProductId}
+            onChangeQuantity={handleChangeQuantity}
+            onRemove={handleRemoveLine}
+          />
+        </div>
+
+        <div className="space-y-4">
+          <CustomerPicker
+            customers={customers}
+            selectedCustomerId={customerId}
+            onSelectCustomer={setCustomerId}
+            onCreateCustomer={onCreateCustomer}
+          />
+
+          <SaleSummary
+            locations={locations}
+            locationId={effectiveLocationId}
+            locked={Boolean(lockedLocationId)}
+            isMultiBranch={isMultiBranch}
+            onChangeLocation={(nextId) => {
+              setSelectedLocationId(nextId);
+              setStockOverrides({});
+            }}
+            itemCount={itemCount}
+            total={total}
+            saving={saving || submitting}
+            disabled={lines.length === 0 || hasOverStockLine}
+            errorMessage={submitError}
+            onConfirm={() => void handleConfirm()}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
