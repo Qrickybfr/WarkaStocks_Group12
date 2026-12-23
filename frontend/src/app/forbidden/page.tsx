@@ -4,6 +4,8 @@ import { BackToOwnerButton } from "@/components/auth/BackToOwnerButton";
 import { ROLE_HOME, hasBothStaffRoles } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 
+export const instant = false;
+
 export default async function ForbiddenPage() {
   const session = await getSession();
   const role = session?.role ?? null;

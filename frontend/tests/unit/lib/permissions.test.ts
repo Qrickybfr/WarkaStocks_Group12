@@ -27,7 +27,7 @@ describe("permissions and ROLE_HOME", () => {
     expect(canAccess("BUSINESS_ADMIN", "/orders")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/orders/new")).toBe(false);
     expect(canAccess("BUSINESS_ADMIN", "/stock")).toBe(false);
-    expect(canAccess("BUSINESS_ADMIN", "/reports")).toBe(false);
+    expect(canAccess("BUSINESS_ADMIN", "/reports")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/reports/overview")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/ai/restock")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/purchases")).toBe(true);
@@ -48,7 +48,7 @@ describe("permissions and ROLE_HOME", () => {
     expect(canAccess("SALES_REP", "/orders/new")).toBe(true);
     expect(canAccess("SALES_REP", "/orders")).toBe(true);
     expect(canAccess("SALES_REP", "/customers/c-1")).toBe(true);
-    expect(canAccess("SALES_REP", "/reports")).toBe(true);
+    expect(canAccess("SALES_REP", "/reports")).toBe(false);
     expect(canAccess("SALES_REP", "/reports/overview")).toBe(false);
     expect(canAccess("SALES_REP", "/ai/restock")).toBe(false);
     expect(canAccess("SALES_REP", "/purchases")).toBe(false);
@@ -97,11 +97,8 @@ describe("permissions and ROLE_HOME", () => {
       "New Sale",
       "Orders",
       "Customers",
-      "Sales Report",
     ]);
-    expect(salesNav.find((i) => i.label === "Sales Report")?.href).toBe(
-      "/reports?view=sales",
-    );
+    expect(salesNav.some((i) => i.href.startsWith("/reports"))).toBe(false);
   });
 });
 

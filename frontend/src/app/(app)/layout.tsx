@@ -4,6 +4,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { canAccess } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 
+export const instant = false;
+
 export default async function Layout({
   children,
 }: {

@@ -13,12 +13,18 @@ async function ReportsContent({
 }) {
   const role = await getRole();
   if (!role) redirect("/select-role");
-  if (role !== "STOREKEEPER" && role !== "SALES_REP") {
+  if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
     redirect("/forbidden");
   }
 
-  const expectedView = role === "STOREKEEPER" ? "stock" : "sales";
   const { view } = await searchParams;
+  const expectedView =
+    role === "STOREKEEPER"
+      ? "stock"
+      : view === "stock"
+        ? "stock"
+        : "sales";
+
   if (view !== expectedView) {
     redirect(`/reports?view=${expectedView}`);
   }

@@ -59,7 +59,7 @@ export const ROUTE_RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/ai/restock", roles: ["BUSINESS_ADMIN"] },
   { prefix: "/orders", roles: ["BUSINESS_ADMIN", "SALES_REP"] },
   { prefix: "/orders/new", roles: ["SALES_REP"] },
-  { prefix: "/reports", roles: ["STOREKEEPER", "SALES_REP"] },
+  { prefix: "/reports", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
   { prefix: "/reports/overview", roles: ["BUSINESS_ADMIN"] },
 ];
 
@@ -146,7 +146,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "New Sale", href: "/orders/new", icon: "newSale", roles: ["SALES_REP"] },
   { label: "Orders", href: "/orders", icon: "orders", roles: ["SALES_REP"] },
   { label: "Customers", href: "/customers", icon: "customers", roles: ["SALES_REP"] },
-  { label: "Sales Report", href: "/reports?view=sales", icon: "reports", roles: ["SALES_REP"] },
 ];
 
 export function getNav(role: Role) {

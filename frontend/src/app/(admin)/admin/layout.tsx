@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { getSession } from "@/lib/session";
 
+export const instant = false;
+
 export default async function Layout({
   children,
 }: {

@@ -5,6 +5,8 @@ import { RoleSelection } from "@/components/auth/RoleSelection";
 import { ROLE_HOME, ROLE_LABEL } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 
+export const instant = false;
+
 export default async function SelectRolePage() {
   const session = await getSession();
 

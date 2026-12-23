@@ -3,6 +3,8 @@ import { PublicNavbar } from "@/components/public/PublicNavbar";
 import { ROLE_HOME } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 
+export const instant = false;
+
 export default async function PublicLayout({
   children,
 }: {

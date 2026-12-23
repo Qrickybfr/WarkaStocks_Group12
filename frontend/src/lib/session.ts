@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { parseSessionPayload } from "@/lib/api/mappers/auth";
 import type { AuthSession, BusinessStatus, Role } from "@/types/platform";
 
-export async function getSession(): Promise<AuthSession | null> {
+export const getSession = cache(async (): Promise<AuthSession | null> => {
   const cookieStore = await cookies();
   const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
   const backendUrl = process.env.BACKEND_URL?.trim().replace(/\/$/, "");
@@ -44,7 +45,7 @@ export async function getSession(): Promise<AuthSession | null> {
   } catch {
     return null;
   }
-}
+});
 
 export async function getRole(): Promise<Role | null> {
   const session = await getSession();
