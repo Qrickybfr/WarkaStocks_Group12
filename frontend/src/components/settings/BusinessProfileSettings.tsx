@@ -64,7 +64,13 @@ export function BusinessProfileSettings() {
       setNotice({ tone: "success", message: "Business profile saved." });
       router.refresh();
     } catch (err) {
-      setNotice({ tone: "error", message: getErrorMessage(err) });
+      setNotice({
+        tone: "error",
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : getErrorMessage(err),
+      });
     }
   }
 

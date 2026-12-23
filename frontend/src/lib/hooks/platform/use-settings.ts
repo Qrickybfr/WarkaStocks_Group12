@@ -11,6 +11,16 @@ import {
   toUpdateLocationPayload,
   type BackendLocationDTO,
 } from "@/lib/api/mappers/inventory";
+import {
+  mapBusinessProfileDto,
+  mapUserDto,
+  toCreateUserPayload,
+  toUpdateBusinessProfilePayload,
+  toUpdateUserPayload,
+  type BackendBusinessProfileDTO,
+  type BackendCreateUserResponseDTO,
+  type BackendUserDTO,
+} from "@/lib/api/mappers/settings";
 import { fetchAllPages } from "@/lib/api/pagination";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -123,14 +133,22 @@ export function useDeleteLocation() {
 }
 
 export function useStaffUsers() {
+  const isMockSettings = useMockArea("SETTINGS");
   return useQuery<User[]>({
     queryKey: queryKeys.users,
-    queryFn: () => listTempUsers(),
+    queryFn: async () => {
+      if (isMockSettings) return listTempUsers();
+      const dtos = await fetchAllPages<BackendUserDTO>((page, pageSize) =>
+        apiClient.get(`/users?page=${page}&pageSize=${pageSize}`),
+      );
+      return dtos.map(mapUserDto);
+    },
   });
 }
 
 export function useCreateStaffUser() {
   const queryClient = useQueryClient();
+  const isMockSettings = useMockArea("SETTINGS");
   return useMutation<
     CreateStaffResponse,
     unknown,
@@ -142,7 +160,18 @@ export function useCreateStaffUser() {
       locationId?: string | null;
     }
   >({
-    mutationFn: (input) => createTempStaffUser(input),
+    mutationFn: async (input) => {
+      if (isMockSettings) return createTempStaffUser(input);
+      const res = await apiClient.post<BackendCreateUserResponseDTO>(
+        "/users",
+        toCreateUserPayload(input),
+        { suppressErrorToast: true },
+      );
+      return {
+        user: mapUserDto(res.user),
+        temporaryPassword: res.temporaryPassword,
+      };
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
@@ -151,8 +180,16 @@ export function useCreateStaffUser() {
 
 export function useResetStaffPassword() {
   const queryClient = useQueryClient();
+  const isMockSettings = useMockArea("SETTINGS");
   return useMutation<ResetStaffPasswordResponse, unknown, string>({
-    mutationFn: (id) => resetTempStaffPassword(id),
+    mutationFn: async (id) => {
+      if (isMockSettings) return resetTempStaffPassword(id);
+      return apiClient.post<ResetStaffPasswordResponse>(
+        `/users/${id}/reset-password`,
+        undefined,
+        { suppressErrorToast: true },
+      );
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
@@ -160,17 +197,35 @@ export function useResetStaffPassword() {
 }
 
 export function useBusinessProfile() {
+  const isMockSettings = useMockArea("SETTINGS");
   return useQuery<BusinessProfileData>({
     queryKey: [...queryKeys.settings, "profile"],
-    queryFn: () => getTempBusinessProfile(),
+    queryFn: async () => {
+      if (isMockSettings) return getTempBusinessProfile();
+      const dto =
+        await apiClient.get<BackendBusinessProfileDTO>("/business/profile");
+      return mapBusinessProfileDto(dto);
+    },
   });
 }
 
 export function useUpdateBusinessProfile() {
   const queryClient = useQueryClient();
+  const isMockSettings = useMockArea("SETTINGS");
   return useMutation({
-    mutationFn: (input: { name: string; phone?: string; address?: string }) =>
-      updateTempBusinessProfile(input),
+    mutationFn: async (input: {
+      name: string;
+      phone?: string;
+      address?: string;
+    }) => {
+      if (isMockSettings) return updateTempBusinessProfile(input);
+      const dto = await apiClient.patch<BackendBusinessProfileDTO>(
+        "/business/profile",
+        toUpdateBusinessProfilePayload(input),
+        { suppressErrorToast: true },
+      );
+      return mapBusinessProfileDto(dto);
+    },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({
@@ -183,11 +238,12 @@ export function useUpdateBusinessProfile() {
 }
 
 export function useStockSettings() {
-  const isMockProducts = useMockArea("PRODUCTS");
+  const isMockInventorySettings =
+    useMockArea("PRODUCTS") && useMockArea("SETTINGS");
   return useQuery<TempBusinessSettings>({
     queryKey: [...queryKeys.settings, "stock"],
     queryFn: async () => {
-      if (isMockProducts) return getTempStockSettings();
+      if (isMockInventorySettings) return getTempStockSettings();
       const dto = await apiClient.get<Partial<TempBusinessSettings>>(
         "/settings/inventory",
       );
@@ -198,13 +254,15 @@ export function useStockSettings() {
 
 export function useUpdateStockSettings() {
   const queryClient = useQueryClient();
-  const isMockProducts = useMockArea("PRODUCTS");
+  const isMockInventorySettings =
+    useMockArea("PRODUCTS") && useMockArea("SETTINGS");
   return useMutation({
     mutationFn: async (input: Partial<TempBusinessSettings>) => {
-      if (isMockProducts) return updateTempStockSettings(input);
+      if (isMockInventorySettings) return updateTempStockSettings(input);
       const dto = await apiClient.patch<Partial<TempBusinessSettings>>(
         "/settings/inventory",
         input,
+        { suppressErrorToast: true },
       );
       return mapInventorySettingsDto(dto);
     },
@@ -228,8 +286,9 @@ export function useChangeOwnerPassword() {
 
 export function useUpdateStaffUser() {
   const queryClient = useQueryClient();
+  const isMockSettings = useMockArea("SETTINGS");
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       id,
       input,
     }: {
@@ -241,7 +300,15 @@ export function useUpdateStaffUser() {
         isActive: boolean;
         locationId: string | null;
       }>;
-    }) => updateTempStaffUser(id, input),
+    }) => {
+      if (isMockSettings) return updateTempStaffUser(id, input);
+      const dto = await apiClient.patch<BackendUserDTO>(
+        `/users/${id}`,
+        toUpdateUserPayload(input),
+        { suppressErrorToast: true },
+      );
+      return mapUserDto(dto);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },

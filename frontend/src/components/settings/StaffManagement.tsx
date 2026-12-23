@@ -427,25 +427,27 @@ export function StaffManagement() {
 
                   <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#f2f4f7] pt-3">
                     {member.role !== "BUSINESS_ADMIN" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={!member.isActive}
-                        onClick={() => setMemberToResetPassword(member)}
-                        className="min-h-11 gap-1.5 rounded-lg border-primary/20 bg-secondary/40 text-xs font-medium text-primary hover:border-primary/40 hover:bg-secondary"
-                      >
-                        <KeyRound className="size-3.5" aria-hidden="true" />
-                        <span>Reset password</span>
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={!member.isActive}
+                          onClick={() => setMemberToResetPassword(member)}
+                          className="min-h-11 gap-1.5 rounded-lg border-primary/20 bg-secondary/40 text-xs font-medium text-primary hover:border-primary/40 hover:bg-secondary"
+                        >
+                          <KeyRound className="size-3.5" aria-hidden="true" />
+                          <span>Reset password</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => setMemberToEdit(member)}
+                          className="min-h-11 text-xs font-semibold"
+                        >
+                          Edit
+                        </Button>
+                      </>
                     )}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setMemberToEdit(member)}
-                      className="min-h-11 text-xs font-semibold"
-                    >
-                      Edit
-                    </Button>
                   </div>
                 </div>
               ))}
@@ -534,8 +536,8 @@ export function StaffManagement() {
                       </td>
 
                       <td className="px-5 py-3.5 text-right sm:px-6">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          {member.role !== "BUSINESS_ADMIN" && (
+                        {member.role !== "BUSINESS_ADMIN" && (
+                          <div className="inline-flex items-center justify-end gap-2">
                             <button
                               type="button"
                               disabled={!member.isActive}
@@ -545,15 +547,15 @@ export function StaffManagement() {
                               <KeyRound className="size-3.5" aria-hidden="true" />
                               <span>Reset password</span>
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setMemberToEdit(member)}
-                            className="min-h-9 cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-[#344054] transition-colors hover:bg-muted hover:text-[#101828]"
-                          >
-                            Edit
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => setMemberToEdit(member)}
+                              className="min-h-9 cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-[#344054] transition-colors hover:bg-muted hover:text-[#101828]"
+                            >
+                              Edit
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}

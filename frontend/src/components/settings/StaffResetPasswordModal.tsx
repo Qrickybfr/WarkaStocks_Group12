@@ -48,7 +48,11 @@ export function StaffResetPasswordModal({
       setTemporaryPassword(result.temporaryPassword);
       onResetComplete(member.fullName);
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : getErrorMessage(err),
+      );
     }
   }
 

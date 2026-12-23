@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { RoleSelection } from "@/components/auth/RoleSelection";
 import {
@@ -164,5 +165,109 @@ describe("Auth integration flow", () => {
         "/pending-approval?status=suspended",
       ),
     );
+  });
+
+  it("submits forced password change to backend and requires sign-in with new password", async () => {
+    const prevApiUrl = process.env.NEXT_PUBLIC_API_URL;
+    process.env.NEXT_PUBLIC_API_URL = "/api/v1";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "VALIDATION_FAILED",
+              message: "Invalid email or temporary password",
+            },
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    try {
+      const user = userEvent.setup();
+      mockRouter.push.mockClear();
+      renderWithProviders(<ChangePasswordForm />);
+
+      expect(
+        screen.getByText(
+          /users who signed in with a temporary password must create a strong new password/i,
+        ),
+      ).toBeInTheDocument();
+
+      await user.type(
+        screen.getByLabelText(/account email/i),
+        "test.staff@example.com",
+      );
+      await user.type(
+        screen.getByLabelText(/current temporary password/i),
+        "TempPass123!",
+      );
+      await user.type(
+        screen.getByLabelText(/^new password$/i),
+        "NewStrongPass123!",
+      );
+      await user.type(
+        screen.getByLabelText(/confirm new password/i),
+        "NewStrongPass123!",
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: /save new password/i }),
+      );
+
+      expect(
+        await screen.findByText(/invalid email or temporary password/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/password updated successfully/i),
+      ).not.toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole("button", { name: /save new password/i }),
+      );
+
+      expect(
+        await screen.findByText(/password updated successfully/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/redirecting to sign in/i),
+      ).toBeInTheDocument();
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/v1/auth/change-temp-password",
+        expect.objectContaining({
+          method: "POST",
+          credentials: "include",
+        }),
+      );
+
+      await waitFor(
+        () =>
+          expect(mockRouter.push).toHaveBeenCalledWith(
+            "/login?reason=password_changed",
+          ),
+        { timeout: 2000 },
+      );
+    } finally {
+      fetchSpy.mockRestore();
+      if (prevApiUrl === undefined) {
+        delete process.env.NEXT_PUBLIC_API_URL;
+      } else {
+        process.env.NEXT_PUBLIC_API_URL = prevApiUrl;
+      }
+    }
   });
 });

@@ -97,9 +97,8 @@ export function ChangePasswordForm() {
           Change Password
         </h1>
         <p className="mt-1.5 text-[13px] leading-relaxed text-[#667085]">
-          Business Owners who signed in with a temporary password must create a
-          strong new password before accessing the dashboard. (Staff passwords
-          are managed by the Business Owner.)
+          Users who signed in with a temporary password must create a strong new
+          password before accessing their workspace.
         </p>
       </div>
 
@@ -113,8 +112,9 @@ export function ChangePasswordForm() {
             Password updated successfully
           </p>
           <p className="mt-1 text-xs text-success/90">
-            Your temporary password has been invalidated. Redirecting to your
-            dashboard&hellip;
+            {successRole === "REDIRECT_LOGIN"
+              ? "Your temporary password has been invalidated. Redirecting to sign in\u2026"
+              : "Your temporary password has been invalidated. Redirecting to your dashboard\u2026"}
           </p>
         </div>
       ) : (

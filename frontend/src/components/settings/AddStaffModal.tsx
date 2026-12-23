@@ -104,7 +104,11 @@ export function AddStaffModal({
       });
       setCreatedResult(result);
     } catch (err) {
-      setFormError(getErrorMessage(err));
+      setFormError(
+        err instanceof Error && err.message
+          ? err.message
+          : getErrorMessage(err),
+      );
     }
   }
 
