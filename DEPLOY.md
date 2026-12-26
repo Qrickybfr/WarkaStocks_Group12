@@ -97,17 +97,26 @@ Browser -> Vercel (Next.js frontend + proxy.ts + /api rewrite)
 
 ---
 
-## 5. Automated Encrypted Backups & Restore
+## 5. Encrypted Backups & Restore (Private Destination Required)
 
-`.github/workflows/db-backup.yml` runs daily at `02:00 UTC` (and supports manual `workflow_dispatch`).
+> **Important:** Because this repository is **public**, database backups must **never** be stored as GitHub Actions artifacts here. The temporary `db-backup.yml` workflow has been removed so no backup dump is ever scheduled or uploaded to this public repository.
 
-### Required GitHub Actions Secrets
-Add these under **Repository Settings -> Secrets and variables -> Actions**:
+Before deploying to production, choose a **private, access-controlled backup destination** (for example: a private S3-compatible bucket such as Cloudflare R2, Backblaze B2, or AWS S3 with public access blocked, lifecycle retention, and server-side + GPG encryption) and enable Neon's built-in point-in-time recovery / snapshots if available on your plan.
+
+### Required Configuration (to set up on your private backup runner)
 - `BACKUP_DATABASE_URL`: Neon **direct** connection string (with `sslmode=require`).
 - `BACKUP_PASSPHRASE`: Strong passphrase used for AES-256 symmetric GPG encryption (store a copy in a password manager — backups cannot be decrypted without it).
+- Private storage credentials scoped to write-only/put-object on the backup prefix (never committed to Git).
 
-### Restore Steps
-1. Download the encrypted artifact (`warka-stocks-<timestamp>.sql.gz.gpg`) from **Actions -> Encrypted Database Backup**.
+### Reference Dump & Restore Commands
+1. Create an encrypted dump:
+   ```bash
+   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+   pg_dump --no-owner --no-privileges "$BACKUP_DATABASE_URL" \
+     | gzip -9 \
+     | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 3<<<"$BACKUP_PASSPHRASE" \
+     > "warka-stocks-${STAMP}.sql.gz.gpg"
+   ```
 2. Decrypt and inspect before restoring:
    ```bash
    gpg --decrypt --output backup.sql.gz warka-stocks-<timestamp>.sql.gz.gpg
