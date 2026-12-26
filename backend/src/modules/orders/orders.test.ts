@@ -521,5 +521,52 @@ describe('orders module (warka_test)', () => {
     expect(blockedAssigned.status).toBe(403);
     expect(blockedAssigned.body.error.code).toBe('FORBIDDEN');
   });
+
+  it('rejects deactivated products and deactivated locations when creating an order', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const rep = await createTestUser({ businessId: biz.id, role: 'SALES_REP' });
+    const activeLoc = await createTestLocation(biz.id, { name: 'Active', type: 'SHOWROOM' });
+    const inactiveLoc = await createTestLocation(biz.id, { name: 'Closed', type: 'SHOWROOM' });
+    const cat = await createTestCategory(biz.id);
+    const activeProd = await createTestProduct(biz.id, cat.id, { sku: 'ACT-1', price: '100.00' });
+    const inactiveProd = await createTestProduct(biz.id, cat.id, { sku: 'INA-1', price: '100.00' });
+
+    await seedStock(biz.id, activeProd.id, activeLoc.id, rep.id, 10);
+    await seedStock(biz.id, activeProd.id, inactiveLoc.id, rep.id, 10);
+    await seedStock(biz.id, inactiveProd.id, activeLoc.id, rep.id, 10);
+
+    await prisma.location.update({
+      where: { id: inactiveLoc.id },
+      data: { active: false },
+    });
+    await prisma.product.update({
+      where: { id: inactiveProd.id },
+      data: { active: false },
+    });
+
+    const { cookieHeader } = await loginAs('SALES_REP', { businessId: biz.id, userId: rep.id });
+
+    const locRes = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', cookieHeader)
+      .set('Idempotency-Key', 'inactive-loc-ord')
+      .send({
+        locationId: inactiveLoc.id,
+        items: [{ productId: activeProd.id, quantity: 1 }],
+      });
+    expect(locRes.status).toBe(400);
+    expect(locRes.body.error.code).toBe('VALIDATION_FAILED');
+
+    const prodRes = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', cookieHeader)
+      .set('Idempotency-Key', 'inactive-prod-ord')
+      .send({
+        locationId: activeLoc.id,
+        items: [{ productId: inactiveProd.id, quantity: 1 }],
+      });
+    expect(prodRes.status).toBe(400);
+    expect(prodRes.body.error.code).toBe('VALIDATION_FAILED');
+  });
 });
 

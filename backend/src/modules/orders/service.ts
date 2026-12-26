@@ -86,35 +86,39 @@ function toDTO(order: SelectedOrder, locationId: string | null): OrderDTO {
 
 export async function createOrder(
   ctx: TenantCtx,
-  input: CreateOrderInput
+  input: CreateOrderInput,
+  externalTx?: Prisma.TransactionClient
 ): Promise<OrderDTO> {
+  const db: DbClient = externalTx ?? prisma;
   const sortedItems = [...input.items].sort((a, b) =>
     a.productId.localeCompare(b.productId)
   );
   const productIds = sortedItems.map((i) => i.productId);
 
-  const [location, customer, products] = await Promise.all([
-    prisma.location.findFirst({
-      where: { id: input.locationId, businessId: ctx.businessId },
-      select: { id: true },
-    }),
-    input.customerId
-      ? prisma.customer.findFirst({
-          where: { id: input.customerId, businessId: ctx.businessId },
-          select: { id: true },
-        })
-      : Promise.resolve(null),
-    prisma.product.findMany({
-      where: { id: { in: productIds }, businessId: ctx.businessId },
-      select: { id: true, price: true },
-    }),
-  ]);
+  const location = await db.location.findFirst({
+    where: { id: input.locationId, businessId: ctx.businessId },
+    select: { id: true, active: true },
+  });
+  const customer = input.customerId
+    ? await db.customer.findFirst({
+        where: { id: input.customerId, businessId: ctx.businessId },
+        select: { id: true },
+      })
+    : null;
+  const products = await db.product.findMany({
+    where: { id: { in: productIds }, businessId: ctx.businessId },
+    select: { id: true, price: true, active: true },
+  });
 
   if (!location) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
   }
 
-  const actor = await prisma.user.findUnique({
+  if (!location.active) {
+    throw new AppError(ERROR_CODES.VALIDATION_FAILED, 400, 'Location is not active');
+  }
+
+  const actor = await db.user.findUnique({
     where: { id: ctx.userId },
     select: { locationId: true },
   });
@@ -134,6 +138,10 @@ export async function createOrder(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Product not found');
   }
 
+  if (products.some((p) => !p.active)) {
+    throw new AppError(ERROR_CODES.VALIDATION_FAILED, 400, 'Product is not active');
+  }
+
   const priceMap = new Map<string, Prisma.Decimal>(
     products.map((p) => [p.id, p.price])
   );
@@ -151,7 +159,7 @@ export async function createOrder(
     };
   });
 
-  const created = await prisma.$transaction(async (tx) => {
+  const runWork = async (tx: Prisma.TransactionClient) => {
     for (const item of preparedItems) {
       const updated = await tx.$queryRaw<Array<{ quantity: number }>>`
         UPDATE "StockLevel"
@@ -226,7 +234,9 @@ export async function createOrder(
 
     await writeAudit(ctx, 'CREATE_ORDER', 'SalesOrder', order.id, tx);
     return order;
-  });
+  };
+
+  const created = externalTx ? await runWork(externalTx) : await prisma.$transaction(runWork);
 
   return toDTO(created, input.locationId);
 }
