@@ -23,6 +23,32 @@ describe("getErrorMessage", () => {
     expect(getErrorMessage("network crash")).toBe(fallback);
     expect(getErrorMessage(42)).toBe(fallback);
   });
+
+  it("includes requestId for 400, 403, 404, 409, and 429 errors", () => {
+    const reqId = "11111111-2222-4333-8444-555555555555";
+    for (const code of [
+      "VALIDATION_FAILED",
+      "FORBIDDEN",
+      "NOT_FOUND",
+      "INSUFFICIENT_STOCK",
+      "ORDER_NOT_CANCELLABLE",
+      "PO_NOT_RECEIVABLE",
+      "RECEIVED_EXCEEDS_ORDERED",
+      "PO_NOT_CANCELLABLE",
+      "SAME_LOCATION",
+      "REQUEST_TIMEOUT",
+      "RATE_LIMITED",
+    ]) {
+      const msg = getErrorMessage({
+        status: 400,
+        code,
+        message: "raw",
+        requestId: reqId,
+      });
+      expect(msg).toContain(reqId);
+      expect(msg).not.toContain("raw");
+    }
+  });
 });
 
 describe("isInsufficientStock", () => {

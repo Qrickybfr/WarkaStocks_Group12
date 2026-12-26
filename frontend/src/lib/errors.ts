@@ -10,7 +10,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
   NOT_FOUND: "The requested record could not be found.",
   DUPLICATE_SKU: "A product with this SKU already exists.",
   DUPLICATE_EMAIL: "An account with this email already exists.",
+  SAME_LOCATION: "Source and destination locations must be different.",
+  ORDER_NOT_CANCELLABLE: "This order cannot be cancelled in its current status.",
+  PO_NOT_RECEIVABLE: "This purchase order cannot be received in its current status.",
+  RECEIVED_EXCEEDS_ORDERED: "Received quantity cannot exceed the ordered quantity.",
+  PO_NOT_CANCELLABLE: "This purchase order cannot be cancelled in its current status.",
   IDEMPOTENCY_CONFLICT: "This request was already submitted. Please refresh and check.",
+  REQUEST_TIMEOUT: "The operation timed out and was rolled back. Please try again.",
   AI_EXTRACTION_FAILED: "We could not read the uploaded file. Please try another file.",
   AI_OUTPUT_INVALID: "The extracted data was invalid. Please review and try again.",
   RATE_LIMITED: "Too many requests. Please wait a moment and try again.",
@@ -61,18 +67,36 @@ function isInsufficientStockDetail(item: unknown): item is InsufficientStockDeta
   );
 }
 
+function extractRequestId(error: unknown): string | null {
+  if (!isRecord(error)) return null;
+  if (typeof error.requestId === "string" && error.requestId.trim()) {
+    return error.requestId.trim();
+  }
+  if (
+    isRecord(error.error) &&
+    typeof error.error.requestId === "string" &&
+    error.error.requestId.trim()
+  ) {
+    return error.error.requestId.trim();
+  }
+  return null;
+}
+
 /**
  * Returns a user-friendly error message from an API error code.
  * Never throws and never exposes raw HTTP text.
+ * Includes the backend requestId when present.
  */
 export function getErrorMessage(error: unknown): string {
   try {
     const payload = extractErrorPayload(error);
     const code = payload && typeof payload.code === "string" ? payload.code : null;
-    if (code && code in ERROR_MESSAGES) {
-      return ERROR_MESSAGES[code];
-    }
-    return FALLBACK_ERROR_MESSAGE;
+    const base =
+      code && code in ERROR_MESSAGES
+        ? ERROR_MESSAGES[code]
+        : FALLBACK_ERROR_MESSAGE;
+    const requestId = extractRequestId(error);
+    return requestId ? `${base} (Report id: ${requestId})` : base;
   } catch {
     return FALLBACK_ERROR_MESSAGE;
   }

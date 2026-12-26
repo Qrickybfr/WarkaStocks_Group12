@@ -59,11 +59,17 @@ function writeStoredBranch(state: StoredBranchState | null): void {
 
 export class AuthApiError extends Error {
   code: string | null;
+  requestId?: string;
 
-  constructor(message: string, code: string | null = null) {
+  constructor(
+    message: string,
+    code: string | null = null,
+    requestId?: string,
+  ) {
     super(message);
     this.name = "AuthApiError";
     this.code = code;
+    this.requestId = requestId;
   }
 }
 
@@ -75,8 +81,14 @@ function getApiBaseUrl(): string | null {
 function toAuthApiError(payload: unknown): AuthApiError {
   if (payload instanceof AuthApiError) return payload;
   if (payload instanceof ApiError) {
-    const msg = payload.message?.trim() || getErrorMessage({ error: { code: payload.code } });
-    return new AuthApiError(msg, payload.code);
+    const base =
+      payload.message?.trim() ||
+      getErrorMessage({ error: { code: payload.code } });
+    const msg =
+      payload.requestId && !base.includes(payload.requestId)
+        ? `${base} (Report id: ${payload.requestId})`
+        : base;
+    return new AuthApiError(msg, payload.code, payload.requestId);
   }
   const record =
     payload && typeof payload === "object"
@@ -87,11 +99,21 @@ function toAuthApiError(payload: unknown): AuthApiError {
       ? (record.error as Record<string, unknown>)
       : record;
   const code = nested && typeof nested.code === "string" ? nested.code : null;
-  const message =
+  const requestId =
+    record && typeof record.requestId === "string"
+      ? record.requestId
+      : nested && typeof nested.requestId === "string"
+        ? nested.requestId
+        : undefined;
+  const base =
     nested && typeof nested.message === "string" && nested.message
       ? nested.message
       : getErrorMessage(payload);
-  return new AuthApiError(message, code);
+  const message =
+    requestId && !base.includes(requestId)
+      ? `${base} (Report id: ${requestId})`
+      : base;
+  return new AuthApiError(message, code, requestId);
 }
 
 export async function loginWithCredentials(input: {
