@@ -1,12 +1,10 @@
 import 'dotenv/config';
 import { execSync } from 'node:child_process';
 import { Pool } from 'pg';
+import { assertSafeTestDatabaseUrl } from '../src/shared/dbGuard';
 
 export async function setup(): Promise<void> {
-  const testDbUrl = process.env.TEST_DATABASE_URL;
-  if (!testDbUrl) {
-    throw new Error('TEST_DATABASE_URL is required in .env to run tests against warka_test');
-  }
+  const testDbUrl = assertSafeTestDatabaseUrl(process.env.TEST_DATABASE_URL);
 
   // Ensure all Vitest workers and Prisma CLI target warka_test instead of dev DB
   process.env.DATABASE_URL = testDbUrl;

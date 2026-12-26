@@ -9,7 +9,9 @@
     "test": "vitest run",
     "lint": "eslint .",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "create-super-admin": "tsx src/scripts/create-super-admin.ts"
   },
   "keywords": [],
   "author": "",

@@ -1,7 +1,9 @@
 import { Router } from 'express';
-import { prisma } from '../db';
+import { prisma, withDbReadRetry } from '../db';
 
-export function createHealthRouter(checkDb: () => Promise<unknown> = () => prisma.$queryRaw`SELECT 1`) {
+export function createHealthRouter(
+  checkDb: () => Promise<unknown> = () => withDbReadRetry(() => prisma.$queryRaw`SELECT 1`)
+) {
   const router = Router();
 
   router.get('/', (_req, res) => {

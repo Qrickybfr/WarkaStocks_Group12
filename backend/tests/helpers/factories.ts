@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { BusinessStatus, LocationType, Role } from '@prisma/client';
 import { hashPassword } from '../../src/shared/auth/password';
 import { prisma } from '../../src/shared/db';
+import { assertSafeTestDatabaseUrl } from '../../src/shared/dbGuard';
 
 let seq = 0;
 
@@ -11,6 +12,7 @@ function nextId(prefix: string): string {
 }
 
 export async function truncateAllTables(): Promise<void> {
+  assertSafeTestDatabaseUrl(process.env.DATABASE_URL);
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
       "BusinessSetting",
