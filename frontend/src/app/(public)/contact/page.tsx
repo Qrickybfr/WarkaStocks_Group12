@@ -20,6 +20,8 @@ const CONTACT_DETAILS = [
   },
 ] as const;
 
+export const instant = false;
+
 export default async function ContactPage() {
   const session = await getSession();
 

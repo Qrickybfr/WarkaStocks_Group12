@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { ExecutiveDashboardContainer } from "@/components/dashboard/ExecutiveDashboardContainer";
 import { getSession } from "@/lib/session";
 
+export const instant = false;
+
 // Owner: Ezbel
 export default async function DashboardPage() {
   const session = await getSession();
