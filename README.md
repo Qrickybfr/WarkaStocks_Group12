@@ -11,7 +11,7 @@ Multi-tenant inventory, sales, purchasing, and restock management platform built
    ```
    Create the test database once if running backend tests:
    ```bash
-   createdb -h localhost -p 5433 -U warka warka_stocks_test
+   docker compose exec postgres createdb -U warka warka_test
    ```
 
 2. **Create local env files (never commit `.env` files)**

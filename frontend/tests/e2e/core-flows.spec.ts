@@ -229,4 +229,72 @@ test.describe.serial("Warka Stocks core end-to-end flows", () => {
       timeout: 15_000,
     });
   });
+
+  test("7. Owner dismisses a restock suggestion, sees it on Dismissed tab, restores it, and sees it back under Open", async ({
+    page,
+  }) => {
+    const restockProductName = `E2E Restock ${RUN_ID}`;
+    const restockProductSku = `E2E-RST-${RUN_ID}`;
+    const dismissReason = `Ordered offline ${RUN_ID}`;
+
+    await loginAs(page, "owner@mida.et", /\/dashboard/);
+
+    // Ensure a low-stock product exists in the real local DB so an open restock suggestion is shown
+    const createStatus = await page.evaluate(
+      async ({ name, sku }) => {
+        const res = await fetch("/api/v1/products", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sku,
+            name,
+            unit: "pcs",
+            price: "250.00",
+            costPrice: "150.00",
+            reorderPoint: 20,
+            leadTimeDays: 5,
+          }),
+        });
+        return res.status;
+      },
+      { name: restockProductName, sku: restockProductSku },
+    );
+    expect(createStatus).toBe(201);
+
+    await page.goto("/ai/restock");
+    await expect(page.getByRole("heading", { name: /^restock$/i })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    const openCard = page.locator("article", { hasText: restockProductName });
+    await expect(openCard).toBeVisible({ timeout: 15_000 });
+
+    // Dismiss the suggestion with a reason
+    await openCard.getByRole("button", { name: /^dismiss$/i }).click();
+    await openCard.getByLabel(/dismissal reason/i).fill(dismissReason);
+    await openCard.getByRole("button", { name: /^dismiss$/i }).click();
+
+    await expect(openCard).not.toBeVisible({ timeout: 15_000 });
+
+    // Reload to verify the dismissal persisted in PostgreSQL, then view Dismissed tab
+    await page.reload();
+    await expect(page.getByRole("heading", { name: /^restock$/i })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole("tab", { name: /dismissed/i }).click();
+
+    const dismissedCard = page.locator("article", { hasText: restockProductName });
+    await expect(dismissedCard).toBeVisible({ timeout: 15_000 });
+    await expect(dismissedCard.getByText(dismissReason)).toBeVisible();
+
+    // Restore the suggestion and confirm it returns to Open
+    await dismissedCard.getByRole("button", { name: /^restore$/i }).click();
+    await expect(dismissedCard).not.toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole("tab", { name: /open/i }).click();
+    await expect(
+      page.locator("article", { hasText: restockProductName }),
+    ).toBeVisible({ timeout: 15_000 });
+  });
 });
