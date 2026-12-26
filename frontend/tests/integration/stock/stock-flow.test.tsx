@@ -160,8 +160,21 @@ describe("Stock integration flow", () => {
     });
 
     // Physical stock count still accepts 0
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /save adjustment/i }),
+      ).not.toBeDisabled(),
+    );
     await user.click(typeTrigger);
-    await user.click(await screen.findByText("Physical stock count"));
+    const physicalCountOption = await screen.findByRole("option", {
+      name: "Physical stock count",
+    });
+    await waitFor(() =>
+      expect(getComputedStyle(physicalCountOption).pointerEvents).not.toBe(
+        "none",
+      ),
+    );
+    await user.click(physicalCountOption);
     expect(qtyInput).toHaveAttribute("min", "0");
 
     await user.clear(qtyInput);
