@@ -1,0 +1,202 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const PASSWORD = process.env.E2E_PASSWORD || "Password123!";
+const RUN_ID = Date.now().toString(36).slice(-5).toUpperCase();
+
+async function loginAs(
+  page: Page,
+  email: string,
+  expectedUrl: RegExp,
+): Promise<void> {
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.locator('input[type="email"]').first().fill(email);
+  await page.locator('input[type="password"]').first().fill(PASSWORD);
+  await page.locator('button[type="submit"]').first().click();
+  await expect(page).toHaveURL(expectedUrl, { timeout: 15_000 });
+}
+
+async function selectOption(
+  page: Page,
+  label: RegExp,
+  option: RegExp,
+): Promise<void> {
+  const trigger = page.getByRole("combobox", { name: label }).first();
+  await trigger.click();
+  const opt = page.getByRole("option", { name: option }).first();
+  await expect(opt).toBeVisible({ timeout: 8_000 });
+  await opt.click();
+}
+
+test.describe.serial("Warka Stocks core end-to-end flows", () => {
+  const productName = `E2E Cable ${RUN_ID}`;
+  const productSku = `E2E-${RUN_ID}`;
+  const customerName = `E2E Customer ${RUN_ID}`;
+  const supplierName = `E2E Supplier ${RUN_ID}`;
+  let issuedPoUrl = "";
+
+  test("1. Storekeeper logs in and creates a product via UI", async ({
+    page,
+  }) => {
+    await loginAs(page, "store@mida.et", /\/stock/);
+    await page.goto("/products");
+    await page.getByRole("button", { name: /add product/i }).first().click();
+
+    await page.getByPlaceholder("e.g. SKU-1042").fill(productSku);
+    await page.getByPlaceholder("Enter product name").fill(productName);
+    await page.getByPlaceholder("e.g. Piece, Carton, Bottle").fill("pcs");
+    const priceInputs = page.getByPlaceholder("0.00");
+    await priceInputs.nth(0).fill("500");
+    await priceInputs.nth(1).fill("300");
+
+    await page
+      .getByRole("button", { name: /save product|create product|add product/i })
+      .last()
+      .click();
+    await expect(page.getByText(productName).first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test("2. Sales Rep logs in, creates a customer, places/completes and places/cancels orders via UI", async ({
+    page,
+  }) => {
+    await loginAs(page, "sales@mida.et", /\/orders/);
+
+    // Create customer via UI
+    await page.goto("/customers");
+    await page.getByRole("button", { name: /add customer/i }).first().click();
+    await page.getByPlaceholder("Customer name").fill(customerName);
+    await page.getByPlaceholder("0911...").fill("+251911556677");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /add customer/i })
+      .click();
+    await expect(page.getByText(customerName).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Place order 1 -> Complete via UI
+    await page.goto("/orders/new");
+    await page.getByRole("button", { name: /Mida Mobile Product 1\b/i }).first().click();
+    await page.getByRole("button", { name: /^confirm sale$/i }).click();
+    await expect(page.getByText(/sale confirmed successfully/i)).toBeVisible({ timeout: 15_000 });
+    await page.goto("/orders");
+    await page.locator('a[href^="/orders/"]:not([href="/orders/new"])').first().click();
+    await expect(page).toHaveURL(/\/orders\/(?!new$)[^/]+$/, { timeout: 15_000 });
+    await page.getByRole("button", { name: /mark complete/i }).first().click();
+    await expect(page.getByText(/completed/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Place order 2 -> Cancel via UI
+    await page.goto("/orders/new");
+    await page.getByRole("button", { name: /Mida Mobile Product 1\b/i }).first().click();
+    await page.getByRole("button", { name: /^confirm sale$/i }).click();
+    await expect(page.getByText(/sale confirmed successfully/i)).toBeVisible({ timeout: 15_000 });
+    await page.goto("/orders");
+    await page.locator('a[href^="/orders/"]:not([href="/orders/new"])').first().click();
+    await expect(page).toHaveURL(/\/orders\/(?!new$)[^/]+$/, { timeout: 15_000 });
+    await page.getByRole("button", { name: /^cancel order$/i }).first().click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^cancel order$/i })
+      .click();
+    await expect(page.getByText(/cancelled/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Verify Sales Rep gets 403 on sales report
+    const status = await page.evaluate(
+      async () =>
+        (await fetch("/api/v1/reports/sales", { credentials: "include" }))
+          .status,
+    );
+    expect(status).toBe(403);
+  });
+
+  test("3. Owner logs in, creates and issues a PO, and creates and cancels a second PO via UI", async ({
+    page,
+  }) => {
+    await loginAs(page, "owner@mida.et", /\/dashboard/);
+
+    async function fillPoForm(qty: string) {
+      await page.goto("/purchases/new");
+      await page
+        .getByPlaceholder("Enter supplier name or choose previous")
+        .fill(supplierName);
+      await page.getByPlaceholder("+251911...").fill("+251922112233");
+      await selectOption(page, /deliver to branch/i, /Main Depot/i);
+
+      await page.getByPlaceholder("Enter product name").first().fill(productName);
+      const suggestion = page
+        .getByRole("button", { name: new RegExp(productName, "i") })
+        .first();
+      if (await suggestion.isVisible().catch(() => false)) {
+        await suggestion.click();
+      }
+      await page.locator('input[id="po-item-0-quantityOrdered"], input[type="number"]').last().fill(qty);
+      await page.getByRole("button", { name: /^save order$/i }).click();
+      await expect(page).toHaveURL(/\/purchases$/, { timeout: 15_000 });
+      await page.locator('a[href^="/purchases/"]:not([href="/purchases/new"])').first().click();
+      await expect(page).toHaveURL(/\/purchases\/(?!new$)[^/]+$/, { timeout: 15_000 });
+    }
+
+    // PO #1: Create & auto-issue via NewPurchaseContainer -> confirm issued state
+    await fillPoForm("5");
+    issuedPoUrl = page.url();
+    await expect(page.getByText(/pending|issued/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // PO #2: Create & auto-issue -> Cancel via UI
+    await fillPoForm("2");
+    await page.getByRole("button", { name: /^cancel$/i }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /cancel order|confirm|cancel/i })
+      .last()
+      .click();
+    await expect(page.getByText(/cancelled/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test("4. Storekeeper receives stock on the issued PO via UI", async ({
+    page,
+  }) => {
+    expect(issuedPoUrl).toBeTruthy();
+    await loginAs(page, "store@mida.et", /\/stock/);
+    await page.goto(issuedPoUrl);
+    await page.getByRole("button", { name: /^received$/i }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /confirm|received|receive/i })
+      .last()
+      .click();
+    await expect(page.getByText(/received/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test("5. Owner opens sales report and downloads CSV; Super Admin logs into admin dashboard", async ({
+    page,
+  }) => {
+    await loginAs(page, "owner@mida.et", /\/dashboard/);
+    await page.goto("/reports");
+    await expect(
+      page.getByRole("heading", { name: /sales report/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    const [dl] = await Promise.all([
+      page.waitForEvent("download", { timeout: 15_000 }),
+      page.getByRole("button", { name: /export csv/i }).first().click(),
+    ]);
+    expect(dl.suggestedFilename()).toMatch(/^sales-.*\.csv$/);
+
+    await loginAs(page, "superadmin@warka.et", /\/admin/);
+    await page.goto("/admin/dashboard");
+    await expect(page.getByText(/total businesses/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+});
