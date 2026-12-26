@@ -14,6 +14,8 @@ vi.hoisted(() => {
 
 import { app } from '../src/app';
 import { pool, prisma } from '../src/shared/db';
+import { AppError } from '../src/shared/errors';
+import { runIdempotent } from '../src/shared/idempotency';
 import {
   createTestBusiness,
   createTestCategory,
@@ -404,5 +406,58 @@ describe('idempotency concurrency and retry (warka_stocks_test)', () => {
         reason: 'Damaged',
       })
       .expect(200);
+  });
+
+  it('rolls back cleanly, returns 504 REQUEST_TIMEOUT on transaction timeout, and allows retry', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const rep = await createTestUser({ businessId: biz.id, role: 'SALES_REP' });
+    const ctx = { businessId: biz.id, userId: rep.id, role: 'SALES_REP' as const };
+
+    await expect(
+      runIdempotent(
+        ctx,
+        'timeout-key',
+        'POST /api/v1/orders',
+        async (tx) => {
+          await tx!.$executeRawUnsafe('SELECT pg_sleep(0.5)');
+          return { ok: true };
+        },
+        { timeout: 150, maxWait: 1000 }
+      )
+    ).rejects.toMatchObject({
+      name: 'AppError',
+      code: 'REQUEST_TIMEOUT',
+      status: 504,
+    } satisfies Partial<AppError>);
+
+    const rows = await prisma.idempotencyKey.count({ where: { key: 'timeout-key' } });
+    expect(rows).toBe(0);
+
+    const retried = await runIdempotent(ctx, 'timeout-key', 'POST /api/v1/orders', async () => ({
+      ok: 'retried',
+    }));
+    expect(retried).toEqual({ ok: 'retried' });
+  });
+
+  it('coalesces simultaneous duplicate requests so handler executes once and pool is not starved', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const rep = await createTestUser({ businessId: biz.id, role: 'SALES_REP' });
+    const ctx = { businessId: biz.id, userId: rep.id, role: 'SALES_REP' as const };
+    let executions = 0;
+
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        runIdempotent(ctx, 'singleflight-key', 'POST /api/v1/orders', async (tx) => {
+          executions += 1;
+          await tx!.$executeRawUnsafe('SELECT pg_sleep(0.15)');
+          return { executions };
+        })
+      )
+    );
+
+    expect(executions).toBe(1);
+    for (const r of results) {
+      expect(r).toEqual({ executions: 1 });
+    }
   });
 });
