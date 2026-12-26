@@ -1,14 +1,18 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductsPage } from "@/components/products/ProductsPage";
-import { listTempStockLevels, listTempStockMovements } from "@/lib/temp-store/store-api";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Products integration flow", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("adds a product with opening stock, shows it in the list, and removes it via confirmation dialog", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
     const user = userEvent.setup();
 
     renderWithProviders(<ProductsPage role="STOREKEEPER" />, {
@@ -30,10 +34,8 @@ describe("Products integration flow", () => {
 
     expect(await screen.findByText("Samsung S26 Ultra")).toBeInTheDocument();
 
-    const levels = await listTempStockLevels();
-    expect(levels[0]?.quantity).toBe(25);
-    const movements = await listTempStockMovements();
-    expect(movements[0]).toMatchObject({
+    expect(state.stockLevels[0]?.quantity).toBe(25);
+    expect(state.movements[0]).toMatchObject({
       type: "OPENING_IMPORT",
       quantity: 25,
     });
@@ -50,18 +52,22 @@ describe("Products integration flow", () => {
   });
 
   it("shows read-only view for Business Owner (no Add Product, Edit, or Remove buttons)", async () => {
-    await seedActiveBusiness();
-    const { createTempProduct } = await import("@/lib/temp-store/store-api");
-    await createTempProduct({
-      categoryId: null,
+    const state = createFakeApiState();
+    state.products.push({
+      id: "prod-ro",
       sku: "SKU-RO",
       name: "Read Only Item",
+      categoryId: null,
+      categoryName: null,
       unit: "Piece",
       price: "100.00",
       costPrice: "60.00",
       reorderPoint: 2,
       leadTimeDays: 0,
+      isActive: true,
+      imageUrl: null,
     });
+    installFakeApi(state);
 
     const user = userEvent.setup();
     renderWithProviders(<ProductsPage role="BUSINESS_ADMIN" />, {
@@ -82,4 +88,3 @@ describe("Products integration flow", () => {
     ).not.toBeInTheDocument();
   });
 });
-

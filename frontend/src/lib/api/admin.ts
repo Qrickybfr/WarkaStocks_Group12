@@ -18,7 +18,7 @@ import {
   type BackendChatMessageDTO,
   type BackendPasswordResetRequestDTO,
 } from "./mappers/admin";
-import type { BusinessApplicationRecord } from "@/lib/business-applications-store";
+import type { BusinessApplicationRecord } from "@/types/admin";
 
 interface PaginatedResponse<T> {
   items: T[];

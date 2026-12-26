@@ -5,14 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  appendOwnerMessage,
-  getServerChatThreadsSnapshot,
-  loadChatThreads,
-  subscribeChatThreads,
-} from "@/lib/admin-chat-store";
 import { ApiError } from "@/lib/api/errors";
-import { useMockArea } from "@/lib/api/flags";
 import {
   createPublicChatThread,
   getServerPublicChatThreadSnapshot,
@@ -43,16 +36,6 @@ export function ContactAdminChat({
   initialBusinessName = "",
   initialOwnerName = "",
 }: ContactAdminChatProps) {
-  const isMockChat = useMockArea("CHAT");
-
-  // Mock store state (used only when NEXT_PUBLIC_USE_MOCK_CHAT is not false)
-  const mockThreads = useSyncExternalStore(
-    subscribeChatThreads,
-    loadChatThreads,
-    getServerChatThreadsSnapshot,
-  );
-
-  // Real API state
   const initialized = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -63,11 +46,8 @@ export function ContactAdminChat({
     loadStoredPublicChatThread,
     getServerPublicChatThreadSnapshot,
   );
-  const [mockThreadActive, setMockThreadActive] = useState(false);
-  const threadRef = isMockChat ? null : storedThreadRef;
-  const hasActiveThread = isMockChat
-    ? mockThreadActive
-    : Boolean(storedThreadRef);
+  const threadRef = storedThreadRef;
+  const hasActiveThread = Boolean(storedThreadRef);
   const [messages, setMessages] = useState<PublicChatMessage[]>([]);
   const [pollError, setPollError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -137,7 +117,7 @@ export function ContactAdminChat({
 
   // Initial load + polling when thread is active and tab is visible
   useEffect(() => {
-    if (isMockChat || !initialized || !storedThreadRef) return;
+    if (!initialized || !storedThreadRef) return;
     const activeRef = storedThreadRef;
 
     const initialTimer = window.setTimeout(() => {
@@ -164,19 +144,10 @@ export function ContactAdminChat({
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [isMockChat, initialized, storedThreadRef, fetchLatestMessages]);
+  }, [initialized, storedThreadRef, fetchLatestMessages]);
 
   // Scroll to bottom when messages change
-  const mockActiveThread = isMockChat
-    ? mockThreads.find(
-        (t) =>
-          t.businessName.trim().toLowerCase() ===
-          (businessName.trim() || "Approved Business").toLowerCase(),
-      )
-    : undefined;
-  const displayedMessages = isMockChat
-    ? (mockActiveThread?.messages ?? [])
-    : messages;
+  const displayedMessages = messages;
 
   useEffect(() => {
     if (listRef.current) {
@@ -216,17 +187,6 @@ export function ContactAdminChat({
 
     setStartError(null);
     setNotice(null);
-
-    if (isMockChat) {
-      appendOwnerMessage({
-        businessName: trimmedBiz,
-        text: trimmedText,
-      });
-      setInitialMessage("");
-      setMockThreadActive(true);
-      return;
-    }
-
     setIsStarting(true);
     try {
       const created = await createPublicChatThread({
@@ -261,16 +221,6 @@ export function ContactAdminChat({
     }
 
     setSendError(null);
-
-    if (isMockChat) {
-      appendOwnerMessage({
-        businessName: businessName.trim() || "Approved Business",
-        text: trimmed,
-      });
-      setDraft("");
-      return;
-    }
-
     if (!threadRef) return;
 
     setIsSending(true);
@@ -299,7 +249,6 @@ export function ContactAdminChat({
 
   function handleConfirmNewConversation() {
     saveStoredPublicChatThread(null);
-    setMockThreadActive(false);
     setMessages([]);
     setPollError(null);
     setSendError(null);
@@ -323,7 +272,7 @@ export function ContactAdminChat({
 
         {hasActiveThreadRef && (
           <div className="flex items-center gap-2">
-            {!isMockChat && threadRef && (
+            {threadRef && (
               <Button
                 type="button"
                 variant="outline"

@@ -1,24 +1,19 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { RoleSelection } from "@/components/auth/RoleSelection";
-import {
-  getActiveTempSession,
-  logoutTempAuth,
-  registerTempBusiness,
-} from "@/lib/temp-store/session-store";
-import {
-  createTempStaffUser,
-  listTempApplications,
-  updateTempBusinessApproval,
-} from "@/lib/temp-store/store-api";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { mockRouter, setMockSearchParams } from "../../setup";
 import { renderWithProviders } from "../../helpers/render";
-import { resetTempStore, seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Auth integration flow", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("renders role cards and Business Owner register link on role selection", () => {
     renderWithProviders(<RoleSelection />);
     expect(screen.getByText("Warka Stocks")).toBeInTheDocument();
@@ -31,31 +26,39 @@ describe("Auth integration flow", () => {
   });
 
   it("keeps a newly registered owner on under-review until Super Admin approves", async () => {
-    resetTempStore();
-    const user = userEvent.setup();
-
-    await registerTempBusiness({
-      firstName: "Lensa",
-      lastName: "Beshada",
-      workEmail: "lensa@midamobile.et",
-      countryCode: "+251",
-      phoneNumber: "911223344",
-      password: "Password123!",
-      corporateRole: "Managing Director / Founder",
-      nationalId: "1234567890",
-      legalCompanyName: "Mida Mobile",
-      companyWebsite: "",
-      registeredAddress: "Bole Road",
-      city: "Addis Ababa",
-      country: "Ethiopia",
-      tradeLicenseNumber: "",
-      tradeLicenseExpiry: "",
-      tradeLicenseFile: null,
-      certifyAccuracy: true,
-      agreePolicies: true,
-      digitalSignature: "Lensa Beshada",
+    const state = createFakeApiState({
+      session: null,
+      businesses: [
+        {
+          id: "biz-mida",
+          name: "Mida Mobile",
+          status: "PENDING",
+          phone: "+251911223344",
+          address: "Bole Road",
+          ownerName: "Lensa Beshada",
+          ownerEmail: "lensa@midamobile.et",
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      users: [
+        {
+          id: "u-lensa",
+          businessId: "biz-mida",
+          locationId: null,
+          name: "Lensa Beshada",
+          email: "lensa@midamobile.et",
+          role: "BUSINESS_ADMIN",
+          roles: ["BUSINESS_ADMIN"],
+          isActive: true,
+          mustChangePassword: false,
+          password: "Password123!",
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
     });
+    installFakeApi(state);
 
+    const user = userEvent.setup();
     setMockSearchParams({ role: "BUSINESS_ADMIN" });
     renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "lensa@midamobile.et");
@@ -66,8 +69,8 @@ describe("Auth integration flow", () => {
       expect(mockRouter.push).toHaveBeenCalledWith("/pending-approval"),
     );
 
-    const apps = await listTempApplications();
-    await updateTempBusinessApproval(apps[0].id, "APPROVED");
+    // Super Admin approves business
+    state.businesses[0].status = "ACTIVE";
 
     mockRouter.push.mockClear();
     await user.click(screen.getByRole("button", { name: /sign in/i }));
@@ -77,44 +80,49 @@ describe("Auth integration flow", () => {
   });
 
   it("allows staff to sign in only through their own role card, and rejects owner on staff cards", async () => {
-    const { ownerPassword } = await seedActiveBusiness();
-    const { temporaryPassword } = await createTempStaffUser({
+    const state = createFakeApiState({ session: null });
+    state.users.push({
+      id: "u-dawit",
+      businessId: "biz-1",
+      locationId: "loc-main",
       name: "Dawit Store",
       email: "dawit@warka.test",
       role: "STOREKEEPER",
-      locationId: "loc-main",
+      roles: ["STOREKEEPER"],
+      isActive: true,
+      mustChangePassword: false,
+      password: "Password123!",
+      createdAt: "2026-12-01T00:00:00.000Z",
     });
-    await logoutTempAuth();
+    installFakeApi(state);
 
     const user = userEvent.setup();
 
     setMockSearchParams({ role: "SALES_REP" });
     const { unmount } = renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "dawit@warka.test");
-    await user.type(screen.getByLabelText(/^password/i), temporaryPassword);
+    await user.type(screen.getByLabelText(/^password/i), "Password123!");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
-    expect(
-      await screen.findByText(/role mismatch/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/role mismatch/i)).toBeInTheDocument();
     unmount();
 
     setMockSearchParams({ role: "STOREKEEPER" });
     const { unmount: unmount2 } = renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "dawit@warka.test");
-    await user.type(screen.getByLabelText(/^password/i), temporaryPassword);
+    await user.type(screen.getByLabelText(/^password/i), "Password123!");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/stock"),
     );
     unmount2();
 
-    await logoutTempAuth();
+    state.session = null;
     mockRouter.push.mockClear();
     setMockSearchParams({ role: "SALES_REP" });
     renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "owner@warka.test");
-    await user.type(screen.getByLabelText(/^password/i), ownerPassword);
+    await user.type(screen.getByLabelText(/^password/i), "Password123!");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
     expect(
@@ -123,35 +131,41 @@ describe("Auth integration flow", () => {
       ),
     ).toBeInTheDocument();
     expect(mockRouter.push).not.toHaveBeenCalled();
-    expect(getActiveTempSession()).toBeNull();
+    expect(state.session).toBeNull();
   });
 
   it("redirects suspended business owner to suspended notice", async () => {
-    resetTempStore();
-    await registerTempBusiness({
-      firstName: "Sara",
-      lastName: "Alemu",
-      workEmail: "sara@suspended.et",
-      countryCode: "+251",
-      phoneNumber: "911998877",
-      password: "Password123!",
-      corporateRole: "Managing Director / Founder",
-      nationalId: "5566778899",
-      legalCompanyName: "Suspended Co",
-      companyWebsite: "",
-      registeredAddress: "Bole Road",
-      city: "Addis Ababa",
-      country: "Ethiopia",
-      tradeLicenseNumber: "",
-      tradeLicenseExpiry: "",
-      tradeLicenseFile: null,
-      certifyAccuracy: true,
-      agreePolicies: true,
-      digitalSignature: "Sara Alemu",
+    const state = createFakeApiState({
+      session: null,
+      businesses: [
+        {
+          id: "biz-susp",
+          name: "Suspended Co",
+          status: "SUSPENDED",
+          phone: "+251911998877",
+          address: "Bole Road",
+          ownerName: "Sara Alemu",
+          ownerEmail: "sara@suspended.et",
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      users: [
+        {
+          id: "u-sara",
+          businessId: "biz-susp",
+          locationId: null,
+          name: "Sara Alemu",
+          email: "sara@suspended.et",
+          role: "BUSINESS_ADMIN",
+          roles: ["BUSINESS_ADMIN"],
+          isActive: true,
+          mustChangePassword: false,
+          password: "Password123!",
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
     });
-    const apps = await listTempApplications();
-    await updateTempBusinessApproval(apps[0].id, "SUSPENDED");
-    await logoutTempAuth();
+    installFakeApi(state);
 
     const user = userEvent.setup();
     setMockSearchParams({ role: "BUSINESS_ADMIN" });

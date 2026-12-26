@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { apiClient } from "@/lib/api/client";
-import { useMockArea } from "@/lib/api/flags";
 import {
   flattenStockItems,
   mapCategoryDto,
@@ -17,15 +16,6 @@ import {
 import { fetchAllPages } from "@/lib/api/pagination";
 import { getErrorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
-import {
-  createTempCategory,
-  createTempProduct,
-  deleteTempProduct,
-  listTempCategories,
-  listTempProducts,
-  listTempStockLevels,
-  updateTempProduct,
-} from "@/lib/temp-store/store-api";
 import type { Category, Product, StockLevel } from "@/types/inventory";
 
 export interface ProductFormValues {
@@ -44,13 +34,10 @@ export interface ProductFormValues {
 
 export function useProducts() {
   const queryClient = useQueryClient();
-  const isMockProducts = useMockArea("PRODUCTS");
-  const isMockStock = useMockArea("STOCK");
 
   const productsQuery = useQuery<Product[]>({
     queryKey: queryKeys.products,
     queryFn: async () => {
-      if (isMockProducts) return listTempProducts();
       const dtos = await fetchAllPages<BackendProductDTO>((page, pageSize) =>
         apiClient.get(`/products?active=true&page=${page}&pageSize=${pageSize}`),
       );
@@ -61,7 +48,6 @@ export function useProducts() {
   const categoriesQuery = useQuery<Category[]>({
     queryKey: queryKeys.categories,
     queryFn: async () => {
-      if (isMockProducts) return listTempCategories();
       const dtos = await fetchAllPages<BackendCategoryDTO>((page, pageSize) =>
         apiClient.get(`/categories?page=${page}&pageSize=${pageSize}`),
       );
@@ -72,7 +58,6 @@ export function useProducts() {
   const stockQuery = useQuery<StockLevel[]>({
     queryKey: queryKeys.stock,
     queryFn: async () => {
-      if (isMockStock) return listTempStockLevels();
       const dtos = await fetchAllPages<BackendStockItemDTO>((page, pageSize) =>
         apiClient.get(`/stock?page=${page}&pageSize=${pageSize}`),
       );
@@ -92,7 +77,6 @@ export function useProducts() {
 
   const addMutation = useMutation({
     mutationFn: async (values: ProductFormValues) => {
-      if (isMockProducts) return createTempProduct(values);
       const dto = await apiClient.post<BackendProductDTO>(
         "/products",
         toCreateProductPayload(values),
@@ -111,7 +95,6 @@ export function useProducts() {
       id: string;
       values: ProductFormValues;
     }) => {
-      if (isMockProducts) return updateTempProduct(id, values);
       const dto = await apiClient.patch<BackendProductDTO>(
         `/products/${id}`,
         toUpdateProductPayload(values),
@@ -124,7 +107,6 @@ export function useProducts() {
 
   const deactivateMutation = useMutation({
     mutationFn: async (id: string) => {
-      if (isMockProducts) return deleteTempProduct(id);
       await apiClient.post(`/products/${id}/deactivate`);
     },
     onSuccess: invalidateProductRelated,
@@ -132,7 +114,6 @@ export function useProducts() {
 
   const addCategoryMutation = useMutation({
     mutationFn: async (name: string) => {
-      if (isMockProducts) return createTempCategory(name);
       const dto = await apiClient.post<BackendCategoryDTO>(
         "/categories",
         { name: name.trim() },

@@ -1,10 +1,9 @@
 import { renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
-import { makeBranch } from "../../helpers/factories";
-import { resetTempStore, seedActiveBusiness } from "../../helpers/temp-store";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 
 function createWrapper() {
   const client = new QueryClient({
@@ -18,20 +17,22 @@ function createWrapper() {
 }
 
 describe("useBranches mode rules", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("returns single mode when only one active location exists (ignoring deactivated ones)", async () => {
-    const { business, session } = await seedActiveBusiness();
-    const deactivated = {
-      ...makeBranch({ id: "loc-off", name: "Closed Depot", isActive: false }),
-      businessId: business.id,
-    };
-    const db = (await import("@/lib/temp-store/storage")).readTempDatabase();
-    resetTempStore(
-      {
-        ...db,
-        locations: [...db.locations, deactivated],
-      },
-      session,
-    );
+    const state = createFakeApiState();
+    state.locations.push({
+      id: "loc-off",
+      name: "Closed Depot",
+      type: "DEPOT",
+      address: null,
+      phone: null,
+      isActive: false,
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    installFakeApi(state);
 
     const { result } = renderHook(() => useBranches(), {
       wrapper: createWrapper(),
@@ -44,7 +45,17 @@ describe("useBranches mode rules", () => {
   });
 
   it("returns multi mode when two or more active locations exist", async () => {
-    await seedActiveBusiness({ extraBranchName: "Bole Depot" });
+    const state = createFakeApiState();
+    state.locations.push({
+      id: "loc-bole",
+      name: "Bole Depot",
+      type: "DEPOT",
+      address: null,
+      phone: null,
+      isActive: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    installFakeApi(state);
 
     const { result } = renderHook(() => useBranches(), {
       wrapper: createWrapper(),
@@ -56,4 +67,3 @@ describe("useBranches mode rules", () => {
     expect(result.current.canChooseBranch).toBe(true);
   });
 });
-

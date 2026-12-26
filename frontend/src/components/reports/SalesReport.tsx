@@ -15,10 +15,7 @@ import { ErrorState } from "@/components/feedback/ErrorState";
 import { toCents } from "@/components/orders/cents";
 import {
   downloadBackendCsv,
-  downloadCsv,
-  formatCsvMoney,
 } from "@/components/reports/csv";
-import { useMockArea } from "@/lib/api/flags";
 import {
   getPresetRange,
   ReportToolbar,
@@ -93,7 +90,6 @@ export function SalesReport({
   onFiltersChange,
 }: SalesReportProps) {
   const isClient = useIsClient();
-  const isMockReports = useMockArea("REPORTS");
   const [dateRange, setDateRange] = useState<ReportDateRange>(() =>
     getPresetRange("30d"),
   );
@@ -153,42 +149,12 @@ export function SalesReport({
 
   async function handleExportCsv() {
     if (!data) return;
-    if (!isMockReports) {
-      const params = new URLSearchParams();
-      if (dateRange.from) params.set("from", dateRange.from);
-      if (dateRange.to) params.set("to", dateRange.to);
-      await downloadBackendCsv(
-        `/reports/sales.csv?${params.toString()}`,
-        `sales-report-${dateRange.from}-to-${dateRange.to}.csv`,
-      );
-      return;
-    }
-    const headers = isMultiBranch
-      ? ["Rank", "Product", "SKU", "Branch", "Units", "Revenue (ETB)", "Share (%)"]
-      : ["Rank", "Product", "SKU", "Units", "Revenue (ETB)", "Share (%)"];
-    downloadCsv(
+    const params = new URLSearchParams();
+    if (dateRange.from) params.set("from", dateRange.from);
+    if (dateRange.to) params.set("to", dateRange.to);
+    await downloadBackendCsv(
+      `/reports/sales.csv?${params.toString()}`,
       `sales-report-${dateRange.from}-to-${dateRange.to}.csv`,
-      headers,
-      rankedProducts.map((row) =>
-        isMultiBranch
-          ? [
-              row.rank,
-              row.name,
-              row.sku,
-              branchName ?? "",
-              row.units,
-              formatCsvMoney(row.revenue),
-              row.share,
-            ]
-          : [
-              row.rank,
-              row.name,
-              row.sku,
-              row.units,
-              formatCsvMoney(row.revenue),
-              row.share,
-            ],
-      ),
     );
   }
 

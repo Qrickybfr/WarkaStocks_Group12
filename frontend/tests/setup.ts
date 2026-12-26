@@ -2,16 +2,6 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
-process.env.NEXT_PUBLIC_USE_MOCK_PRODUCTS = "true";
-process.env.NEXT_PUBLIC_USE_MOCK_STOCK = "true";
-process.env.NEXT_PUBLIC_USE_MOCK_ORDERS = "true";
-process.env.NEXT_PUBLIC_USE_MOCK_CUSTOMERS = "true";
-process.env.NEXT_PUBLIC_USE_MOCK_PURCHASES = "true";
-process.env.NEXT_PUBLIC_USE_MOCK_SETTINGS = "true";
-process.env.NEXT_PUBLIC_USE_MOCK_REPORTS = "true";
-process.env.NEXT_PUBLIC_USE_MOCK_ADMIN = "true";
-process.env.NEXT_PUBLIC_USE_MOCK_CHAT = "true";
-
 export const mockRouter = {
   push: vi.fn(),
   replace: vi.fn(),

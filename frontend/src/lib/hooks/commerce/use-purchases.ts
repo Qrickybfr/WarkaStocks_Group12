@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, idempotencyKey as newIdempotencyKey } from "@/lib/api/client";
-import { useMockArea } from "@/lib/api/flags";
 import {
   mapPurchaseOrderDto,
   mapSupplierDto,
@@ -13,16 +12,11 @@ import {
 } from "@/lib/api/mappers/purchases";
 import { fetchAllPages } from "@/lib/api/pagination";
 import { queryKeys } from "@/lib/query-keys";
-import {
-  cancelTempPurchaseOrder,
-  createTempPurchaseOrder,
-  createTempSupplier,
-  listTempPurchaseOrders,
-  listTempSuppliers,
-  receiveTempPurchaseOrder,
-  type CreatePurchaseOrderInput,
-} from "@/lib/temp-store/store-api";
-import type { PurchaseOrder, Supplier } from "@/types/commerce";
+import type {
+  CreatePurchaseOrderInput,
+  PurchaseOrder,
+  Supplier,
+} from "@/types/commerce";
 
 export interface ReceivePurchaseOrderInput {
   id: string;
@@ -32,12 +26,9 @@ export interface ReceivePurchaseOrderInput {
 }
 
 export function usePurchaseOrders() {
-  const isMockPurchases = useMockArea("PURCHASES");
-
   return useQuery<PurchaseOrder[]>({
     queryKey: queryKeys.purchases,
     queryFn: async () => {
-      if (isMockPurchases) return listTempPurchaseOrders();
       const dtos = await fetchAllPages<BackendPurchaseOrderDTO>(
         (page, pageSize) =>
           apiClient.get(`/purchase-orders?page=${page}&pageSize=${pageSize}`),
@@ -50,7 +41,6 @@ export function usePurchaseOrders() {
 }
 
 export function useSuppliers(options?: { enabled?: boolean; q?: string }) {
-  const isMockPurchases = useMockArea("PURCHASES");
   const enabled = options?.enabled ?? true;
   const trimmedQ = options?.q?.trim() ?? "";
 
@@ -60,12 +50,6 @@ export function useSuppliers(options?: { enabled?: boolean; q?: string }) {
       : queryKeys.suppliers,
     enabled,
     queryFn: async () => {
-      if (isMockPurchases) {
-        const list = await listTempSuppliers();
-        if (!trimmedQ) return list;
-        const lower = trimmedQ.toLowerCase();
-        return list.filter((s) => s.name.toLowerCase().includes(lower));
-      }
       const dtos = await fetchAllPages<BackendSupplierDTO>((page, pageSize) => {
         const params = new URLSearchParams({
           page: String(page),
@@ -81,7 +65,6 @@ export function useSuppliers(options?: { enabled?: boolean; q?: string }) {
 
 export function useCreateSupplier() {
   const queryClient = useQueryClient();
-  const isMockPurchases = useMockArea("PURCHASES");
 
   return useMutation({
     mutationFn: async (input: {
@@ -89,7 +72,6 @@ export function useCreateSupplier() {
       phone?: string;
       leadTimeDays: number;
     }) => {
-      if (isMockPurchases) return createTempSupplier(input);
       const dto = await apiClient.post<BackendSupplierDTO>(
         "/suppliers",
         toCreateSupplierPayload(input),
@@ -105,11 +87,9 @@ export function useCreateSupplier() {
 
 export function useCreatePurchaseOrder() {
   const queryClient = useQueryClient();
-  const isMockPurchases = useMockArea("PURCHASES");
 
   return useMutation({
     mutationFn: async (payload: CreatePurchaseOrderInput) => {
-      if (isMockPurchases) return createTempPurchaseOrder(payload);
       if (!payload.supplierId) {
         throw new Error("Supplier ID is required.");
       }
@@ -147,16 +127,9 @@ export function useCreatePurchaseOrder() {
 
 export function useIssuePurchaseOrder() {
   const queryClient = useQueryClient();
-  const isMockPurchases = useMockArea("PURCHASES");
 
   return useMutation({
     mutationFn: async (id: string) => {
-      if (isMockPurchases) {
-        const list = await listTempPurchaseOrders();
-        const found = list.find((po) => po.id === id);
-        if (!found) throw new Error("Purchase order not found.");
-        return found;
-      }
       const dto = await apiClient.post<BackendPurchaseOrderDTO>(
         `/purchase-orders/${id}/issue`,
         undefined,
@@ -175,11 +148,9 @@ export function useIssuePurchaseOrder() {
 
 export function useCancelPurchaseOrder() {
   const queryClient = useQueryClient();
-  const isMockPurchases = useMockArea("PURCHASES");
 
   return useMutation({
     mutationFn: async (id: string) => {
-      if (isMockPurchases) return cancelTempPurchaseOrder(id);
       const dto = await apiClient.post<BackendPurchaseOrderDTO>(
         `/purchase-orders/${id}/cancel`,
         undefined,
@@ -199,15 +170,9 @@ export function useCancelPurchaseOrder() {
 
 export function useReceivePurchaseOrder() {
   const queryClient = useQueryClient();
-  const isMockPurchases = useMockArea("PURCHASES");
 
   return useMutation({
     mutationFn: async (input: ReceivePurchaseOrderInput) => {
-      if (isMockPurchases) {
-        return receiveTempPurchaseOrder(input.id, {
-          idempotencyKey: input.idempotencyKey,
-        });
-      }
       const dto = await apiClient.post<BackendPurchaseOrderDTO>(
         `/purchase-orders/${input.id}/receive`,
         {

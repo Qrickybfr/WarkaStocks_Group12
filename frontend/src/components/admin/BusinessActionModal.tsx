@@ -1,6 +1,6 @@
 import { Ban, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { BusinessApplicationRecord } from "@/lib/business-applications-store";
+import type { BusinessApplicationRecord } from "@/types/admin";
 import { cn } from "@/lib/utils";
 
 export type BusinessActionType = "suspend" | "reactivate";

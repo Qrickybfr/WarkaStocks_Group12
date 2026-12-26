@@ -1,14 +1,20 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StaffManagement } from "@/components/settings/StaffManagement";
 import { InventorySettings } from "@/components/settings/InventorySettings";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Settings integration flow", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("creates staff, displays 8-digit temporary password once with copy, and resets password", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
     const user = userEvent.setup();
     const writeText = vi
       .spyOn(navigator.clipboard, "writeText")
@@ -53,7 +59,8 @@ describe("Settings integration flow", () => {
   });
 
   it("saves stock defaults in InventorySettings", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
     const user = userEvent.setup();
 
     renderWithProviders(<InventorySettings />);
@@ -68,4 +75,3 @@ describe("Settings integration flow", () => {
     ).toBeInTheDocument();
   });
 });
-

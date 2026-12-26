@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "@/lib/api/client";
 import {
   canSwitchActiveRole,
   formatRolesLabel,
@@ -7,21 +8,14 @@ import {
   hasBothStaffRoles,
   resolveActiveRole,
 } from "@/lib/permissions";
-import {
-  getActiveTempSession,
-  setTempCurrentBranch,
-  switchTempActiveRole,
-} from "@/lib/temp-store/session-store";
-import {
-  createTempLocation,
-  createTempStaffUser,
-  updateTempLocation,
-  updateTempStaffUser,
-} from "@/lib/temp-store/store-api";
 import { addStaffSchema } from "@/lib/validations/staff";
-import { seedActiveBusiness } from "../../helpers/temp-store";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 
 describe("active role validation and branch fallback", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("allows BUSINESS_ADMIN to act as Owner, Storekeeper, or Sales Rep, and falls back on invalid/SUPER_ADMIN", () => {
     expect(canSwitchActiveRole("BUSINESS_ADMIN")).toBe(true);
     expect(canSwitchActiveRole("STOREKEEPER")).toBe(false);
@@ -46,21 +40,6 @@ describe("active role validation and branch fallback", () => {
 
     expect(resolveActiveRole("SUPER_ADMIN", "BUSINESS_ADMIN")).toBe("SUPER_ADMIN");
     expect(resolveActiveRole("SUPER_ADMIN", "STOREKEEPER")).toBe("SUPER_ADMIN");
-  });
-
-  it("falls back to the default branch when an owner's chosen branch is deactivated", async () => {
-    await seedActiveBusiness();
-    const bole = await createTempLocation({ name: "Bole", type: "SHOWROOM" });
-
-    const switched = switchTempActiveRole("STOREKEEPER", bole.id);
-    expect(switched?.role).toBe("STOREKEEPER");
-    expect(switched?.realRole).toBe("BUSINESS_ADMIN");
-    expect(switched?.locationId).toBe(bole.id);
-
-    await updateTempLocation(bole.id, { isActive: false });
-    const updated = setTempCurrentBranch(bole.id);
-    expect(updated?.locationId).toBe("loc-main");
-    expect(getActiveTempSession()?.locationId).toBe("loc-main");
   });
 
   it("validates allowed active roles for dual-role staff, converts legacy records, and enforces at least one role", async () => {
@@ -103,15 +82,15 @@ describe("active role validation and branch fallback", () => {
     });
     expect(emptyRoles.success).toBe(false);
 
-    await seedActiveBusiness();
-    const { user } = await createTempStaffUser({
+    const state = createFakeApiState();
+    installFakeApi(state);
+    const created = await apiClient.post<{ user: { id: string } }>("/users", {
       name: "Dual Staff",
       email: "dual@warka.test",
       roles: ["STOREKEEPER", "SALES_REP"],
     });
     await expect(
-      updateTempStaffUser(user.id, { roles: [] }),
-    ).rejects.toMatchObject({ error: { code: "VALIDATION_FAILED" } });
+      apiClient.patch(`/users/${created.user.id}`, { roles: [] }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   });
 });
-

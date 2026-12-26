@@ -1,13 +1,17 @@
 import { screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StockPage } from "@/components/stock/StockPage";
-import { createTempLocation } from "@/lib/temp-store/store-api";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Single vs Multi branch UI visibility", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("hides branch filter and Transfer button in single-branch mode and reveals them in multi-branch mode", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
 
     const { unmount } = renderWithProviders(<StockPage role="STOREKEEPER" />, {
       withStockProvider: true,
@@ -25,9 +29,14 @@ describe("Single vs Multi branch UI visibility", () => {
     unmount();
 
     // Add second branch -> switches to multi-branch mode
-    await createTempLocation({
+    state.locations.push({
+      id: "loc-adama",
       name: "Adama Depot",
       type: "DEPOT",
+      address: null,
+      phone: null,
+      isActive: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
     });
 
     renderWithProviders(<StockPage role="STOREKEEPER" />, {
@@ -42,4 +51,3 @@ describe("Single vs Multi branch UI visibility", () => {
     ).toBeInTheDocument();
   });
 });
-

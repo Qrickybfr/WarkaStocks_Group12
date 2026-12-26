@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
 import { formatMoney } from "@/lib/formatters";
-import type { CreatePurchaseOrderInput } from "@/lib/temp-store/store-api";
+import type { CreatePurchaseOrderInput } from "@/types/commerce";
 import type { Supplier } from "@/types/commerce";
 import type { Category, Product } from "@/types/inventory";
 import type { Location } from "@/types/platform";

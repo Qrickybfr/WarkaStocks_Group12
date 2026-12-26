@@ -11,11 +11,9 @@ import { renderWithProviders } from "../../helpers/render";
 const STORAGE_KEY = "warka_public_chat_thread_v1";
 
 describe("S7 Public Contact Chat", () => {
-  const prevMockChat = process.env.NEXT_PUBLIC_USE_MOCK_CHAT;
   let store: Record<string, string> = {};
 
   beforeEach(() => {
-    process.env.NEXT_PUBLIC_USE_MOCK_CHAT = "false";
     store = {};
     Object.defineProperty(window, "localStorage", {
       configurable: true,
@@ -37,11 +35,6 @@ describe("S7 Public Contact Chat", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     store = {};
-    if (prevMockChat === undefined) {
-      delete process.env.NEXT_PUBLIC_USE_MOCK_CHAT;
-    } else {
-      process.env.NEXT_PUBLIC_USE_MOCK_CHAT = prevMockChat;
-    }
   });
 
   it("handles invalid JSON in localStorage safely", () => {

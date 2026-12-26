@@ -1,7 +1,7 @@
 import type { BusinessReportData } from "@/components/reports/buildBusinessReport";
 import type { SalesReportData } from "@/components/reports/SalesReport";
 import type { StockReportData } from "@/components/reports/StockReport";
-import type { OwnerDashboardData } from "@/lib/temp-store/store-api";
+import type { OwnerDashboardData } from "@/types/reports";
 
 export function mapDashboardSummaryDto(
   dto: Partial<OwnerDashboardData>,

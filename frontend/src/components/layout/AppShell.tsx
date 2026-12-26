@@ -2,10 +2,6 @@
 
 import { useState } from "react";
 import { OfflineTransactionGuard } from "@/components/feedback/OfflineTransactionGuard";
-import {
-  getActiveTempSession,
-  syncRealSessionToTempBridge,
-} from "@/lib/temp-store/session-store";
 import type { BusinessStatus, Role } from "@/types/platform";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
@@ -32,26 +28,6 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-
-  if (
-    typeof window !== "undefined" &&
-    process.env.NEXT_PUBLIC_API_URL?.trim() &&
-    businessId &&
-    !getActiveTempSession()
-  ) {
-    syncRealSessionToTempBridge({
-      role,
-      realRole: realRole ?? role,
-      realRoles,
-      userName: userName ?? undefined,
-      locationId: locationId ?? null,
-      business: {
-        id: businessId,
-        name: businessName ?? "",
-        status: businessStatus ?? "ACTIVE",
-      },
-    });
-  }
 
   return (
     <div className="min-h-screen bg-background">

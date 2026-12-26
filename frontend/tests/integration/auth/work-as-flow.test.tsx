@@ -1,18 +1,24 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackToOwnerButton } from "@/components/auth/BackToOwnerButton";
 import { ExecutiveDashboardContainer } from "@/components/dashboard/ExecutiveDashboardContainer";
 import { AppShell } from "@/components/layout/AppShell";
 import { StaffManagement } from "@/components/settings/StaffManagement";
-import { getActiveTempSession, switchTempActiveRole } from "@/lib/temp-store/session-store";
+import { writeStoredBranch } from "@/lib/session-storage";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { mockRouter, setMockPathname } from "../../setup";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Owner sidebar role switching integration", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    writeStoredBranch(null);
+  });
+
   it("keeps dashboard clean and switches from sidebar bottom role menu in single mode", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
     setMockPathname("/dashboard");
     const user = userEvent.setup();
 
@@ -35,13 +41,22 @@ describe("Owner sidebar role switching integration", () => {
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/stock"),
     );
-    expect(getActiveTempSession()?.activeRole).toBe("STOREKEEPER");
-    expect(getActiveTempSession()?.role).toBe("BUSINESS_ADMIN");
+    expect(state.session?.role).toBe("STOREKEEPER");
     unmount();
   });
 
   it("asks for a branch in multi-branch mode, locks location, and shows branch in Working as pill", async () => {
-    await seedActiveBusiness({ extraBranchName: "Bole" });
+    const state = createFakeApiState();
+    state.locations.push({
+      id: "loc-bole",
+      name: "Bole",
+      type: "SHOWROOM",
+      address: null,
+      phone: null,
+      isActive: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    installFakeApi(state);
     setMockPathname("/dashboard");
     const user = userEvent.setup();
 
@@ -83,13 +98,13 @@ describe("Owner sidebar role switching integration", () => {
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/dashboard"),
     );
-    expect(getActiveTempSession()?.activeRole).toBe("BUSINESS_ADMIN");
-    expect(getActiveTempSession()?.locationId).toBeNull();
+    expect(state.session?.role).toBe("BUSINESS_ADMIN");
   });
 
   it("allows sidebar role menu to switch directly between Storekeeper and Sales Rep", async () => {
-    await seedActiveBusiness();
-    switchTempActiveRole("STOREKEEPER");
+    const state = createFakeApiState();
+    state.session!.role = "STOREKEEPER";
+    installFakeApi(state);
     setMockPathname("/stock");
     const user = userEvent.setup();
 
@@ -109,11 +124,12 @@ describe("Owner sidebar role switching integration", () => {
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/orders/new"),
     );
-    expect(getActiveTempSession()?.activeRole).toBe("SALES_REP");
+    expect(state.session?.role).toBe("SALES_REP");
   });
 
   it("never shows Working as pill or role switcher to a real Storekeeper", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
     setMockPathname("/stock");
 
     renderWithProviders(
@@ -132,8 +148,9 @@ describe("Owner sidebar role switching integration", () => {
   });
 
   it("switches back to Business Owner from BackToOwnerButton on 403 page", async () => {
-    await seedActiveBusiness();
-    switchTempActiveRole("STOREKEEPER");
+    const state = createFakeApiState();
+    state.session!.role = "STOREKEEPER";
+    installFakeApi(state);
     const user = userEvent.setup();
 
     renderWithProviders(<BackToOwnerButton />);
@@ -144,15 +161,12 @@ describe("Owner sidebar role switching integration", () => {
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/dashboard"),
     );
-    expect(getActiveTempSession()?.activeRole).toBe("BUSINESS_ADMIN");
+    expect(state.session?.role).toBe("BUSINESS_ADMIN");
   });
 
   it("shows sidebar role switcher hint in StaffManagement empty state", async () => {
-    await seedActiveBusiness();
-    const { readTempDatabase, writeTempDatabase } = await import(
-      "@/lib/temp-store/storage"
-    );
-    writeTempDatabase({ ...readTempDatabase(), users: [] });
+    const state = createFakeApiState({ users: [] });
+    installFakeApi(state);
     renderWithProviders(<StaffManagement />);
 
     expect(

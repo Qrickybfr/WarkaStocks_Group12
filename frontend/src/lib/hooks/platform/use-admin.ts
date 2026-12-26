@@ -12,20 +12,14 @@ import {
   rejectPasswordResetRequestApi,
   transitionAdminBusiness,
 } from "@/lib/api/admin";
-import { useMockArea } from "@/lib/api/flags";
 import type {
   AdminChatThreadDetail,
   AdminChatThreadSummary,
   AdminDashboardData,
   AdminPasswordResetRecord,
 } from "@/lib/api/mappers/admin";
-import type { ApprovalQueueStatus } from "@/lib/business-applications-store";
+import type { ApprovalQueueStatus } from "@/types/admin";
 import { queryKeys } from "@/lib/query-keys";
-import {
-  getTempAdminDashboard,
-  listTempApplications,
-  updateTempBusinessApproval,
-} from "@/lib/temp-store/store-api";
 
 export type BusinessTransitionAction =
   | "approve"
@@ -33,57 +27,28 @@ export type BusinessTransitionAction =
   | "suspend"
   | "reactivate";
 
-function actionToMockStatus(
-  action: BusinessTransitionAction,
-): ApprovalQueueStatus {
-  switch (action) {
-    case "approve":
-    case "reactivate":
-      return "APPROVED";
-    case "reject":
-      return "REJECTED";
-    case "suspend":
-      return "SUSPENDED";
-  }
-}
-
 export function useAdminDashboard() {
-  const isMockAdmin = useMockArea("ADMIN");
   return useQuery<AdminDashboardData>({
     queryKey: queryKeys.adminDashboard,
-    queryFn: async () => {
-      if (isMockAdmin) {
-        const mock = await getTempAdminDashboard();
-        return {
-          ...mock,
-          registrationsByDay: [],
-        };
-      }
-      return fetchAdminDashboard();
-    },
+    queryFn: () => fetchAdminDashboard(),
   });
 }
 
 export function useAdminApplications() {
-  const isMockAdmin = useMockArea("ADMIN");
   return useQuery({
     queryKey: queryKeys.adminApprovals,
-    queryFn: () =>
-      isMockAdmin ? listTempApplications() : fetchAllAdminBusinesses(),
+    queryFn: () => fetchAllAdminBusinesses(),
   });
 }
 
 export function useAdminBusinesses() {
-  const isMockAdmin = useMockArea("ADMIN");
   return useQuery({
     queryKey: queryKeys.adminBusinesses,
-    queryFn: () =>
-      isMockAdmin ? listTempApplications() : fetchAllAdminBusinesses(),
+    queryFn: () => fetchAllAdminBusinesses(),
   });
 }
 
 export function useUpdateBusinessApproval() {
-  const isMockAdmin = useMockArea("ADMIN");
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
@@ -95,11 +60,6 @@ export function useUpdateBusinessApproval() {
       action?: BusinessTransitionAction;
       status?: ApprovalQueueStatus;
     }) => {
-      if (isMockAdmin) {
-        const targetStatus =
-          status ?? (action ? actionToMockStatus(action) : "APPROVED");
-        return updateTempBusinessApproval(id, targetStatus);
-      }
       const resolvedAction: BusinessTransitionAction =
         action ??
         (status === "REJECTED"
@@ -120,11 +80,9 @@ export function useUpdateBusinessApproval() {
 }
 
 export function useAdminPasswordResets() {
-  const isMockAdmin = useMockArea("ADMIN");
   return useQuery<AdminPasswordResetRecord[]>({
     queryKey: queryKeys.adminPasswordResets,
     queryFn: () => fetchAllPasswordResetRequests(),
-    enabled: !isMockAdmin,
   });
 }
 
@@ -154,11 +112,9 @@ export function useRejectPasswordReset() {
 }
 
 export function useAdminChatThreads(refetchInterval: number | false = false) {
-  const isMockAdmin = useMockArea("ADMIN");
   return useQuery<AdminChatThreadSummary[]>({
     queryKey: queryKeys.adminMessages,
     queryFn: () => fetchAllAdminChatThreads(),
-    enabled: !isMockAdmin,
     refetchInterval,
   });
 }
@@ -167,11 +123,10 @@ export function useAdminChatThread(
   id: string | null,
   refetchInterval: number | false = false,
 ) {
-  const isMockAdmin = useMockArea("ADMIN");
   return useQuery<AdminChatThreadDetail>({
     queryKey: queryKeys.adminMessageThread(id ?? ""),
     queryFn: () => fetchAdminChatThread(id!),
-    enabled: !isMockAdmin && Boolean(id),
+    enabled: Boolean(id),
     refetchInterval,
   });
 }

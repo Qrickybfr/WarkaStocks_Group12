@@ -1,6 +1,8 @@
 export type QueryFilters = Record<string, string | number | boolean | null | undefined>;
 
 export const queryKeys = {
+  session: ["session"] as const,
+
   // Inventory & catalog (Kebron)
   products: ["products"] as const,
   productsList: (filters?: QueryFilters) => ["products", "list", filters ?? {}] as const,

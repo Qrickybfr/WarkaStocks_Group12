@@ -14,26 +14,16 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getErrorMessage } from "@/lib/errors";
-import { useMockArea } from "@/lib/api/flags";
 import type { AdminPasswordResetRecord } from "@/lib/api/mappers/admin";
 import {
   useAdminPasswordResets,
   useApprovePasswordReset,
   useRejectPasswordReset,
 } from "@/lib/hooks/platform/use-admin";
-import {
-  approveOwnerResetRequest,
-  generateOwnerTempPasswordForRequest,
-  getServerResetRequestsSnapshot,
-  loadResetRequests,
-  rejectOwnerResetRequest,
-  subscribeMockAuthStore,
-} from "@/lib/mock-auth-store";
-import type { PasswordResetRequest } from "@/types/platform";
 import { cn } from "@/lib/utils";
 
 type UnifiedResetStatus =
@@ -116,33 +106,14 @@ function toUnifiedFromApi(
   };
 }
 
-function toUnifiedFromMock(record: PasswordResetRequest): UnifiedResetRequest {
-  return {
-    id: record.id,
-    requestCode: record.requestCode,
-    businessName: record.businessName,
-    ownerName: record.ownerName,
-    ownerEmail: record.ownerEmail,
-    requestedAt: record.requestedAt,
-    status: record.status,
-    note: record.note,
-  };
-}
-
 export function PasswordResetRequestsPanel() {
-  const isMockAdmin = useMockArea("ADMIN");
-  const mockRequests = useSyncExternalStore(
-    subscribeMockAuthStore,
-    loadResetRequests,
-    getServerResetRequestsSnapshot,
-  );
   const resetsQuery = useAdminPasswordResets();
   const approveMutation = useApprovePasswordReset();
   const rejectMutation = useRejectPasswordReset();
 
-  const requests: UnifiedResetRequest[] = isMockAdmin
-    ? mockRequests.map(toUnifiedFromMock)
-    : (resetsQuery.data ?? []).map(toUnifiedFromApi);
+  const requests: UnifiedResetRequest[] = (resetsQuery.data ?? []).map(
+    toUnifiedFromApi,
+  );
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
@@ -201,32 +172,6 @@ export function PasswordResetRequestsPanel() {
 
   async function handleConfirmApprove() {
     if (!selectedRequest || isMutating) return;
-    if (isMockAdmin) {
-      try {
-        approveOwnerResetRequest(selectedRequest.id);
-        const result = generateOwnerTempPasswordForRequest(selectedRequest.id);
-        setSelectedRequest(toUnifiedFromMock(result.request));
-        setGeneratedCredential({
-          requestId: result.request.id,
-          tempPassword: result.tempPassword,
-          expiresAt: result.expiresAt,
-        });
-        setConfirmMode(null);
-        setShowTempPassword(true);
-        setCopied(false);
-        setFeedback({
-          tone: "success",
-          message: `Temporary password generated for ${result.request.businessName} (expires in 24 hours). Deliver it securely from the review dialog.`,
-        });
-      } catch (err) {
-        setFeedback({
-          tone: "error",
-          message: getErrorMessage(err),
-        });
-      }
-      return;
-    }
-
     try {
       const result = await approveMutation.mutateAsync(selectedRequest.id);
       setSelectedRequest(toUnifiedFromApi(result.request));
@@ -253,26 +198,6 @@ export function PasswordResetRequestsPanel() {
 
   async function handleConfirmReject() {
     if (!selectedRequest || isMutating) return;
-    if (isMockAdmin) {
-      try {
-        const updated = rejectOwnerResetRequest(selectedRequest.id);
-        setSelectedRequest(toUnifiedFromMock(updated));
-        setConfirmMode(null);
-        setRejectNote("");
-        setGeneratedCredential(null);
-        setFeedback({
-          tone: "success",
-          message: `Reset request ${updated.requestCode} for ${updated.businessName} has been rejected.`,
-        });
-      } catch (err) {
-        setFeedback({
-          tone: "error",
-          message: getErrorMessage(err),
-        });
-      }
-      return;
-    }
-
     try {
       const updated = await rejectMutation.mutateAsync({
         id: selectedRequest.id,
@@ -386,7 +311,7 @@ export function PasswordResetRequestsPanel() {
           </div>
         </div>
 
-        {!isMockAdmin && resetsQuery.isLoading ? (
+        {resetsQuery.isLoading ? (
           <div className="space-y-3 p-6">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div
@@ -395,7 +320,7 @@ export function PasswordResetRequestsPanel() {
               />
             ))}
           </div>
-        ) : !isMockAdmin && resetsQuery.isError ? (
+        ) : resetsQuery.isError ? (
           <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
             <AlertTriangle className="size-7 text-danger" />
             <p className="mt-3 text-sm font-semibold text-[#101828]">

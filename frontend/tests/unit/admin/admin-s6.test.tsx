@@ -16,26 +16,8 @@ import {
 import { renderWithProviders } from "../../helpers/render";
 
 describe("S6 Super Admin API & components", () => {
-  const prevMockAdmin = process.env.NEXT_PUBLIC_USE_MOCK_ADMIN;
-  const prevMockStock = process.env.NEXT_PUBLIC_USE_MOCK_STOCK;
-
-  beforeEach(() => {
-    process.env.NEXT_PUBLIC_USE_MOCK_ADMIN = "false";
-    process.env.NEXT_PUBLIC_USE_MOCK_STOCK = "false";
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
-    if (prevMockAdmin === undefined) {
-      delete process.env.NEXT_PUBLIC_USE_MOCK_ADMIN;
-    } else {
-      process.env.NEXT_PUBLIC_USE_MOCK_ADMIN = prevMockAdmin;
-    }
-    if (prevMockStock === undefined) {
-      delete process.env.NEXT_PUBLIC_USE_MOCK_STOCK;
-    } else {
-      process.env.NEXT_PUBLIC_USE_MOCK_STOCK = prevMockStock;
-    }
   });
 
   it("maps backend business statuses and trade license URLs", () => {

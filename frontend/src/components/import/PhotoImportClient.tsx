@@ -63,11 +63,16 @@ export function PhotoImportClient() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="font-serif text-3xl font-bold tracking-tight text-foreground">
-          Import stock from a photo
-        </h1>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="font-serif text-3xl font-bold tracking-tight text-foreground">
+            Import stock from a photo
+          </h1>
+          <span className="inline-flex items-center rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-semibold text-warning">
+            Coming soon
+          </span>
+        </div>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          Take a photo of a stock record and review the result before saving.
+          AI photo extraction is coming soon. You can still enter stock rows manually below.
         </p>
       </div>
 

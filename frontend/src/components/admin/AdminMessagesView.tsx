@@ -6,17 +6,10 @@ import {
   RotateCcw,
   Send,
 } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  appendAdminReply,
-  getServerChatThreadsSnapshot,
-  loadChatThreads,
-  subscribeChatThreads,
-} from "@/lib/admin-chat-store";
 import { getErrorMessage } from "@/lib/errors";
-import { useMockArea } from "@/lib/api/flags";
 import {
   useAdminChatThread,
   useAdminChatThreads,
@@ -58,32 +51,16 @@ function usePageVisibility(): boolean {
 }
 
 export function AdminMessagesView() {
-  const isMockAdmin = useMockArea("ADMIN");
   const isTabVisible = usePageVisibility();
-  const pollInterval = !isMockAdmin && isTabVisible ? POLL_INTERVAL_MS : false;
+  const pollInterval = isTabVisible ? POLL_INTERVAL_MS : false;
 
-  const mockThreads = useSyncExternalStore(
-    subscribeChatThreads,
-    loadChatThreads,
-    getServerChatThreadsSnapshot,
-  );
   const threadsQuery = useAdminChatThreads(pollInterval);
 
   const [selectedId, setSelectedId] = useState<string>("");
   const [replyDraft, setReplyDraft] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
 
-  const threadSummaries = isMockAdmin
-    ? mockThreads.map((t) => ({
-        id: t.id,
-        businessName: t.businessName,
-        ownerName: t.ownerName,
-        ownerEmail: t.ownerEmail,
-        createdAt: t.messages[0]?.createdAt ?? "",
-        lastMessageAt: t.messages[t.messages.length - 1]?.createdAt ?? "",
-        lastMessage: t.messages[t.messages.length - 1] ?? null,
-      }))
-    : (threadsQuery.data ?? []);
+  const threadSummaries = threadsQuery.data ?? [];
 
   const activeThreadId =
     threadSummaries.find((t) => t.id === selectedId)?.id ??
@@ -93,9 +70,7 @@ export function AdminMessagesView() {
   const detailQuery = useAdminChatThread(activeThreadId, pollInterval);
   const sendReply = useSendAdminChatReply();
 
-  const activeMessages = isMockAdmin
-    ? (mockThreads.find((t) => t.id === activeThreadId)?.messages ?? [])
-    : (detailQuery.data?.messages ?? []);
+  const activeMessages = detailQuery.data?.messages ?? [];
 
   const activeSummary =
     threadSummaries.find((t) => t.id === activeThreadId) ?? null;
@@ -107,12 +82,6 @@ export function AdminMessagesView() {
     if (!text) return;
 
     setSendError(null);
-    if (isMockAdmin) {
-      appendAdminReply(activeThreadId, text);
-      setReplyDraft("");
-      return;
-    }
-
     try {
       await sendReply.mutateAsync({ id: activeThreadId, text });
       setReplyDraft("");
@@ -139,22 +108,20 @@ export function AdminMessagesView() {
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Conversations ({threadSummaries.length})
             </p>
-            {!isMockAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  void threadsQuery.refetch();
-                  if (activeThreadId) void detailQuery.refetch();
-                }}
-                aria-label="Refresh conversations"
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            <button
+              type="button"
+              onClick={() => {
+                void threadsQuery.refetch();
+                if (activeThreadId) void detailQuery.refetch();
+              }}
+              aria-label="Refresh conversations"
+              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <RotateCcw className="size-3.5" />
-              </button>
-            )}
+            </button>
           </div>
 
-          {!isMockAdmin && threadsQuery.isLoading ? (
+          {threadsQuery.isLoading ? (
             <div className="space-y-2 p-4">
               {Array.from({ length: 4 }).map((_, idx) => (
                 <div
@@ -163,7 +130,7 @@ export function AdminMessagesView() {
                 />
               ))}
             </div>
-          ) : !isMockAdmin && threadsQuery.isError ? (
+          ) : threadsQuery.isError ? (
             <div className="p-6 text-center">
               <AlertTriangle className="mx-auto size-6 text-danger" />
               <p className="mt-2 text-xs font-semibold text-foreground">
@@ -251,12 +218,12 @@ export function AdminMessagesView() {
               </div>
 
               <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-5">
-                {!isMockAdmin && detailQuery.isLoading ? (
+                {detailQuery.isLoading ? (
                   <div className="space-y-3">
                     <div className="h-12 w-2/3 animate-pulse rounded-2xl bg-muted/60" />
                     <div className="ml-auto h-12 w-1/2 animate-pulse rounded-2xl bg-muted/60" />
                   </div>
-                ) : !isMockAdmin && detailQuery.isError ? (
+                ) : detailQuery.isError ? (
                   <div className="flex flex-col items-center justify-center py-8 text-center">
                     <AlertTriangle className="size-6 text-danger" />
                     <p className="mt-2 text-xs font-semibold text-foreground">

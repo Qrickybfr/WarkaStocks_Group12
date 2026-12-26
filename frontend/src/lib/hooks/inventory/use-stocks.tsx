@@ -2,8 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext } from "react";
+import { fetchCurrentSession } from "@/components/auth/auth-api";
 import { apiClient, idempotencyKey as newIdempotencyKey } from "@/lib/api/client";
-import { useMockArea } from "@/lib/api/flags";
 import {
   flattenStockItems,
   mapLocationDto,
@@ -15,14 +15,6 @@ import {
 import { fetchAllPages } from "@/lib/api/pagination";
 import { getErrorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
-import { getActiveTempSession } from "@/lib/temp-store/session-store";
-import {
-  adjustTempStock,
-  listTempLocations,
-  listTempStockLevels,
-  listTempStockMovements,
-  transferTempStock,
-} from "@/lib/temp-store/store-api";
 import type { StockLevel, StockMovement } from "@/types/inventory";
 import type { Location } from "@/types/platform";
 
@@ -60,34 +52,29 @@ const StockContext = createContext<StockContextType | null>(null);
 
 export function StockProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
-  const isMockStock = useMockArea("STOCK");
 
   const sessionQuery = useQuery({
-    queryKey: ["temp-session"],
-    queryFn: () => getActiveTempSession(),
-    staleTime: 0,
+    queryKey: queryKeys.session,
+    queryFn: () => fetchCurrentSession(),
+    staleTime: 30_000,
   });
 
   const session = sessionQuery.data ?? null;
-  const isBusinessActive =
-    !session?.businessStatus || session.businessStatus === "ACTIVE";
+  const businessStatus = session?.business?.status ?? null;
+  const isBusinessActive = !businessStatus || businessStatus === "ACTIVE";
   const canReadTenantStock =
-    isMockStock ||
-    (Boolean(session?.businessId) &&
-      isBusinessActive &&
-      session?.activeRole !== "SUPER_ADMIN" &&
-      !session?.mustChangePassword);
+    Boolean(session?.business?.id) &&
+    isBusinessActive &&
+    session?.role !== "SUPER_ADMIN" &&
+    !session?.mustChangePassword;
   const canReadMovements =
-    isMockStock ||
-    (canReadTenantStock &&
-      (session?.activeRole === "BUSINESS_ADMIN" ||
-        session?.activeRole === "STOREKEEPER"));
+    canReadTenantStock &&
+    (session?.role === "BUSINESS_ADMIN" || session?.role === "STOREKEEPER");
 
   const locationsQuery = useQuery<Location[]>({
     queryKey: queryKeys.locations,
     enabled: canReadTenantStock,
     queryFn: async () => {
-      if (isMockStock) return listTempLocations();
       const dtos = await fetchAllPages<BackendLocationDTO>((page, pageSize) =>
         apiClient.get(`/locations?page=${page}&pageSize=${pageSize}`),
       );
@@ -99,7 +86,6 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
     queryKey: queryKeys.stock,
     enabled: canReadTenantStock,
     queryFn: async () => {
-      if (isMockStock) return listTempStockLevels();
       const dtos = await fetchAllPages<BackendStockItemDTO>((page, pageSize) =>
         apiClient.get(`/stock?page=${page}&pageSize=${pageSize}`),
       );
@@ -111,7 +97,6 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
     queryKey: queryKeys.stockMovements(),
     enabled: canReadMovements,
     queryFn: async () => {
-      if (isMockStock) return listTempStockMovements();
       const dtos = await fetchAllPages<BackendStockMovementDTO>(
         (page, pageSize) =>
           apiClient.get(`/stock/movements?page=${page}&pageSize=${pageSize}`),
@@ -132,7 +117,6 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
 
   const transferMutation = useMutation({
     mutationFn: async (input: TransferInput) => {
-      if (isMockStock) return transferTempStock(input);
       const { idempotencyKey, ...body } = input;
       await apiClient.post(
         "/stock/transfer",
@@ -152,7 +136,6 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
 
   const adjustMutation = useMutation({
     mutationFn: async (input: AdjustmentInput) => {
-      if (isMockStock) return adjustTempStock(input);
       const { idempotencyKey, ...body } = input;
       await apiClient.post("/stock/adjust", body, {
         headers: {

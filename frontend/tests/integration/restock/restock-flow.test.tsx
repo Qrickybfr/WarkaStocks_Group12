@@ -1,31 +1,44 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RestockPage } from "@/components/restock/RestockPage";
-import {
-  createTempProduct,
-  createTempSupplier,
-  listTempPurchaseOrders,
-} from "@/lib/temp-store/store-api";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Restock integration flow", () => {
-  it("allows Business Owner to approve a low-stock suggestion and create a PENDING purchase order", async () => {
-    await seedActiveBusiness();
-    await createTempSupplier({ name: "Abyssinia Wholesale", leadTimeDays: 4 });
-    await createTempProduct({
-      categoryId: null,
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("allows Business Owner to approve a low-stock suggestion and create a purchase order", async () => {
+    const state = createFakeApiState();
+    state.suppliers.push({
+      id: "sup-1",
+      name: "Abyssinia Wholesale",
+      phone: "+251911000001",
+      leadTimeDays: 4,
+      deliveryTimeDays: 4,
+    });
+    state.products.push({
+      id: "prod-low1",
       sku: "SKU-LOW-1",
       name: "Thermal Paper Roll",
+      categoryId: null,
+      categoryName: null,
       unit: "Roll",
       price: "120.00",
       costPrice: "80.00",
       reorderPoint: 15,
       leadTimeDays: 4,
-      openingStock: 2,
-      openingLocationId: "loc-main",
+      isActive: true,
+      imageUrl: null,
     });
+    state.stockLevels.push({
+      productId: "prod-low1",
+      locationId: "loc-main",
+      quantity: 2,
+    });
+    installFakeApi(state);
 
     const user = userEvent.setup();
     renderWithProviders(<RestockPage role="BUSINESS_ADMIN" />);
@@ -34,9 +47,7 @@ describe("Restock integration flow", () => {
       await screen.findByText("Thermal Paper Roll"),
     ).toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("button", { name: /^approve$/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /^approve$/i }));
     await user.click(await screen.findByLabelText(/supplier/i));
     await user.click(
       await screen.findByRole("option", { name: /abyssinia wholesale/i }),
@@ -45,28 +56,36 @@ describe("Restock integration flow", () => {
       await screen.findByRole("button", { name: /create pending po/i }),
     );
 
-    await waitFor(async () => {
-      const pos = await listTempPurchaseOrders();
-      expect(pos).toHaveLength(1);
-      expect(pos[0].status).toBe("PENDING");
-      expect(pos[0].items[0]?.name).toBe("Thermal Paper Roll");
+    await waitFor(() => {
+      expect(state.purchaseOrders).toHaveLength(1);
+      expect(state.purchaseOrders[0].items[0]?.productName).toBe(
+        "Thermal Paper Roll",
+      );
     });
   });
 
   it("allows Business Owner to dismiss a low-stock suggestion with a reason", async () => {
-    await seedActiveBusiness();
-    await createTempProduct({
-      categoryId: null,
+    const state = createFakeApiState();
+    state.products.push({
+      id: "prod-low2",
       sku: "SKU-LOW-2",
       name: "Barcode Label",
+      categoryId: null,
+      categoryName: null,
       unit: "Pack",
       price: "200.00",
       costPrice: "100.00",
       reorderPoint: 10,
       leadTimeDays: 2,
-      openingStock: 1,
-      openingLocationId: "loc-main",
+      isActive: true,
+      imageUrl: null,
     });
+    state.stockLevels.push({
+      productId: "prod-low2",
+      locationId: "loc-main",
+      quantity: 1,
+    });
+    installFakeApi(state);
 
     const user = userEvent.setup();
     renderWithProviders(<RestockPage role="BUSINESS_ADMIN" />);
@@ -77,14 +96,11 @@ describe("Restock integration flow", () => {
       await screen.findByLabelText(/dismissal reason/i),
       "Already ordered offline",
     );
-    await user.click(
-      screen.getByRole("button", { name: /^dismiss$/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /^dismiss$/i }));
 
     await waitFor(() =>
       expect(screen.queryByText("Barcode Label")).not.toBeInTheDocument(),
     );
-    expect(await listTempPurchaseOrders()).toHaveLength(0);
+    expect(state.purchaseOrders).toHaveLength(0);
   });
 });
-

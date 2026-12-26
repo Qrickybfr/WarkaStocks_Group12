@@ -2,12 +2,10 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { queryKeys } from "@/lib/query-keys";
+import { fetchCurrentSession } from "@/components/auth/auth-api";
 import { useLocations } from "@/lib/hooks/platform/use-settings";
-import {
-  getActiveTempSession,
-  setTempCurrentBranch,
-} from "@/lib/temp-store/session-store";
+import { queryKeys } from "@/lib/query-keys";
+import { readStoredBranch, writeStoredBranch } from "@/lib/session-storage";
 import type { Location } from "@/types/platform";
 
 export type BranchMode = "single" | "multi";
@@ -24,7 +22,6 @@ export interface UseBranchesResult {
   isLoading: boolean;
 }
 
-const TEMP_SESSION_KEY = ["temp-session"] as const;
 const emptySubscribe = () => () => {};
 
 export function useBranches(options?: { enabled?: boolean }): UseBranchesResult {
@@ -37,9 +34,9 @@ export function useBranches(options?: { enabled?: boolean }): UseBranchesResult 
   const queryClient = useQueryClient();
   const locationsQuery = useLocations({ enabled });
   const sessionQuery = useQuery({
-    queryKey: TEMP_SESSION_KEY,
-    queryFn: () => getActiveTempSession(),
-    staleTime: 0,
+    queryKey: queryKeys.session,
+    queryFn: () => fetchCurrentSession(),
+    staleTime: 30_000,
     enabled,
   });
 
@@ -60,11 +57,12 @@ export function useBranches(options?: { enabled?: boolean }): UseBranchesResult 
   const defaultBranchId = mounted ? (branches[0]?.id ?? null) : null;
 
   const session = sessionQuery.data ?? null;
-  const isOwnerAccount = session?.role === "BUSINESS_ADMIN";
+  const accountRole = session?.realRole ?? session?.role;
+  const isOwnerAccount = accountRole === "BUSINESS_ADMIN";
   const isWorkingAsStaff =
     isOwnerAccount &&
-    session?.activeRole !== undefined &&
-    session.activeRole !== "BUSINESS_ADMIN";
+    session?.role !== undefined &&
+    session.role !== "BUSINESS_ADMIN";
 
   const canChooseBranch = mode === "multi" && isOwnerAccount;
 
@@ -76,8 +74,9 @@ export function useBranches(options?: { enabled?: boolean }): UseBranchesResult 
       return defaultBranchId;
     }
 
+    const stored = readStoredBranch()?.locationId ?? null;
     if (isOwnerAccount) {
-      const candidate = session?.locationId ?? null;
+      const candidate = session?.locationId ?? stored;
       if (candidate && branches.some((b) => b.id === candidate)) {
         return candidate;
       }
@@ -101,16 +100,16 @@ export function useBranches(options?: { enabled?: boolean }): UseBranchesResult 
   const currentBranch = useMemo(
     () =>
       currentBranchId
-        ? branches.find((b) => b.id === currentBranchId) ?? null
+        ? (branches.find((b) => b.id === currentBranchId) ?? null)
         : null,
     [branches, currentBranchId],
   );
 
   const setCurrentBranch = useCallback(
     (branchId: string | null) => {
-      setTempCurrentBranch(branchId);
+      writeStoredBranch(branchId ? { userKey: null, locationId: branchId } : null);
       void Promise.all([
-        queryClient.invalidateQueries({ queryKey: TEMP_SESSION_KEY }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.session }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
         queryClient.invalidateQueries({ queryKey: queryKeys.orders }),
         queryClient.invalidateQueries({ queryKey: queryKeys.stock }),
@@ -132,4 +131,3 @@ export function useBranches(options?: { enabled?: boolean }): UseBranchesResult 
     isLoading: locationsQuery.isLoading,
   };
 }
-

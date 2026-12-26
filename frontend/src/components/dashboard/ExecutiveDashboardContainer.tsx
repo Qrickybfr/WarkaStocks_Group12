@@ -19,7 +19,7 @@ export function ExecutiveDashboardContainer({
   const { branches, mode, defaultBranchId } = useBranches();
   const [branchFilter, setBranchFilter] = useState<string | null>(null);
   const effectiveBranch = mode === "multi" ? branchFilter : null;
-  const query = useOwnerDashboard(effectiveBranch);
+  const query = useOwnerDashboard({ locationId: effectiveBranch });
 
   if (query.isLoading) {
     return <LoadingState />;

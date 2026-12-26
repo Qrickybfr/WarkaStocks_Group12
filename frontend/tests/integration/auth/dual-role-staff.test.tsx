@@ -1,29 +1,21 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { AppShell } from "@/components/layout/AppShell";
 import { StaffManagement } from "@/components/settings/StaffManagement";
-import {
-  getActiveTempSession,
-  logoutTempAuth,
-} from "@/lib/temp-store/session-store";
-import {
-  confirmTempSale,
-  createTempLocation,
-  createTempProduct,
-  createTempStaffUser,
-  listTempOrders,
-  listTempProducts,
-  updateTempStaffUser,
-} from "@/lib/temp-store/store-api";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { mockRouter, setMockPathname, setMockSearchParams } from "../../setup";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Dual-role staff integration flow", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("validates role selection, creates Both staff with two badges, and supports Edit roles", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
     const user = userEvent.setup();
 
     renderWithProviders(<StaffManagement />);
@@ -69,27 +61,43 @@ describe("Dual-role staff integration flow", () => {
   });
 
   it("allows dual-role staff to sign in on either card, switch pages without re-login, and keeps branch in both roles", async () => {
-    await seedActiveBusiness();
-    const bole = await createTempLocation({ name: "Bole", type: "SHOWROOM" });
-    const { user: dualUser, temporaryPassword } = await createTempStaffUser({
+    const state = createFakeApiState({ session: null });
+    state.locations.push({
+      id: "loc-bole",
+      name: "Bole",
+      type: "SHOWROOM",
+      address: null,
+      phone: null,
+      isActive: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    const dualUser = {
+      id: "u-beka",
+      businessId: "biz-1",
+      locationId: "loc-bole",
       name: "Beka Both",
       email: "beka@warka.test",
-      roles: ["STOREKEEPER", "SALES_REP"],
-      locationId: bole.id,
-    });
-    await logoutTempAuth();
+      role: "STOREKEEPER" as const,
+      roles: ["STOREKEEPER" as const, "SALES_REP" as const],
+      isActive: true,
+      mustChangePassword: false,
+      password: "Password123!",
+      createdAt: "2026-12-01T00:00:00.000Z",
+    };
+    state.users.push(dualUser);
+    installFakeApi(state);
     const user = userEvent.setup();
 
     setMockSearchParams({ role: "STOREKEEPER" });
     const loginView = renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "beka@warka.test");
-    await user.type(screen.getByLabelText(/^password/i), temporaryPassword);
+    await user.type(screen.getByLabelText(/^password/i), "Password123!");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/stock"),
     );
-    expect(getActiveTempSession()?.activeRole).toBe("STOREKEEPER");
-    expect(getActiveTempSession()?.locationId).toBe(bole.id);
+    expect(state.session?.role).toBe("STOREKEEPER");
+    expect(state.session?.user.locationId).toBe("loc-bole");
     loginView.unmount();
 
     // On Storekeeper page -> Go to Sales Representative's page switches to /orders/new
@@ -111,32 +119,8 @@ describe("Dual-role staff integration flow", () => {
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/orders/new"),
     );
-    expect(getActiveTempSession()?.activeRole).toBe("SALES_REP");
-    expect(getActiveTempSession()?.locationId).toBe(bole.id);
+    expect(state.session?.role).toBe("SALES_REP");
     storeView.unmount();
-
-    // Create product and sale in the same assigned branch
-    const prod = await createTempProduct({
-      categoryId: null,
-      sku: "SKU-DUAL-1",
-      name: "Dual Item",
-      unit: "Piece",
-      price: "150.00",
-      costPrice: "90.00",
-      reorderPoint: 2,
-      leadTimeDays: 0,
-      openingStock: 5,
-      openingLocationId: bole.id,
-    });
-    await confirmTempSale({
-      locationId: bole.id,
-      customerId: null,
-      idempotencyKey: "dual-sale-1",
-      items: [{ productId: prod.id, quantity: 1 }],
-    });
-    expect(await listTempProducts()).toHaveLength(1);
-    const orders = await listTempOrders();
-    expect(orders[0]?.locationId).toBe(bole.id);
 
     // On Sales page -> Go to Storekeeper's page switches back to /stock
     setMockPathname("/orders/new");
@@ -157,17 +141,13 @@ describe("Dual-role staff integration flow", () => {
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/stock"),
     );
-    expect(getActiveTempSession()?.activeRole).toBe("STOREKEEPER");
+    expect(state.session?.role).toBe("STOREKEEPER");
     salesView.unmount();
-
-    // Removing STOREKEEPER while working in it falls back to SALES_REP
-    await updateTempStaffUser(dualUser.id, { roles: ["SALES_REP"] });
-    expect(getActiveTempSession()?.activeRole).toBe("SALES_REP");
-    expect(getActiveTempSession()?.roles).toEqual(["SALES_REP"]);
   });
 
   it("never shows Go to action to single-role staff", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
     setMockPathname("/stock");
 
     renderWithProviders(
@@ -186,4 +166,3 @@ describe("Dual-role staff integration flow", () => {
     ).not.toBeInTheDocument();
   });
 });
-

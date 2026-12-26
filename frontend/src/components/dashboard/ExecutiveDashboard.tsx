@@ -1,7 +1,7 @@
 import { StatCards } from "@/components/dashboard/StatCards";
 import { WeeklyThroughputChart } from "@/components/dashboard/WeeklyThroughputChart";
 import { Select } from "@/components/ui/select";
-import type { OwnerDashboardData } from "@/lib/temp-store/store-api";
+import type { OwnerDashboardData } from "@/types/reports";
 import type { Location, Role } from "@/types/platform";
 
 export function ExecutiveDashboard({

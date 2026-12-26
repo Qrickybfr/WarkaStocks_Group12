@@ -25,7 +25,7 @@ import {
   isPendingStatus,
   type ApprovalQueueStatus,
   type BusinessApplicationRecord,
-} from "@/lib/business-applications-store";
+} from "@/types/admin";
 import { getErrorMessage } from "@/lib/errors";
 import {
   useAdminApplications,

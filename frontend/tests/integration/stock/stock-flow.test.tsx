@@ -1,40 +1,72 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdjustmentPageClient } from "@/components/stock/AdjustmentPageClient";
 import { StockPage } from "@/components/stock/StockPage";
-import {
-  createTempProduct,
-  listTempStockLevels,
-} from "@/lib/temp-store/store-api";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Stock integration flow", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("shows active products including 0-stock Out items, total across branches, and History chart tab", async () => {
-    await seedActiveBusiness({ extraBranchName: "Bole Depot" });
-    await createTempProduct({
-      categoryId: null,
-      sku: "SKU-1",
-      name: "In Stock Phone",
-      unit: "Piece",
-      price: "1000.00",
-      costPrice: "700.00",
-      reorderPoint: 5,
-      leadTimeDays: 0,
-      openingStock: 12,
-      openingLocationId: "loc-main",
+    const state = createFakeApiState();
+    state.locations.push({
+      id: "loc-bole",
+      name: "Bole Depot",
+      type: "DEPOT",
+      address: null,
+      phone: null,
+      isActive: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
     });
-    await createTempProduct({
-      categoryId: null,
-      sku: "SKU-2",
-      name: "Empty Charger",
-      unit: "Piece",
-      price: "200.00",
-      costPrice: "100.00",
-      reorderPoint: 5,
-      leadTimeDays: 0,
+    state.products.push(
+      {
+        id: "prod-1",
+        sku: "SKU-1",
+        name: "In Stock Phone",
+        categoryId: null,
+        categoryName: null,
+        unit: "Piece",
+        price: "1000.00",
+        costPrice: "700.00",
+        reorderPoint: 5,
+        leadTimeDays: 0,
+        isActive: true,
+        imageUrl: null,
+      },
+      {
+        id: "prod-2",
+        sku: "SKU-2",
+        name: "Empty Charger",
+        categoryId: null,
+        categoryName: null,
+        unit: "Piece",
+        price: "200.00",
+        costPrice: "100.00",
+        reorderPoint: 5,
+        leadTimeDays: 0,
+        isActive: true,
+        imageUrl: null,
+      },
+    );
+    state.stockLevels.push({
+      productId: "prod-1",
+      locationId: "loc-main",
+      quantity: 12,
     });
+    state.movements.push({
+      id: "mov-1",
+      productId: "prod-1",
+      locationId: "loc-main",
+      type: "OPENING_IMPORT",
+      quantity: 12,
+      note: "Opening stock",
+      createdAt: new Date().toISOString(),
+    });
+    installFakeApi(state);
 
     const user = userEvent.setup();
     renderWithProviders(<StockPage role="STOREKEEPER" />, {
@@ -46,7 +78,6 @@ describe("Stock integration flow", () => {
     expect(screen.getAllByText("OK")).not.toHaveLength(0);
     expect(screen.getAllByText("Out")).not.toHaveLength(0);
 
-    // Adjust stock link points to /stock/adjust and no Add stock button exists
     expect(
       screen.getByRole("link", { name: /adjust stock/i }),
     ).toHaveAttribute("href", "/stock/adjust");
@@ -54,33 +85,39 @@ describe("Stock integration flow", () => {
       screen.queryByRole("button", { name: /add stock/i }),
     ).not.toBeInTheDocument();
 
-    // History tab shows only the "Stock over time" chart card, no movements table
     await user.click(screen.getByRole("button", { name: /^history$/i }));
     expect(await screen.findByText("Stock over time")).toBeInTheDocument();
     expect(screen.getByText(/12 units in stock/i)).toBeInTheDocument();
   });
 
   it("rejects damage adjustment below zero in AdjustmentPageClient", async () => {
-    await seedActiveBusiness();
-    await createTempProduct({
-      categoryId: null,
+    const state = createFakeApiState();
+    state.products.push({
+      id: "prod-adj",
       sku: "SKU-ADJ",
       name: "Glass Bottle",
+      categoryId: null,
+      categoryName: null,
       unit: "Bottle",
       price: "50.00",
       costPrice: "25.00",
       reorderPoint: 2,
       leadTimeDays: 0,
-      openingStock: 3,
-      openingLocationId: "loc-main",
+      isActive: true,
+      imageUrl: null,
     });
+    state.stockLevels.push({
+      productId: "prod-adj",
+      locationId: "loc-main",
+      quantity: 3,
+    });
+    installFakeApi(state);
 
     const user = userEvent.setup();
     renderWithProviders(<AdjustmentPageClient />, {
       withStockProvider: true,
     });
 
-    // Select product via Base UI Select trigger
     const productTrigger = await screen.findByRole("combobox", {
       name: /product/i,
     });
@@ -105,19 +142,27 @@ describe("Stock integration flow", () => {
   });
 
   it("allows valid damaged quantity and physical count adjustments in AdjustmentPageClient", async () => {
-    await seedActiveBusiness();
-    const product = await createTempProduct({
-      categoryId: null,
+    const state = createFakeApiState();
+    state.products.push({
+      id: "prod-mida",
       sku: "MIDA-010",
       name: "MIDA Phone 10",
+      categoryId: null,
+      categoryName: null,
       unit: "pcs",
       price: "1500.00",
       costPrice: "1000.00",
       reorderPoint: 5,
       leadTimeDays: 0,
-      openingStock: 10,
-      openingLocationId: "loc-main",
+      isActive: true,
+      imageUrl: null,
     });
+    state.stockLevels.push({
+      productId: "prod-mida",
+      locationId: "loc-main",
+      quantity: 10,
+    });
+    const { getStock } = installFakeApi(state);
 
     const user = userEvent.setup();
     renderWithProviders(<AdjustmentPageClient />, {
@@ -150,16 +195,10 @@ describe("Stock integration flow", () => {
     await user.type(qtyInput, "3");
     await user.click(screen.getByRole("button", { name: /save adjustment/i }));
 
-    await waitFor(async () => {
-      const levels = await listTempStockLevels();
-      expect(
-        levels.find(
-          (l) => l.productId === product.id && l.locationId === "loc-main",
-        )?.quantity,
-      ).toBe(7);
+    await waitFor(() => {
+      expect(getStock("prod-mida", "loc-main")).toBe(7);
     });
 
-    // Physical stock count still accepts 0
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: /save adjustment/i }),
@@ -181,14 +220,8 @@ describe("Stock integration flow", () => {
     await user.type(qtyInput, "0");
     await user.click(screen.getByRole("button", { name: /save adjustment/i }));
 
-    await waitFor(async () => {
-      const levels = await listTempStockLevels();
-      expect(
-        levels.find(
-          (l) => l.productId === product.id && l.locationId === "loc-main",
-        )?.quantity,
-      ).toBe(0);
+    await waitFor(() => {
+      expect(getStock("prod-mida", "loc-main")).toBe(0);
     });
   });
 });
-

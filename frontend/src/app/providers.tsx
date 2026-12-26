@@ -1,31 +1,11 @@
 "use client";
 
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { fetchCurrentSession } from "@/components/auth/auth-api";
 import { ApiStatusBannerAndToasts } from "@/components/feedback/ApiStatusBannerAndToasts";
 import { registerUnauthorizedHandler } from "@/lib/api/client";
 import { StockProvider } from "@/lib/hooks/inventory/use-stocks";
-import { syncRealSessionToTempBridge } from "@/lib/temp-store/session-store";
-
-function SessionBridgeSync() {
-  const queryClient = useQueryClient();
-
-  useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_API_URL?.trim()) return;
-    void fetchCurrentSession()
-      .then(() => queryClient.invalidateQueries({ queryKey: ["temp-session"] }))
-      .catch(() => {
-        // Best-effort bridge restore from /auth/me on refresh
-      });
-  }, [queryClient]);
-
-  return null;
-}
+import { writeStoredBranch } from "@/lib/session-storage";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -42,8 +22,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     registerUnauthorizedHandler(() => {
+      writeStoredBranch(null);
       client.clear();
-      syncRealSessionToTempBridge(null);
     });
     return () => {
       registerUnauthorizedHandler(null);
@@ -52,7 +32,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={client}>
-      <SessionBridgeSync />
       <StockProvider>{children}</StockProvider>
       <ApiStatusBannerAndToasts />
     </QueryClientProvider>

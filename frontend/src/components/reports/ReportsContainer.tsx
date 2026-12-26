@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getPresetRange } from "@/components/reports/ReportToolbar";
 import {
   ReportsView,
   type ReportViewType,
@@ -13,9 +14,12 @@ import {
 
 function SalesReportContainer() {
   const { mode, currentBranchId, currentBranch } = useBranches();
-  const [filters, setFilters] = useState<{ from?: string; to?: string }>({});
+  const [filters, setFilters] = useState<{ from: string; to: string }>(() =>
+    getPresetRange("30d"),
+  );
   const salesQuery = useSalesReport({
-    ...filters,
+    from: filters.from,
+    to: filters.to,
     locationId: mode === "multi" ? currentBranchId : undefined,
   });
 
@@ -29,7 +33,9 @@ function SalesReportContainer() {
       loadError={salesQuery.error ?? null}
       onRetry={() => void salesQuery.refetch()}
       onFiltersChange={(next) => {
-        setFilters({ from: next.from, to: next.to });
+        if (next.from && next.to) {
+          setFilters({ from: next.from, to: next.to });
+        }
       }}
     />
   );

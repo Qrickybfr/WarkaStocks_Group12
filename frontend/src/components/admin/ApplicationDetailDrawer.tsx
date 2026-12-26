@@ -14,7 +14,7 @@ import { Dialog } from "@/components/ui/dialog";
 import {
   isPendingStatus,
   type BusinessApplicationRecord,
-} from "@/lib/business-applications-store";
+} from "@/types/admin";
 import { cn } from "@/lib/utils";
 
 function isHttpUrl(value: string): boolean {

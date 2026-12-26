@@ -1,4 +1,4 @@
-import type { BusinessProfileData } from "@/lib/temp-store/store-api";
+import type { BusinessProfileData } from "@/types/settings";
 import type { Role, User } from "@/types/platform";
 
 export interface BackendUserDTO {

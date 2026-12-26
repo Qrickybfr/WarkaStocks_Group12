@@ -1,43 +1,67 @@
 import { ExecutiveDashboardContainer } from "@/components/dashboard/ExecutiveDashboardContainer";
 import { BusinessReportContainer } from "@/components/reports/BusinessReportContainer";
 import { ReportsContainer } from "@/components/reports/ReportsContainer";
-import {
-  confirmTempSale,
-  createTempCustomer,
-  createTempLocation,
-  createTempProduct,
-  createTempPurchaseOrder,
-  createTempSupplier,
-  receiveTempPurchaseOrder,
-} from "@/lib/temp-store/store-api";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Reports and Dashboard integration", () => {
-  it("renders Stock Report and Sales Report (with buyer in PDF summary) from stored data", async () => {
-    await seedActiveBusiness();
-    const customer = await createTempCustomer({ name: "Selamawit Bekele" });
-    const product = await createTempProduct({
-      categoryId: null,
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("renders Stock Report and Sales Report (with buyer in PDF summary) from API data", async () => {
+    const state = createFakeApiState();
+    state.customers.push({
+      id: "cust-1",
+      name: "Selamawit Bekele",
+      phone: "+251911000001",
+      email: null,
+      address: null,
+    });
+    state.products.push({
+      id: "prod-rep",
       sku: "SKU-REP",
       name: "Wireless Mouse",
+      categoryId: null,
+      categoryName: null,
       unit: "Piece",
       price: "500.00",
       costPrice: "300.00",
       reorderPoint: 2,
       leadTimeDays: 0,
-      openingStock: 10,
-      openingLocationId: "loc-main",
+      isActive: true,
+      imageUrl: null,
     });
-    await confirmTempSale({
+    state.stockLevels.push({
+      productId: "prod-rep",
       locationId: "loc-main",
-      customerId: customer.id,
-      idempotencyKey: "rep-sale-1",
-      items: [{ productId: product.id, quantity: 3 }],
+      quantity: 7,
     });
+    state.orders.push({
+      id: "ord-1",
+      orderNumber: "SO-0001",
+      orderNo: "SO-0001",
+      customerId: "cust-1",
+      locationId: "loc-main",
+      status: "COMPLETED",
+      total: "1500.00",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      items: [
+        {
+          id: "oi-1",
+          productId: "prod-rep",
+          productSku: "SKU-REP",
+          productName: "Wireless Mouse",
+          quantity: 3,
+          unitPrice: "500.00",
+          lineTotal: "1500.00",
+        },
+      ],
+    });
+    installFakeApi(state);
 
     const { unmount } = renderWithProviders(<ReportsContainer view="stock" />);
     expect(await screen.findAllByText("Wireless Mouse")).not.toHaveLength(0);
@@ -47,24 +71,14 @@ describe("Reports and Dashboard integration", () => {
     renderWithProviders(<ReportsContainer view="sales" />);
     expect(await screen.findAllByText("Wireless Mouse")).not.toHaveLength(0);
     expect(screen.getAllByText("ETB 1,500.00")).not.toHaveLength(0);
-    // Buyer/Customer included in the print-only Sales Summary Report
     expect(screen.getByText("Selamawit Bekele")).toBeInTheDocument();
   });
 
   it("renders ExecutiveDashboardContainer derived metrics", async () => {
-    await seedActiveBusiness({ businessName: "Mida Mobile" });
-    await createTempProduct({
-      categoryId: null,
-      sku: "SKU-DASH",
-      name: "Tablet",
-      unit: "Piece",
-      price: "2000.00",
-      costPrice: "1500.00",
-      reorderPoint: 2,
-      leadTimeDays: 0,
-      openingStock: 4,
-      openingLocationId: "loc-main",
-    });
+    const state = createFakeApiState();
+    state.businesses[0].name = "Mida Mobile";
+    state.session!.business!.name = "Mida Mobile";
+    installFakeApi(state);
 
     renderWithProviders(<ExecutiveDashboardContainer role="BUSINESS_ADMIN" />);
     expect(await screen.findByText("Mida Mobile")).toBeInTheDocument();
@@ -72,65 +86,91 @@ describe("Reports and Dashboard integration", () => {
   });
 
   it("renders BusinessReportContainer in single-branch mode with Main store row", async () => {
-    await seedActiveBusiness();
-    const product = await createTempProduct({
-      categoryId: null,
+    const state = createFakeApiState();
+    state.products.push({
+      id: "prod-br1",
       sku: "SKU-BR-1",
       name: "POS Terminal",
+      categoryId: null,
+      categoryName: null,
       unit: "Piece",
       price: "1000.00",
       costPrice: "600.00",
       reorderPoint: 2,
       leadTimeDays: 0,
-      openingStock: 5,
-      openingLocationId: "loc-main",
+      isActive: true,
+      imageUrl: null,
     });
-    await confirmTempSale({
+    state.stockLevels.push({
+      productId: "prod-br1",
       locationId: "loc-main",
-      customerId: null,
-      idempotencyKey: "br-sale-1",
-      items: [{ productId: product.id, quantity: 2 }],
+      quantity: 3,
     });
+    state.orders.push({
+      id: "ord-br1",
+      orderNumber: "SO-0001",
+      orderNo: "SO-0001",
+      customerId: null,
+      locationId: "loc-main",
+      status: "COMPLETED",
+      total: "2000.00",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      items: [
+        {
+          id: "oi-br1",
+          productId: "prod-br1",
+          productSku: "SKU-BR-1",
+          productName: "POS Terminal",
+          quantity: 2,
+          unitPrice: "1000.00",
+          lineTotal: "2000.00",
+        },
+      ],
+    });
+    installFakeApi(state);
 
     const user = userEvent.setup();
     renderWithProviders(<BusinessReportContainer />);
 
-    expect(await screen.findByText("Main store")).toBeInTheDocument();
+    expect(await screen.findByText("Main Branch")).toBeInTheDocument();
     expect(screen.getAllByText("ETB 2,000.00").length).toBeGreaterThan(0);
-    // Single-branch mode hides the Branch filter
     expect(
       screen.queryByLabelText(/filter by branch/i),
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "7 days" }));
-    expect(
-      screen.getByRole("button", { name: "7 days" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "7 days" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("renders BusinessReportContainer in multi-branch mode with branch rows, Total row, and branch filter", async () => {
-    await seedActiveBusiness();
-    const bole = await createTempLocation({ name: "Bole", type: "SHOWROOM" });
-    const sup = await createTempSupplier({ name: "Tech Sup", leadTimeDays: 2 });
-    const po = await createTempPurchaseOrder({
-      supplierName: sup.name,
-      supplierId: sup.id,
-      locationId: bole.id,
-      expectedAt: null,
-      items: [
-        {
-          name: "Router",
-          sku: "SKU-RTR",
-          categoryId: null,
-          unit: "Piece",
-          price: "1500.00",
-          unitCost: "1000.00",
-          reorderPoint: 2,
-          quantityOrdered: 4,
-        },
-      ],
+    const state = createFakeApiState();
+    state.locations[0].name = "Main";
+    state.locations.push({
+      id: "loc-bole",
+      name: "Bole",
+      type: "SHOWROOM",
+      address: null,
+      phone: null,
+      isActive: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
     });
-    await receiveTempPurchaseOrder(po.id, { idempotencyKey: "br-po-recv-1" });
+    state.purchaseOrders.push({
+      id: "po-1",
+      poNumber: "PO-0001",
+      poNo: "PO-0001",
+      supplierId: "sup-1",
+      supplierName: "Tech Sup",
+      locationId: "loc-bole",
+      status: "RECEIVED",
+      expectedDate: null,
+      receivedAt: "2026-12-01T00:00:00.000Z",
+      total: "4000.00",
+      items: [],
+    });
+    installFakeApi(state);
 
     renderWithProviders(<BusinessReportContainer />);
 
@@ -142,4 +182,3 @@ describe("Reports and Dashboard integration", () => {
     expect(screen.getByLabelText(/filter by branch/i)).toBeInTheDocument();
   });
 });
-

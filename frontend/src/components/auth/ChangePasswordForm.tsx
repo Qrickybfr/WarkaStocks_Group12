@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { changeTempPasswordAccount } from "@/components/auth/auth-api";
-import { getPendingTempEmail } from "@/lib/mock-auth-store";
+import { getPendingTempEmail } from "@/lib/session-storage";
 import { ROLE_HOME } from "@/lib/permissions";
 import {
   changePasswordSchema,

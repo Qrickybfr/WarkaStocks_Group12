@@ -69,3 +69,23 @@ export interface PurchaseOrder {
   total?: string;
   items: PurchaseOrderItem[];
 }
+
+export interface CreatePurchaseOrderInput {
+  supplierName: string;
+  supplierId?: string;
+  locationId: string | null;
+  expectedAt: string | null;
+  items: {
+    productId?: string;
+    name: string;
+    sku: string;
+    categoryId: string | null;
+    unit: string;
+    price: string;
+    unitCost: string;
+    reorderPoint: number;
+    leadTimeDays?: number;
+    imageUrl?: string;
+    quantityOrdered: number;
+  }[];
+}

@@ -1,16 +1,20 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NewPurchaseContainer } from "@/components/purchases/NewPurchaseContainer";
 import { PurchasesContainer } from "@/components/purchases/PurchasesContainer";
-import { listTempProducts, listTempPurchaseOrders, listTempStockLevels } from "@/lib/temp-store/store-api";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { mockRouter } from "../../setup";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Purchases integration flow", () => {
-  it("creates a PENDING order without creating products, then Received adds product and stock", async () => {
-    await seedActiveBusiness();
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("creates and issues a purchase order, then Received adds stock", async () => {
+    const state = createFakeApiState();
+    const { getStock } = installFakeApi(state);
     const user = userEvent.setup();
 
     const { unmount } = renderWithProviders(<NewPurchaseContainer />);
@@ -38,10 +42,10 @@ describe("Purchases integration flow", () => {
       expect(mockRouter.push).toHaveBeenCalledWith("/purchases"),
     );
 
-    // Product is NOT created while PENDING
-    expect(await listTempProducts()).toHaveLength(0);
-    const pos = await listTempPurchaseOrders();
-    expect(pos[0].status).toBe("PENDING");
+    expect(state.purchaseOrders).toHaveLength(1);
+    expect(state.purchaseOrders[0].status).toBe("ISSUED");
+    expect(state.products).toHaveLength(1);
+    expect(getStock(state.products[0].id, "loc-main")).toBe(0);
     unmount();
 
     // Owner sees Cancel and Suppliers tab, but NOT Received
@@ -91,39 +95,38 @@ describe("Purchases integration flow", () => {
       screen.getByRole("button", { name: /confirm received/i }),
     );
 
-    await waitFor(async () => {
-      const products = await listTempProducts();
-      expect(products).toHaveLength(1);
-      expect(products[0].name).toBe("Router Pro");
-      const levels = await listTempStockLevels();
-      expect(levels[0]?.quantity).toBe(15);
+    await waitFor(() => {
+      expect(getStock(state.products[0].id, "loc-main")).toBe(15);
     });
   });
 
-  it("cancels a PENDING order as Owner and removes action buttons permanently", async () => {
-    await seedActiveBusiness();
-    const { createTempPurchaseOrder, createTempSupplier } = await import(
-      "@/lib/temp-store/store-api"
-    );
-    const sup = await createTempSupplier({ name: "S1", leadTimeDays: 3 });
-    await createTempPurchaseOrder({
-      supplierName: sup.name,
-      supplierId: sup.id,
+  it("cancels an ISSUED order as Owner and removes action buttons permanently", async () => {
+    const state = createFakeApiState();
+    state.purchaseOrders.push({
+      id: "po-cancel",
+      poNumber: "PO-0001",
+      poNo: "PO-0001",
+      supplierId: "sup-1",
+      supplierName: "S1",
       locationId: "loc-main",
-      expectedAt: null,
+      status: "ISSUED",
+      expectedDate: null,
+      receivedAt: null,
+      total: "250.00",
       items: [
         {
-          name: "Cancel Item",
-          sku: "SKU-C",
-          categoryId: null,
-          unit: "Piece",
-          price: "100.00",
-          unitCost: "50.00",
-          reorderPoint: 1,
+          id: "poi-c",
+          productId: "prod-c",
+          productSku: "SKU-C",
+          productName: "Cancel Item",
           quantityOrdered: 5,
+          quantityReceived: 0,
+          unitCost: "50.00",
+          lineTotal: "250.00",
         },
       ],
     });
+    installFakeApi(state);
 
     const user = userEvent.setup();
     renderWithProviders(<PurchasesContainer role="BUSINESS_ADMIN" />);
@@ -143,74 +146,78 @@ describe("Purchases integration flow", () => {
     expect(
       screen.queryByRole("button", { name: /^cancel$/i }),
     ).not.toBeInTheDocument();
-    expect(await listTempProducts()).toHaveLength(0);
   });
 
   it("scopes Storekeeper to their own branch purchase orders in multi-branch mode", async () => {
-    await seedActiveBusiness();
-    const {
-      createTempLocation,
-      createTempPurchaseOrder,
-      createTempSupplier,
-    } = await import("@/lib/temp-store/store-api");
-    const { getActiveTempSession } = await import(
-      "@/lib/temp-store/session-store"
-    );
-    const { writeTempSession } = await import("@/lib/temp-store/storage");
-
-    const boleBranch = await createTempLocation({
+    const state = createFakeApiState();
+    state.locations.push({
+      id: "loc-bole",
       name: "Bole",
       type: "SHOWROOM",
+      address: null,
+      phone: null,
+      isActive: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
     });
-    const sup = await createTempSupplier({ name: "S1", leadTimeDays: 3 });
-
-    await createTempPurchaseOrder({
-      supplierName: sup.name,
-      supplierId: sup.id,
-      locationId: "loc-main",
-      expectedAt: null,
-      items: [
-        {
-          name: "Main Item",
-          sku: "SKU-MAIN",
-          categoryId: null,
-          unit: "Piece",
-          price: "100.00",
-          unitCost: "50.00",
-          reorderPoint: 1,
-          quantityOrdered: 5,
-        },
-      ],
-    });
-    await createTempPurchaseOrder({
-      supplierName: sup.name,
-      supplierId: sup.id,
-      locationId: boleBranch.id,
-      expectedAt: null,
-      items: [
-        {
-          name: "Bole Item",
-          sku: "SKU-BOLE",
-          categoryId: null,
-          unit: "Piece",
-          price: "200.00",
-          unitCost: "100.00",
-          reorderPoint: 1,
-          quantityOrdered: 3,
-        },
-      ],
-    });
-
-    const session = getActiveTempSession()!;
-    writeTempSession({
-      ...session,
-      activeRole: "STOREKEEPER",
-      locationId: "loc-main",
-    });
+    state.session = {
+      user: { ...state.users[0], role: "STOREKEEPER", roles: ["STOREKEEPER"], locationId: "loc-main" },
+      role: "STOREKEEPER",
+      business: state.session!.business,
+    };
+    state.purchaseOrders.push(
+      {
+        id: "po-main",
+        poNumber: "PO-0001",
+        poNo: "PO-0001",
+        supplierId: "sup-1",
+        supplierName: "S1",
+        locationId: "loc-main",
+        status: "ISSUED",
+        expectedDate: null,
+        receivedAt: null,
+        total: "250.00",
+        items: [
+          {
+            id: "poi-1",
+            productId: "prod-1",
+            productSku: "SKU-MAIN",
+            productName: "Main Item",
+            quantityOrdered: 5,
+            quantityReceived: 0,
+            unitCost: "50.00",
+            lineTotal: "250.00",
+          },
+        ],
+      },
+      {
+        id: "po-bole",
+        poNumber: "PO-0002",
+        poNo: "PO-0002",
+        supplierId: "sup-1",
+        supplierName: "S1",
+        locationId: "loc-bole",
+        status: "ISSUED",
+        expectedDate: null,
+        receivedAt: null,
+        total: "300.00",
+        items: [
+          {
+            id: "poi-2",
+            productId: "prod-2",
+            productSku: "SKU-BOLE",
+            productName: "Bole Item",
+            quantityOrdered: 3,
+            quantityReceived: 0,
+            unitCost: "100.00",
+            lineTotal: "300.00",
+          },
+        ],
+      },
+    );
+    installFakeApi(state);
 
     renderWithProviders(<PurchasesContainer role="STOREKEEPER" />);
     expect(await screen.findByText("PO-0001")).toBeInTheDocument();
     expect(screen.queryByText("PO-0002")).not.toBeInTheDocument();
   });
 });
-

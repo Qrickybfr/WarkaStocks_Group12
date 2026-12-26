@@ -6,7 +6,7 @@ import type {
   StockMovement,
 } from "@/types/inventory";
 import type { Location, LocationType } from "@/types/platform";
-import type { TempBusinessSettings } from "@/lib/temp-store/storage";
+import type { BusinessSettings } from "@/types/settings";
 
 export interface BackendCategoryDTO {
   id: string;
@@ -222,8 +222,8 @@ export function toUpdateLocationPayload(
 }
 
 export function mapInventorySettingsDto(
-  dto: Partial<TempBusinessSettings>,
-): TempBusinessSettings {
+  dto: Partial<BusinessSettings>,
+): BusinessSettings {
   return {
     defaultReorderPoint: Number(dto.defaultReorderPoint ?? 10),
     defaultUnit: dto.defaultUnit ?? "Pieces (Pcs)",

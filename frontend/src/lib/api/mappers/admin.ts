@@ -2,7 +2,7 @@ import type { AdminSummaryCounts } from "@/components/admin/AdminStatCards";
 import type {
   ApprovalQueueStatus,
   BusinessApplicationRecord,
-} from "@/lib/business-applications-store";
+} from "@/types/admin";
 
 export interface BackendBusinessApplicationDTO {
   id: string;

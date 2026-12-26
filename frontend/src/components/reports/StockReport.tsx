@@ -16,10 +16,7 @@ import { ErrorState } from "@/components/feedback/ErrorState";
 import { fromCents, toCents } from "@/components/orders/cents";
 import {
   downloadBackendCsv,
-  downloadCsv,
-  formatCsvMoney,
 } from "@/components/reports/csv";
-import { useMockArea } from "@/lib/api/flags";
 import {
   getAddisDateString,
   ReportToolbar,
@@ -103,7 +100,6 @@ export function StockReport({
   onFiltersChange,
 }: StockReportProps) {
   const isClient = useIsClient();
-  const isMockReports = useMockArea("REPORTS");
   const [locationIdOverride, setLocationId] = useState<string | null>(null);
   const locationId = isMultiBranch
     ? (locationIdOverride ?? defaultLocationId)
@@ -167,59 +163,12 @@ export function StockReport({
 
   async function handleExportCsv() {
     const today = getAddisDateString(0);
-    if (!isMockReports) {
-      const params = new URLSearchParams();
-      if (locationId) params.set("locationId", locationId);
-      const qs = params.toString();
-      await downloadBackendCsv(
-        `/reports/stock.csv${qs ? `?${qs}` : ""}`,
-        `stock-report-${today}.csv`,
-      );
-      return;
-    }
-    const headers = isMultiBranch
-      ? [
-          "Product",
-          "SKU",
-          "Branch",
-          "Quantity",
-          "Reorder Point",
-          "Stock Value (ETB)",
-          "Status",
-        ]
-      : [
-          "Product",
-          "SKU",
-          "Quantity",
-          "Reorder Point",
-          "Stock Value (ETB)",
-          "Status",
-        ];
-    downloadCsv(
+    const params = new URLSearchParams();
+    if (locationId) params.set("locationId", locationId);
+    const qs = params.toString();
+    await downloadBackendCsv(
+      `/reports/stock.csv${qs ? `?${qs}` : ""}`,
       `stock-report-${today}.csv`,
-      headers,
-      filteredRows.map((row) => {
-        const valueStr = fromCents(toCents(row.costPrice) * row.quantity);
-        const status = getStockStatus(row.quantity, row.reorderPoint);
-        return isMultiBranch
-          ? [
-              row.name,
-              row.sku,
-              row.locationName,
-              row.quantity,
-              row.reorderPoint,
-              formatCsvMoney(valueStr),
-              status.label,
-            ]
-          : [
-              row.name,
-              row.sku,
-              row.quantity,
-              row.reorderPoint,
-              formatCsvMoney(valueStr),
-              status.label,
-            ];
-      }),
     );
   }
 

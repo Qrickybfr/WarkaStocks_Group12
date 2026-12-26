@@ -17,7 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getErrorMessage } from "@/lib/errors";
-import type { BusinessApplicationRecord } from "@/lib/business-applications-store";
+import type { BusinessApplicationRecord } from "@/types/admin";
 import {
   useAdminApplications,
   useUpdateBusinessApproval,

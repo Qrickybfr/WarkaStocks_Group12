@@ -1,15 +1,19 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CustomersContainer } from "@/components/customers/CustomersContainer";
 import { CustomerProfileContainer } from "@/components/customers/CustomerProfileContainer";
-import { confirmTempSale, createTempCustomer, createTempProduct } from "@/lib/temp-store/store-api";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { renderWithProviders } from "../../helpers/render";
-import { seedActiveBusiness } from "../../helpers/temp-store";
 
 describe("Customers integration flow", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("creates a customer, edits phone number, and hides edit/add for Owner read-only view", async () => {
-    await seedActiveBusiness();
+    const state = createFakeApiState();
+    installFakeApi(state);
     const user = userEvent.setup();
 
     const { unmount } = renderWithProviders(<CustomersContainer />);
@@ -53,32 +57,54 @@ describe("Customers integration flow", () => {
   });
 
   it("shows customer profile with order history and total spent", async () => {
-    await seedActiveBusiness();
-    const customer = await createTempCustomer({
+    const state = createFakeApiState();
+    state.customers.push({
+      id: "cust-1",
       name: "Tigist Haile",
       phone: "+251911556677",
+      email: null,
+      address: null,
     });
-    const product = await createTempProduct({
-      categoryId: null,
+    state.products.push({
+      id: "prod-c1",
       sku: "SKU-C1",
       name: "Headphones",
+      categoryId: null,
+      categoryName: null,
       unit: "Piece",
       price: "400.00",
       costPrice: "200.00",
       reorderPoint: 2,
       leadTimeDays: 0,
-      openingStock: 10,
-      openingLocationId: "loc-main",
+      isActive: true,
+      imageUrl: null,
     });
-    await confirmTempSale({
+    state.stockLevels.push({ productId: "prod-c1", locationId: "loc-main", quantity: 8 });
+    state.orders.push({
+      id: "ord-1",
+      orderNumber: "SO-0001",
+      orderNo: "SO-0001",
+      customerId: "cust-1",
       locationId: "loc-main",
-      customerId: customer.id,
-      idempotencyKey: "cust-ord-1",
-      items: [{ productId: product.id, quantity: 2 }],
+      status: "CONFIRMED",
+      total: "800.00",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      items: [
+        {
+          id: "oi-1",
+          productId: "prod-c1",
+          productSku: "SKU-C1",
+          productName: "Headphones",
+          quantity: 2,
+          unitPrice: "400.00",
+          lineTotal: "800.00",
+        },
+      ],
     });
+    installFakeApi(state);
 
     renderWithProviders(
-      <CustomerProfileContainer customerId={customer.id} readOnly />,
+      <CustomerProfileContainer customerId="cust-1" readOnly />,
     );
 
     expect(await screen.findByText("Tigist Haile")).toBeInTheDocument();
@@ -88,4 +114,3 @@ describe("Customers integration flow", () => {
     );
   });
 });
-

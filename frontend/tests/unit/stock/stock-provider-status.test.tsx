@@ -1,42 +1,37 @@
 import { screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PendingApprovalView } from "@/components/auth/PendingApprovalView";
 import { StockProvider } from "@/lib/hooks/inventory/use-stocks";
-import { syncRealSessionToTempBridge } from "@/lib/temp-store/session-store";
+import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { renderWithProviders } from "../../helpers/render";
-import { resetTempStore } from "../../helpers/temp-store";
 
 describe("StockProvider business status gating", () => {
-  const prevMockStock = process.env.NEXT_PUBLIC_USE_MOCK_STOCK;
-
-  beforeEach(() => {
-    resetTempStore();
-    process.env.NEXT_PUBLIC_USE_MOCK_STOCK = "false";
-  });
-
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    if (prevMockStock === undefined) {
-      delete process.env.NEXT_PUBLIC_USE_MOCK_STOCK;
-    } else {
-      process.env.NEXT_PUBLIC_USE_MOCK_STOCK = prevMockStock;
-    }
   });
 
   it("does not call /locations, /stock, or /stock/movements for a PENDING business", async () => {
-    syncRealSessionToTempBridge({
-      role: "BUSINESS_ADMIN",
-      realRole: "BUSINESS_ADMIN",
-      realRoles: ["BUSINESS_ADMIN"],
-      business: {
-        id: "biz-pending",
-        name: "Pending Co",
-        status: "PENDING",
-      },
+    const state = createFakeApiState({
+      businesses: [
+        {
+          id: "biz-pending",
+          name: "Pending Co",
+          status: "PENDING",
+          phone: null,
+          address: null,
+          ownerName: "Owner",
+          ownerEmail: "owner@pending.et",
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
     });
-
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    state.session = {
+      user: { ...state.users[0], businessId: "biz-pending" },
+      role: "BUSINESS_ADMIN",
+      business: { id: "biz-pending", name: "Pending Co", status: "PENDING" },
+    };
+    const { fetchMock } = installFakeApi(state);
 
     renderWithProviders(
       <StockProvider>
@@ -49,24 +44,38 @@ describe("StockProvider business status gating", () => {
     ).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(fetchMock).not.toHaveBeenCalled();
+      const calledUrls = fetchMock.mock.calls.map((c) => String(c[0]));
+      expect(calledUrls.some((u) => u.includes("/auth/me"))).toBe(true);
+      expect(calledUrls.some((u) => u.includes("/locations"))).toBe(false);
+      expect(calledUrls.some((u) => u.includes("/stock"))).toBe(false);
     });
   });
 
   it("does not call /locations, /stock, or /stock/movements for a SUSPENDED/REJECTED business", async () => {
-    syncRealSessionToTempBridge({
+    const state = createFakeApiState({
+      businesses: [
+        {
+          id: "biz-suspended",
+          name: "Suspended Co",
+          status: "SUSPENDED",
+          phone: null,
+          address: null,
+          ownerName: "Owner",
+          ownerEmail: "owner@suspended.et",
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+    });
+    state.session = {
+      user: { ...state.users[0], businessId: "biz-suspended" },
       role: "BUSINESS_ADMIN",
-      realRole: "BUSINESS_ADMIN",
-      realRoles: ["BUSINESS_ADMIN"],
       business: {
         id: "biz-suspended",
         name: "Suspended Co",
         status: "SUSPENDED",
       },
-    });
-
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    };
+    const { fetchMock } = installFakeApi(state);
 
     renderWithProviders(
       <StockProvider>
@@ -79,29 +88,16 @@ describe("StockProvider business status gating", () => {
     ).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(fetchMock).not.toHaveBeenCalled();
+      const calledUrls = fetchMock.mock.calls.map((c) => String(c[0]));
+      expect(calledUrls.some((u) => u.includes("/auth/me"))).toBe(true);
+      expect(calledUrls.some((u) => u.includes("/locations"))).toBe(false);
+      expect(calledUrls.some((u) => u.includes("/stock"))).toBe(false);
     });
   });
 
   it("fetches /locations, /stock, and /stock/movements for an ACTIVE business", async () => {
-    syncRealSessionToTempBridge({
-      role: "BUSINESS_ADMIN",
-      realRole: "BUSINESS_ADMIN",
-      realRoles: ["BUSINESS_ADMIN"],
-      business: {
-        id: "biz-active",
-        name: "Active Co",
-        status: "ACTIVE",
-      },
-    });
-
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ items: [], page: 1, pageSize: 500, total: 0 }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    const state = createFakeApiState();
+    const { fetchMock } = installFakeApi(state);
 
     renderWithProviders(
       <StockProvider>

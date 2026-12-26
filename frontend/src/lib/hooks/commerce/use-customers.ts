@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { useMockArea } from "@/lib/api/flags";
 import {
   mapCustomerDto,
   toCreateCustomerPayload,
@@ -11,30 +10,25 @@ import {
 } from "@/lib/api/mappers/commerce";
 import { fetchAllPages } from "@/lib/api/pagination";
 import { queryKeys } from "@/lib/query-keys";
-import {
-  createTempCustomer,
-  listTempCustomers,
-  updateTempCustomer,
-} from "@/lib/temp-store/store-api";
 import type { Customer } from "@/types/commerce";
 
-export function useCustomers(q?: string) {
-  const isMockCustomers = useMockArea("CUSTOMERS");
-  const trimmedQ = q?.trim() ?? "";
+export interface CustomerFormInput {
+  name: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+}
+
+export function useCustomers(options?: { enabled?: boolean; q?: string }) {
+  const enabled = options?.enabled ?? true;
+  const trimmedQ = options?.q?.trim() ?? "";
 
   return useQuery<Customer[]>({
-    queryKey: trimmedQ ? [...queryKeys.customers, trimmedQ] : queryKeys.customers,
+    queryKey: trimmedQ
+      ? [...queryKeys.customers, trimmedQ]
+      : queryKeys.customers,
+    enabled,
     queryFn: async () => {
-      if (isMockCustomers) {
-        const list = await listTempCustomers();
-        if (!trimmedQ) return list;
-        const lower = trimmedQ.toLowerCase();
-        return list.filter(
-          (c) =>
-            c.name.toLowerCase().includes(lower) ||
-            (c.phone ?? "").toLowerCase().includes(lower),
-        );
-      }
       const dtos = await fetchAllPages<BackendCustomerDTO>((page, pageSize) => {
         const params = new URLSearchParams({
           page: String(page),
@@ -50,11 +44,9 @@ export function useCustomers(q?: string) {
 
 export function useCreateCustomer() {
   const queryClient = useQueryClient();
-  const isMockCustomers = useMockArea("CUSTOMERS");
 
   return useMutation({
-    mutationFn: async (input: Omit<Customer, "id">) => {
-      if (isMockCustomers) return createTempCustomer(input);
+    mutationFn: async (input: CustomerFormInput) => {
       const dto = await apiClient.post<BackendCustomerDTO>(
         "/customers",
         toCreateCustomerPayload(input),
@@ -70,7 +62,6 @@ export function useCreateCustomer() {
 
 export function useUpdateCustomer() {
   const queryClient = useQueryClient();
-  const isMockCustomers = useMockArea("CUSTOMERS");
 
   return useMutation({
     mutationFn: async ({
@@ -78,9 +69,8 @@ export function useUpdateCustomer() {
       input,
     }: {
       id: string;
-      input: Partial<Omit<Customer, "id">>;
+      input: Partial<CustomerFormInput>;
     }) => {
-      if (isMockCustomers) return updateTempCustomer(id, input);
       const dto = await apiClient.patch<BackendCustomerDTO>(
         `/customers/${id}`,
         toUpdateCustomerPayload(input),

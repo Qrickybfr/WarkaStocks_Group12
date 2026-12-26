@@ -2,22 +2,21 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { useMockArea } from "@/lib/api/flags";
 import { mapDashboardSummaryDto } from "@/lib/api/mappers/reports";
 import { queryKeys } from "@/lib/query-keys";
-import {
-  getTempOwnerDashboard,
-  type OwnerDashboardData,
-} from "@/lib/temp-store/store-api";
+import type { OwnerDashboardData } from "@/types/reports";
 
-export function useOwnerDashboard(locationId?: string | null) {
-  const isMockReports = useMockArea("REPORTS");
+export function useOwnerDashboard(filters?: {
+  locationId?: string | null;
+  enabled?: boolean;
+}) {
+  const locationId = filters?.locationId ?? null;
+  const enabled = filters?.enabled ?? true;
 
   return useQuery<OwnerDashboardData>({
-    queryKey: [...queryKeys.dashboard, locationId ?? "all"],
-    staleTime: 0,
+    queryKey: queryKeys.dashboardSummary({ locationId }),
+    enabled,
     queryFn: async () => {
-      if (isMockReports) return getTempOwnerDashboard(locationId);
       const params = new URLSearchParams();
       if (locationId) params.set("locationId", locationId);
       const qs = params.toString();

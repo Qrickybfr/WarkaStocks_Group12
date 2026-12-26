@@ -6,7 +6,6 @@ import {
   NewPurchaseForm,
   type NewPurchasePayload,
 } from "@/components/purchases/NewPurchaseForm";
-import { useMockArea } from "@/lib/api/flags";
 import {
   useCreatePurchaseOrder,
   useCreateSupplier,
@@ -18,7 +17,6 @@ import { useBranches } from "@/lib/hooks/platform/use-branches";
 
 export function NewPurchaseContainer() {
   const router = useRouter();
-  const isMockPurchases = useMockArea("PURCHASES");
   const suppliersQuery = useSuppliers();
   const productsQuery = useProducts();
   const { branches, mode, defaultBranchId, currentBranchId, canChooseBranch } =
@@ -32,12 +30,6 @@ export function NewPurchaseContainer() {
   const createdPoRef = useRef<string | null>(null);
 
   async function handleSaveOrder(payload: NewPurchasePayload) {
-    if (isMockPurchases) {
-      await createOrder.mutateAsync(payload);
-      router.push("/purchases");
-      return;
-    }
-
     let supplierId = payload.supplierId;
     if (!supplierId) {
       const normalizedSupplier = payload.supplierName.trim().toLowerCase();
