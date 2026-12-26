@@ -21,7 +21,7 @@ export default async function Page({
   return (
     <div>
       <PageHeader
-        title={`Purchase order ${id}`}
+        title="Purchase order details"
         actions={
           <Link
             href="/purchases"

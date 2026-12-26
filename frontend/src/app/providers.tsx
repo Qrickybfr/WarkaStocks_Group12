@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ApiStatusBannerAndToasts } from "@/components/feedback/ApiStatusBannerAndToasts";
 import { registerUnauthorizedHandler } from "@/lib/api/client";
-import { StockProvider } from "@/lib/hooks/inventory/use-stocks";
 import { writeStoredBranch } from "@/lib/session-storage";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -32,7 +31,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={client}>
-      <StockProvider>{children}</StockProvider>
+      {children}
       <ApiStatusBannerAndToasts />
     </QueryClientProvider>
   );

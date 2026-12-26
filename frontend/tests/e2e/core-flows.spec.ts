@@ -199,4 +199,34 @@ test.describe.serial("Warka Stocks core end-to-end flows", () => {
       timeout: 15_000,
     });
   });
+
+  test("6. Public pages make no /auth/me 401 request; Photo Import shows Coming soon; Restock loads", async ({
+    page,
+  }) => {
+    const authMe401s: string[] = [];
+    page.on("response", (res) => {
+      if (res.url().includes("/api/v1/auth/me") && res.status() === 401) {
+        authMe401s.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    await page.context().clearCookies();
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await page.goto("/login");
+    await page.waitForLoadState("networkidle");
+    expect(authMe401s).toEqual([]);
+
+    await loginAs(page, "store@mida.et", /\/stock/);
+    await page.goto("/ai/import");
+    await expect(page.getByText(/coming soon/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await loginAs(page, "owner@mida.et", /\/dashboard/);
+    await page.goto("/ai/restock");
+    await expect(page.getByRole("heading", { name: /^restock$/i })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
 });

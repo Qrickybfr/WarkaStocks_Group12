@@ -22,7 +22,7 @@ export default async function Page({
   return (
     <div>
       <PageHeader
-        title={`Customer ${id}`}
+        title="Customer details"
         actions={
           <Link
             href="/customers"

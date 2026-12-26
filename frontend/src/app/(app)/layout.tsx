@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
+import { StockProvider } from "@/lib/hooks/inventory/use-stocks";
 import { canAccess } from "@/lib/permissions";
 import { getSessionOrStatus } from "@/lib/session";
 
@@ -34,17 +35,19 @@ export default async function Layout({
   }
 
   return (
-    <AppShell
-      role={session.role}
-      realRole={session.realRole ?? session.role}
-      realRoles={session.realRoles}
-      userName={session.userName ?? null}
-      businessName={session.business?.name ?? null}
-      businessId={session.business?.id ?? null}
-      businessStatus={session.business?.status ?? null}
-      locationId={session.locationId ?? null}
-    >
-      {children}
-    </AppShell>
+    <StockProvider>
+      <AppShell
+        role={session.role}
+        realRole={session.realRole ?? session.role}
+        realRoles={session.realRoles}
+        userName={session.userName ?? null}
+        businessName={session.business?.name ?? null}
+        businessId={session.business?.id ?? null}
+        businessStatus={session.business?.status ?? null}
+        locationId={session.locationId ?? null}
+      >
+        {children}
+      </AppShell>
+    </StockProvider>
   );
 }

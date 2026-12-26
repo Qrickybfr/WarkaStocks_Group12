@@ -242,6 +242,7 @@ export function RestockPage({ role }: RestockPageProps) {
                           value={supplierId}
                           onValueChange={setSupplierId}
                           aria-label="Supplier"
+                          disabled={suppliers.length === 0}
                         >
                           <option value="">Choose supplier</option>
                           {suppliers.map((supplier) => (
@@ -250,6 +251,11 @@ export function RestockPage({ role }: RestockPageProps) {
                             </option>
                           ))}
                         </Select>
+                        {suppliers.length === 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            No suppliers available yet. Add a supplier when creating a purchase order first.
+                          </p>
+                        )}
                         {item.insufficientHistory && (
                           <div className="space-y-1">
                             <label
@@ -274,7 +280,7 @@ export function RestockPage({ role }: RestockPageProps) {
                           <Button
                             type="button"
                             className="flex-1"
-                            disabled={approveMutation.isPending}
+                            disabled={approveMutation.isPending || suppliers.length === 0}
                             onClick={() => void approve(item)}
                           >
                             <Check className="size-4" />
@@ -345,6 +351,10 @@ export function RestockPage({ role }: RestockPageProps) {
                           type="button"
                           className="flex-1"
                           onClick={() => {
+                            setDismissalId("");
+                            setDismissReason("");
+                            setSupplierId("");
+                            setActionError("");
                             setApprovalId(item.id);
                             setQuantityOverride(
                               item.suggestedQty > 0
@@ -359,7 +369,14 @@ export function RestockPage({ role }: RestockPageProps) {
                           type="button"
                           variant="outline"
                           className="flex-1"
-                          onClick={() => setDismissalId(item.id)}
+                          onClick={() => {
+                            setApprovalId("");
+                            setSupplierId("");
+                            setQuantityOverride("");
+                            setDismissReason("");
+                            setActionError("");
+                            setDismissalId(item.id);
+                          }}
                         >
                           Dismiss
                         </Button>

@@ -132,4 +132,54 @@ describe("Restock integration flow", () => {
     expect(state.restockDismissals).toContain("prod-low2");
     expect(state.purchaseOrders).toHaveLength(0);
   });
+
+  it("shows guidance when no suppliers exist and clears stale errors when switching actions", async () => {
+    const state = createFakeApiState({ restockDaysOfHistory: 40 });
+    state.suppliers.length = 0;
+    state.products.push({
+      id: "prod-nosup",
+      sku: "SKU-NOSUP",
+      name: "Thermal Scanner",
+      categoryId: null,
+      categoryName: null,
+      unit: "Piece",
+      price: "900.00",
+      costPrice: "600.00",
+      reorderPoint: 10,
+      leadTimeDays: 3,
+      isActive: true,
+      imageUrl: null,
+    });
+    state.stockLevels.push({
+      productId: "prod-nosup",
+      locationId: "loc-main",
+      quantity: 1,
+    });
+    installFakeApi(state);
+
+    const user = userEvent.setup();
+    renderWithProviders(<RestockPage role="BUSINESS_ADMIN" />);
+
+    expect(await screen.findByText("Thermal Scanner")).toBeInTheDocument();
+
+    // Open dismiss and trigger validation error
+    await user.click(screen.getByRole("button", { name: /^dismiss$/i }));
+    await user.click(screen.getByRole("button", { name: /^dismiss$/i }));
+    expect(
+      await screen.findByText(/enter a reason for dismissing/i),
+    ).toBeInTheDocument();
+
+    // Cancel and switch to approve: stale error clears and empty-suppliers hint shows
+    await user.click(screen.getByRole("button", { name: /cancel dismissal/i }));
+    await user.click(screen.getByRole("button", { name: /^approve$/i }));
+    expect(
+      screen.queryByText(/enter a reason for dismissing/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/no suppliers available yet/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /create draft po/i }),
+    ).toBeDisabled();
+  });
 });
