@@ -4,7 +4,7 @@ Multi-tenant inventory and order management API for small businesses in Ethiopia
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22+
 - Docker & Docker Compose (for local PostgreSQL 16)
 
 ## Setup & Run
@@ -55,7 +55,7 @@ Multi-tenant inventory and order management API for small businesses in Ethiopia
 - `FRONTEND_ORIGIN` — Allowed CORS origin
 - `PORT` — HTTP port (default `4000`)
 - `NODE_ENV` — `development`, `test`, or `production`
-- `TRUST_PROXY` — Express `trust proxy` hop count (default `0`, set `1` behind a reverse proxy)
+- `TRUST_PROXY` — Express `trust proxy` hop count (defaults to `0` in dev/test and `2` in production behind Vercel + Render; set `1` behind a single reverse proxy)
 - `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` — General per-IP rate limit (default `60000` ms / `300`)
 - `AUTH_RATE_LIMIT_WINDOW_MS` / `AUTH_RATE_LIMIT_MAX` — Auth login/register rate limit (default `900000` ms / `10`)
 - `PG_POOL_MAX` — Max `pg` pool connections (default `20`)
