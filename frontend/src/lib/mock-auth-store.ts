@@ -79,10 +79,9 @@ export function loadResetRequests(): PasswordResetRequest[] {
   try {
     const raw = localStorage.getItem(RESET_REQUESTS_KEY);
     if (!raw) {
-      const normalized = normalizeStatuses(INITIAL_RESET_REQUESTS);
       cachedRequestsRaw = null;
-      cachedRequests = normalized;
-      return normalized;
+      cachedRequests = INITIAL_RESET_REQUESTS;
+      return INITIAL_RESET_REQUESTS;
     }
     if (raw === cachedRequestsRaw) return cachedRequests;
     const parsed = JSON.parse(raw) as PasswordResetRequest[];
