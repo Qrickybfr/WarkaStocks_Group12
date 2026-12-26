@@ -13,13 +13,21 @@ export const tradeLicenseFileSchema = z.object({
   type: z.string().trim().min(1),
 });
 
+export const passwordPolicySchema = z
+  .string()
+  .min(10, 'Password must be at least 10 characters')
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+  .regex(/[0-9]/, 'Password must contain at least one number')
+  .regex(/[^A-Za-z0-9]/, 'Password must contain at least one symbol');
+
 export const registerBusinessSchema = z.object({
   firstName: z.string().trim().min(1, 'First name is required'),
   lastName: z.string().trim().min(1, 'Last name is required'),
   workEmail: z.string().trim().email('Valid email is required'),
   countryCode: z.string().trim().min(1, 'Country code is required'),
   phoneNumber: z.string().trim().min(1, 'Phone number is required'),
-  password: z.string().min(10, 'Password must be at least 10 characters'),
+  password: passwordPolicySchema,
   corporateRole: z.string().trim().min(1, 'Corporate role is required'),
   nationalId: z.string().trim().min(1, 'National ID is required'),
   legalCompanyName: z.string().trim().min(1, 'Legal company name is required'),
@@ -38,14 +46,6 @@ export const registerBusinessSchema = z.object({
   }),
   digitalSignature: z.string().trim().min(1, 'Digital signature is required'),
 });
-
-export const passwordPolicySchema = z
-  .string()
-  .min(10, 'Password must be at least 10 characters')
-  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-  .regex(/[0-9]/, 'Password must contain at least one number')
-  .regex(/[^A-Za-z0-9]/, 'Password must contain at least one symbol');
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),

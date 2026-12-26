@@ -917,4 +917,59 @@ describe('auth module (warka_test)', () => {
       .send({ currentPassword: 'ValidPassword1!', newPassword: 'StrongPassword9#' });
     expect(okRes.status).toBe(200);
   });
+
+  it('enforces passwordPolicySchema on register-business while letting existing users with legacy passwords log in', async () => {
+    const basePayload = {
+      firstName: 'Marta',
+      lastName: 'Girma',
+      workEmail: 'marta@policyshop.et',
+      countryCode: '+251',
+      phoneNumber: '911445566',
+      corporateRole: 'Owner',
+      nationalId: 'ET-998877',
+      legalCompanyName: 'Policy Shop PLC',
+      registeredAddress: 'Kazanchis 5',
+      city: 'Addis Ababa',
+      country: 'Ethiopia',
+      certifyAccuracy: true,
+      agreePolicies: true,
+      digitalSignature: 'Marta Girma',
+    };
+
+    const weakCandidates = [
+      'Short1!a', // < 10 chars
+      'alllowercase1!', // missing uppercase
+      'ALLUPPERCASE1!', // missing lowercase
+      'NoDigitsHere!!', // missing number
+      'NoSymbolsHere1', // missing symbol
+    ];
+
+    for (const candidate of weakCandidates) {
+      const res = await request(app)
+        .post('/api/v1/auth/register-business')
+        .send({ ...basePayload, password: candidate });
+      expect(res.status, `register-business should reject "${candidate}"`).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    }
+
+    const okReg = await request(app)
+      .post('/api/v1/auth/register-business')
+      .send({ ...basePayload, password: 'StrongPassword9#' });
+    expect(okReg.status).toBe(201);
+
+    // Existing user whose password does not satisfy passwordPolicySchema can still log in
+    const legacyBiz = await createTestBusiness({ name: 'Legacy Shop', status: 'ACTIVE' });
+    await createTestUser({
+      businessId: legacyBiz.id,
+      email: 'legacy@shop.et',
+      password: 'simplepassword',
+      role: 'BUSINESS_ADMIN',
+    });
+
+    const legacyLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'legacy@shop.et', password: 'simplepassword' });
+    expect(legacyLogin.status).toBe(200);
+    expect(legacyLogin.body.user.email).toBe('legacy@shop.et');
+  });
 });

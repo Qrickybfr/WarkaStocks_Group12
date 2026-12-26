@@ -167,6 +167,7 @@ paths:
                 password:
                   type: string
                   minLength: 10
+                  description: Minimum 10 characters with uppercase, lowercase, number, and symbol
                 corporateRole:
                   type: string
                 nationalId:

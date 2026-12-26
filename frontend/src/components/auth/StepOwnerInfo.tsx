@@ -268,8 +268,8 @@ export function StepOwnerInfo({
               <Label htmlFor="password">
                 Password <span className="text-destructive">*</span>
               </Label>
-              <span className="text-[11px] text-[#667085]">
-                At least 10 characters
+              <span id="password-policy-hint" className="text-[11px] text-[#667085]">
+                Min 10 chars, uppercase, lowercase, number, and symbol
               </span>
             </div>
             <div className="relative mt-1.5">
@@ -283,7 +283,11 @@ export function StepOwnerInfo({
                 autoComplete="new-password"
                 placeholder="••••••••••••"
                 aria-invalid={!!errors.password}
-                aria-describedby={errors.password ? "password-error" : undefined}
+                aria-describedby={
+                  errors.password
+                    ? "password-policy-hint password-error"
+                    : "password-policy-hint"
+                }
                 className="bg-card pl-10 pr-10"
                 {...register("password")}
               />

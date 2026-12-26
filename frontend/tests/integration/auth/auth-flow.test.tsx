@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { RoleSelection } from "@/components/auth/RoleSelection";
+import { StepOwnerInfo } from "@/components/auth/StepOwnerInfo";
 import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
 import { mockRouter, setMockSearchParams } from "../../setup";
 import { renderWithProviders } from "../../helpers/render";
@@ -283,5 +284,61 @@ describe("Auth integration flow", () => {
         process.env.NEXT_PUBLIC_API_URL = prevApiUrl;
       }
     }
+  });
+
+  it("shows all password policy rules on business registration and rejects weak passwords", async () => {
+    const onNext = vi.fn();
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <StepOwnerInfo
+        defaultValues={{
+          firstName: "Elena",
+          lastName: "Rostova",
+          workEmail: "elena@policy.et",
+          countryCode: "+251",
+          phoneNumber: "911223344",
+          password: "",
+          corporateRole: "Managing Director / Founder",
+          nationalId: "ID-123456",
+        }}
+        onNext={onNext}
+      />,
+    );
+
+    expect(
+      screen.getByText(/min 10 chars, uppercase, lowercase, number, and symbol/i),
+    ).toBeInTheDocument();
+
+    const pwInput = screen.getByLabelText(/^password/i);
+    const submitBtn = screen.getByRole("button", {
+      name: /continue to business/i,
+    });
+
+    const cases: Array<[string, RegExp]> = [
+      ["Short1!a", /password must be at least 10 characters/i],
+      ["alllowercase1!", /password must include at least one uppercase letter/i],
+      ["ALLUPPERCASE1!", /password must include at least one lowercase letter/i],
+      ["NoDigitsHere!!", /password must include at least one number/i],
+      ["NoSymbolsHere1", /password must include at least one symbol/i],
+    ];
+
+    for (const [candidate, expectedMsg] of cases) {
+      await user.clear(pwInput);
+      await user.type(pwInput, candidate);
+      await user.click(submitBtn);
+      await waitFor(() => {
+        const errEl = document.getElementById("password-error");
+        expect(errEl).not.toBeNull();
+        expect(errEl?.textContent).toMatch(expectedMsg);
+      });
+      expect(onNext).not.toHaveBeenCalled();
+    }
+
+    await user.clear(pwInput);
+    await user.type(pwInput, "StrongPassword9#");
+    await user.click(submitBtn);
+
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
   });
 });
