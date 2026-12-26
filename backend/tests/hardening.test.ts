@@ -152,6 +152,7 @@ describe('hardening checks (warka_test)', () => {
       DATABASE_URL: 'postgresql://user:pass@localhost:5433/db',
       JWT_SECRET: 'prod-jwt-secret-value-at-least-32-chars',
       COOKIE_SECRET: 'prod-cookie-secret-value-at-least-32-chars',
+      PROXY_SECRET: 'prod-proxy-secret-value-at-least-32-chars',
       FRONTEND_ORIGIN: 'https://app.warka.et',
       PORT: '4000',
     });
@@ -172,6 +173,7 @@ describe('hardening checks (warka_test)', () => {
       DATABASE_URL: 'postgresql://user:pass@localhost:5433/db',
       JWT_SECRET: 'prod-jwt-secret-value-at-least-32-chars',
       COOKIE_SECRET: 'prod-cookie-secret-value-at-least-32-chars',
+      PROXY_SECRET: 'prod-proxy-secret-value-at-least-32-chars',
       FRONTEND_ORIGIN: 'https://app.warka.et',
       PORT: '4000',
       TRUST_PROXY: '1',

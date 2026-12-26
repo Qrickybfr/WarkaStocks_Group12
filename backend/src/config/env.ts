@@ -6,6 +6,7 @@ const envSchema = z
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
     COOKIE_SECRET: z.string().min(1, 'COOKIE_SECRET is required'),
+    PROXY_SECRET: z.string().optional(),
     FRONTEND_ORIGIN: z.string().url('FRONTEND_ORIGIN must be a valid URL'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -33,6 +34,13 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['COOKIE_SECRET'],
           message: 'COOKIE_SECRET must be at least 32 characters in production',
+        });
+      }
+      if (!data.PROXY_SECRET || data.PROXY_SECRET.trim().length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PROXY_SECRET'],
+          message: 'PROXY_SECRET must be at least 32 characters in production',
         });
       }
     }

@@ -52,6 +52,7 @@ Multi-tenant inventory and order management API for small businesses in Ethiopia
 - `TEST_DATABASE_URL` — PostgreSQL connection string for Vitest (`warka_test`)
 - `JWT_SECRET` — JWT signing secret (at least 32 characters in `production`)
 - `COOKIE_SECRET` — Cookie parser secret (at least 32 characters in `production`)
+- `PROXY_SECRET` — Shared server-only secret matching Vercel's `PROXY_SECRET` (required in `production`, at least 32 characters; optional locally). Direct calls without it are rejected with `403` except `/api/v1/health*`.
 - `FRONTEND_ORIGIN` — Allowed CORS origin
 - `PORT` — HTTP port (default `4000`)
 - `NODE_ENV` — `development`, `test`, or `production`

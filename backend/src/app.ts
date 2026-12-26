@@ -24,6 +24,7 @@ import { usersRouter } from './modules/users/routes';
 import { errorHandler, notFoundHandler } from './shared/errors';
 import { healthRouter } from './shared/http/health';
 import { httpLogger } from './shared/http/logger';
+import { createProxySecretMiddleware } from './shared/http/proxySecret';
 import {
   authRateLimiter,
   generalRateLimiter,
@@ -40,6 +41,7 @@ export function createApp(): Express {
   app.use(requestIdMiddleware);
   app.use(httpLogger);
   app.use(helmet());
+  app.use(createProxySecretMiddleware(env.PROXY_SECRET));
   app.use(
     cors({
       origin: env.FRONTEND_ORIGIN,
