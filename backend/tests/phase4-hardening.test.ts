@@ -1,4 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  process.env.NODE_ENV = 'test';
+  process.env.DATABASE_URL =
+    process.env.TEST_DATABASE_URL ??
+    'postgresql://warka:warka_dev_password@localhost:5433/warka_stocks_test?schema=public';
+  process.env.JWT_SECRET = 'test-jwt-secret-value-at-least-32-chars';
+  process.env.COOKIE_SECRET = 'test-cookie-secret-value';
+  process.env.FRONTEND_ORIGIN = 'http://localhost:5173';
+  process.env.PORT = '4000';
+});
+
 import { createSuperAdmin } from '../src/scripts/create-super-admin';
 import { assertCanRunDemoSeed } from '../src/scripts/seed-demo';
 import { isTransientDbConnectionError, withDbReadRetry } from '../src/shared/db';

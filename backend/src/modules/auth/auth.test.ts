@@ -862,4 +862,59 @@ describe('auth module (warka_test)', () => {
     // Ignore unused storeOnly warning
     expect(storeOnly.id).toBeTruthy();
   });
+
+  it('enforces every password policy rule on change-password and change-temp-password', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({
+      businessId: biz.id,
+      email: 'policy@shop.et',
+      password: 'ValidPassword1!',
+      role: 'BUSINESS_ADMIN',
+    });
+    const staff = await createTestUser({
+      businessId: biz.id,
+      email: 'policy-temp@shop.et',
+      password: 'TempPassword1!',
+      role: 'STOREKEEPER',
+    });
+    await prisma.user.update({ where: { id: staff.id }, data: { mustChangePassword: true } });
+
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+
+    const weakCandidates = [
+      'Short1!a', // < 10 chars
+      'alllowercase1!', // missing uppercase
+      'ALLUPPERCASE1!', // missing lowercase
+      'NoDigitsHere!!', // missing number
+      'NoSymbolsHere1', // missing symbol
+    ];
+
+    for (const candidate of weakCandidates) {
+      const cpRes = await request(app)
+        .post('/api/v1/auth/change-password')
+        .set('Cookie', cookieHeader)
+        .send({ currentPassword: 'ValidPassword1!', newPassword: candidate });
+      expect(cpRes.status, `change-password should reject "${candidate}"`).toBe(400);
+      expect(cpRes.body.error.code).toBe('VALIDATION_FAILED');
+
+      const tempRes = await request(app)
+        .post('/api/v1/auth/change-temp-password')
+        .send({
+          email: 'policy-temp@shop.et',
+          currentTempPassword: 'TempPassword1!',
+          newPassword: candidate,
+        });
+      expect(tempRes.status, `change-temp-password should reject "${candidate}"`).toBe(400);
+      expect(tempRes.body.error.code).toBe('VALIDATION_FAILED');
+    }
+
+    const okRes = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Cookie', cookieHeader)
+      .send({ currentPassword: 'ValidPassword1!', newPassword: 'StrongPassword9#' });
+    expect(okRes.status).toBe(200);
+  });
 });

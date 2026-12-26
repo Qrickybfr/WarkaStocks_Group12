@@ -484,5 +484,55 @@ describe('purchases module (warka_test)', () => {
     expect(skReceiveA.body.status).toBe('PARTIALLY_RECEIVED');
     await assertMovementsEqualStock(biz.id, prod.id, branchA.id);
   });
+
+  it('treats cancelling an ISSUED PO as final and rejects receiving a CANCELLED PO with 409 PO_NOT_RECEIVABLE', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
+    const depot = await createTestLocation(biz.id, { type: 'DEPOT' });
+    const cat = await createTestCategory(biz.id);
+    const prod = await createTestProduct(biz.id, cat.id, { sku: 'PO-CANCEL-1' });
+    const sup = await createTestSupplier(biz.id, { name: 'Cancel Supplier' });
+
+    const { cookieHeader } = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+
+    const createRes = await request(app)
+      .post('/api/v1/purchase-orders')
+      .set('Cookie', cookieHeader)
+      .send({
+        supplierId: sup.id,
+        locationId: depot.id,
+        items: [{ productId: prod.id, quantity: 3, unitCost: '50.00' }],
+      });
+    expect(createRes.status).toBe(201);
+    const poId = createRes.body.id;
+    const itemId = createRes.body.items[0].id;
+
+    await request(app)
+      .post(`/api/v1/purchase-orders/${poId}/issue`)
+      .set('Cookie', cookieHeader)
+      .expect(200);
+
+    const cancelRes = await request(app)
+      .post(`/api/v1/purchase-orders/${poId}/cancel`)
+      .set('Cookie', cookieHeader);
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.status).toBe('CANCELLED');
+
+    const receiveRes = await request(app)
+      .post(`/api/v1/purchase-orders/${poId}/receive`)
+      .set('Cookie', cookieHeader)
+      .set('Idempotency-Key', 'rcv-cancelled')
+      .send({ locationId: depot.id, items: [{ itemId, quantity: 3 }] });
+    expect(receiveRes.status).toBe(409);
+    expect(receiveRes.body.error.code).toBe('PO_NOT_RECEIVABLE');
+
+    const level = await prisma.stockLevel.findUnique({
+      where: { productId_locationId: { productId: prod.id, locationId: depot.id } },
+    });
+    expect(level).toBeNull();
+  });
 });
 

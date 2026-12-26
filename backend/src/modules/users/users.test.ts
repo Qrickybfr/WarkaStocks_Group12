@@ -14,12 +14,14 @@ vi.hoisted(() => {
 
 import {
   createTestBusiness,
+  createTestLocation,
   createTestUser,
   loginAs,
   truncateAllTables,
 } from '../../../tests/helpers';
 import { app } from '../../app';
 import { pool, prisma } from '../../shared/db';
+import { passwordPolicySchema } from '../auth/schema';
 
 describe('users module (warka_test)', () => {
   beforeEach(async () => {
@@ -247,5 +249,85 @@ describe('users module (warka_test)', () => {
       .set('Cookie', ownerAuth.cookieHeader);
     expect(crossDeact.status).toBe(404);
     expect(crossDeact.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('generates unique policy-compliant temporary passwords, rejects case-insensitive duplicate emails, and invalidates old password and sessions on reset', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    await createTestLocation(biz.id, { name: 'Main', type: 'SHOWROOM' });
+    const owner = await createTestUser({
+      businessId: biz.id,
+      email: 'owner-pw@shop.et',
+      role: 'BUSINESS_ADMIN',
+    });
+    const ownerAuth = await loginAs('BUSINESS_ADMIN', {
+      businessId: biz.id,
+      userId: owner.id,
+    });
+
+    const first = await request(app)
+      .post('/api/v1/users')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .send({ name: 'Staff One', email: 'staff1@shop.et', role: 'STOREKEEPER' });
+    const second = await request(app)
+      .post('/api/v1/users')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .send({ name: 'Staff Two', email: 'staff2@shop.et', role: 'SALES_REP' });
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const firstTemp = first.body.temporaryPassword as string;
+    const secondTemp = second.body.temporaryPassword as string;
+    expect(passwordPolicySchema.safeParse(firstTemp).success).toBe(true);
+    expect(passwordPolicySchema.safeParse(secondTemp).success).toBe(true);
+    expect(firstTemp).not.toBe(secondTemp);
+
+    // Case-insensitive duplicate email returns 409 DUPLICATE_EMAIL
+    const caseDup = await request(app)
+      .post('/api/v1/users')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .send({ name: 'Dup Case', email: 'STAFF1@SHOP.ET', role: 'SALES_REP' });
+    expect(caseDup.status).toBe(409);
+    expect(caseDup.body.error.code).toBe('DUPLICATE_EMAIL');
+
+    // Staff can sign in with initial temporary password and gets mustChangePassword: true
+    const loginFirst = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'staff1@shop.et', password: firstTemp });
+    expect(loginFirst.status).toBe(200);
+    expect(loginFirst.body.user.mustChangePassword).toBe(true);
+    const preResetCookie = loginFirst.headers['set-cookie']?.[0]?.split(';')[0] ?? '';
+
+    // Advance past JWT second-level iat granularity before resetting password
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+
+    // Reset generates a different policy-compliant temporary password
+    const resetRes = await request(app)
+      .post(`/api/v1/users/${first.body.user.id}/reset-password`)
+      .set('Cookie', ownerAuth.cookieHeader);
+    expect(resetRes.status).toBe(200);
+    const nextTemp = resetRes.body.temporaryPassword as string;
+    expect(nextTemp).not.toBe(firstTemp);
+    expect(passwordPolicySchema.safeParse(nextTemp).success).toBe(true);
+
+    // Old password is rejected
+    const loginOld = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'staff1@shop.et', password: firstTemp });
+    expect(loginOld.status).toBe(401);
+    expect(loginOld.body.error.code).toBe('UNAUTHENTICATED');
+
+    // Session cookie issued before reset is invalidated
+    const staleSession = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Cookie', preResetCookie);
+    expect(staleSession.status).toBe(401);
+    expect(staleSession.body.error.code).toBe('UNAUTHENTICATED');
+
+    // New temporary password succeeds and requires password change
+    const loginNext = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'staff1@shop.et', password: nextTemp });
+    expect(loginNext.status).toBe(200);
+    expect(loginNext.body.user.mustChangePassword).toBe(true);
   });
 });
