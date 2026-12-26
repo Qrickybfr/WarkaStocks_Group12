@@ -10,7 +10,7 @@ describe("Restock integration flow", () => {
     vi.unstubAllGlobals();
   });
 
-  it("allows Business Owner to approve a suggestion and create a DRAFT purchase order", async () => {
+  it("allows Business Owner to approve a suggestion, creates one DRAFT PO, and shows draft already exists", async () => {
     const state = createFakeApiState({ restockDaysOfHistory: 40 });
     state.suppliers.push({
       id: "sup-1",
@@ -51,9 +51,10 @@ describe("Restock integration flow", () => {
     await user.click(
       await screen.findByRole("option", { name: /abyssinia wholesale/i }),
     );
-    await user.click(
-      await screen.findByRole("button", { name: /create draft po/i }),
-    );
+    const createButton = await screen.findByRole("button", {
+      name: /create draft po/i,
+    });
+    await user.dblClick(createButton);
 
     await waitFor(() => {
       expect(state.purchaseOrders).toHaveLength(1);
@@ -62,6 +63,17 @@ describe("Restock integration flow", () => {
         "Thermal Paper Roll",
       );
     });
+
+    // After refetch, UI indicates a draft PO already exists and disables repeat approval
+    expect(
+      await screen.findByText(/draft po po-0001 already exists/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /^view$/i }),
+    ).toHaveAttribute("href", `/purchases/${state.purchaseOrders[0].id}`);
+    expect(
+      screen.getByRole("button", { name: /draft exists/i }),
+    ).toBeDisabled();
   });
 
   it("shows Insufficient history banner when less than 28 days of sales exist", async () => {
@@ -92,7 +104,7 @@ describe("Restock integration flow", () => {
     expect(screen.getAllByText(/10 of 28 days/i).length).toBeGreaterThan(0);
   });
 
-  it("persists dismissal of a suggestion with a reason via API", async () => {
+  it("persists dismissal, displays dismissed suggestions, and allows restoring them", async () => {
     const state = createFakeApiState({ restockDaysOfHistory: 40 });
     state.products.push({
       id: "prod-low2",
@@ -119,7 +131,7 @@ describe("Restock integration flow", () => {
     renderWithProviders(<RestockPage role="BUSINESS_ADMIN" />);
 
     expect(await screen.findByText("Barcode Label")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /dismiss/i }));
+    await user.click(screen.getByRole("button", { name: /^dismiss$/i }));
     await user.type(
       await screen.findByLabelText(/dismissal reason/i),
       "Already ordered offline",
@@ -131,6 +143,19 @@ describe("Restock integration flow", () => {
     );
     expect(state.restockDismissals).toContain("prod-low2");
     expect(state.purchaseOrders).toHaveLength(0);
+
+    // View dismissed suggestions and restore
+    await user.click(screen.getByRole("tab", { name: /dismissed \(1\)/i }));
+    expect(await screen.findByText("Barcode Label")).toBeInTheDocument();
+    expect(screen.getByText(/already ordered offline/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^restore$/i }));
+    await waitFor(() =>
+      expect(state.restockDismissals).not.toContain("prod-low2"),
+    );
+
+    await user.click(screen.getByRole("tab", { name: /open \(1\)/i }));
+    expect(await screen.findByText("Barcode Label")).toBeInTheDocument();
   });
 
   it("shows guidance when no suppliers exist and clears stale errors when switching actions", async () => {

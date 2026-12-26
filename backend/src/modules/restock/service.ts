@@ -1,12 +1,15 @@
 import { POStatus } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { nextNumber } from '../../shared/numbering';
 import type {
   ApproveSuggestionInput,
   DismissSuggestionInput,
+  ExistingDraftPoDTO,
+  RestockDismissalDTO,
+  RestockDismissalsResponseDTO,
   RestockSuggestionDTO,
   RestockSuggestionsResponseDTO,
 } from './schema';
@@ -60,54 +63,64 @@ export async function getRestockSuggestions(
   ctx: TenantCtx,
   now: Date = new Date()
 ): Promise<RestockSuggestionsResponseDTO> {
-  const [settings, products, dismissals, earliestOrder, poItems] = await Promise.all([
-    prisma.businessSetting.findUnique({
-      where: { businessId: ctx.businessId },
-      select: { restockSettings: true },
-    }),
-    prisma.product.findMany({
-      where: { businessId: ctx.businessId, active: true },
-      orderBy: { name: 'asc' },
-      select: {
-        id: true,
-        sku: true,
-        name: true,
-        unit: true,
-        costPrice: true,
-        reorderPoint: true,
-        deliveryTimeDays: true,
-        stockLevels: {
-          where: { location: { active: true } },
-          select: { quantity: true },
+  const [settings, products, dismissals, earliestOrder, poItems] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.businessSetting.findUnique({
+        where: { businessId: ctx.businessId },
+        select: { restockSettings: true },
+      }),
+      prisma.product.findMany({
+        where: { businessId: ctx.businessId, active: true },
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          sku: true,
+          name: true,
+          unit: true,
+          costPrice: true,
+          reorderPoint: true,
+          deliveryTimeDays: true,
+          stockLevels: {
+            where: { location: { active: true } },
+            select: { quantity: true },
+          },
         },
-      },
-    }),
-    prisma.restockDismissal.findMany({
-      where: { businessId: ctx.businessId },
-      select: { productId: true },
-    }),
-    prisma.salesOrder.findFirst({
-      where: {
-        businessId: ctx.businessId,
-        status: { in: ['CONFIRMED', 'COMPLETED'] },
-      },
-      orderBy: { createdAt: 'asc' },
-      select: { createdAt: true },
-    }),
-    prisma.purchaseOrderItem.findMany({
-      where: {
-        businessId: ctx.businessId,
-        purchaseOrder: {
-          status: { in: [POStatus.ISSUED, POStatus.PARTIALLY_RECEIVED] },
+      }),
+      prisma.restockDismissal.findMany({
+        where: { businessId: ctx.businessId },
+        select: { productId: true },
+      }),
+      prisma.salesOrder.findFirst({
+        where: {
+          businessId: ctx.businessId,
+          status: { in: ['CONFIRMED', 'COMPLETED'] },
         },
-      },
-      select: {
-        productId: true,
-        quantityOrdered: true,
-        quantityReceived: true,
-      },
-    }),
-  ]);
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true },
+      }),
+      prisma.purchaseOrderItem.findMany({
+        where: {
+          businessId: ctx.businessId,
+          purchaseOrder: {
+            status: { in: [POStatus.DRAFT, POStatus.ISSUED, POStatus.PARTIALLY_RECEIVED] },
+          },
+        },
+        select: {
+          productId: true,
+          quantityOrdered: true,
+          quantityReceived: true,
+          purchaseOrder: {
+            select: {
+              id: true,
+              poNumber: true,
+              status: true,
+              createdAt: true,
+            },
+          },
+        },
+      }),
+    ])
+  );
 
   const { reviewPeriodDays, leadTimeBufferDays } = readRestockSettings(
     settings?.restockSettings
@@ -126,17 +139,19 @@ export async function getRestockSuggestions(
       ? earliestOrder.createdAt
       : new Date(now.getTime() - windowDays * MS_PER_DAY);
 
-  const salesGroups = await prisma.salesOrderItem.groupBy({
-    by: ['productId'],
-    where: {
-      businessId: ctx.businessId,
-      salesOrder: {
-        status: { in: ['CONFIRMED', 'COMPLETED'] },
-        createdAt: { gte: windowStart, lte: now },
+  const salesGroups = await withDbReadRetry(() =>
+    prisma.salesOrderItem.groupBy({
+      by: ['productId'],
+      where: {
+        businessId: ctx.businessId,
+        salesOrder: {
+          status: { in: ['CONFIRMED', 'COMPLETED'] },
+          createdAt: { gte: windowStart, lte: now },
+        },
       },
-    },
-    _sum: { quantity: true },
-  });
+      _sum: { quantity: true },
+    })
+  );
 
   const soldMap = new Map<string, number>();
   for (const row of salesGroups) {
@@ -144,7 +159,22 @@ export async function getRestockSuggestions(
   }
 
   const onOrderMap = new Map<string, number>();
+  const draftPoMap = new Map<string, { dto: ExistingDraftPoDTO; createdAt: Date }>();
   for (const item of poItems) {
+    if (item.purchaseOrder.status === POStatus.DRAFT) {
+      const existing = draftPoMap.get(item.productId);
+      if (!existing || item.purchaseOrder.createdAt > existing.createdAt) {
+        draftPoMap.set(item.productId, {
+          dto: {
+            id: item.purchaseOrder.id,
+            poNumber: item.purchaseOrder.poNumber,
+            poNo: item.purchaseOrder.poNumber,
+          },
+          createdAt: item.purchaseOrder.createdAt,
+        });
+      }
+      continue;
+    }
     const remaining = Math.max(0, item.quantityOrdered - item.quantityReceived);
     if (remaining > 0) {
       onOrderMap.set(item.productId, (onOrderMap.get(item.productId) ?? 0) + remaining);
@@ -205,6 +235,7 @@ export async function getRestockSuggestions(
       suggestedQty,
       reason,
       status: 'OPEN',
+      existingDraftPo: draftPoMap.get(product.id)?.dto ?? null,
     });
   }
 
@@ -266,6 +297,69 @@ export async function dismissRestockSuggestion(
   });
 }
 
+export async function listDismissedRestockSuggestions(
+  ctx: TenantCtx
+): Promise<RestockDismissalsResponseDTO> {
+  const rows = await withDbReadRetry(() =>
+    prisma.restockDismissal.findMany({
+      where: { businessId: ctx.businessId },
+      orderBy: [{ dismissedAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        productId: true,
+        reason: true,
+        dismissedBy: true,
+        dismissedAt: true,
+        product: { select: { sku: true, name: true } },
+        user: { select: { name: true } },
+      },
+    })
+  );
+
+  const items: RestockDismissalDTO[] = rows.map((row) => ({
+    id: row.id,
+    productId: row.productId,
+    sku: row.product.sku,
+    productName: row.product.name,
+    reason: row.reason,
+    dismissedBy: row.dismissedBy,
+    dismissedByName: row.user.name,
+    dismissedAt: row.dismissedAt.toISOString(),
+  }));
+
+  return { items };
+}
+
+export async function restoreRestockSuggestion(
+  ctx: TenantCtx,
+  productId: string
+): Promise<{ productId: string; restored: boolean }> {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.restockDismissal.findUnique({
+      where: {
+        businessId_productId: {
+          businessId: ctx.businessId,
+          productId,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new AppError(
+        ERROR_CODES.NOT_FOUND,
+        404,
+        'Dismissed restock suggestion not found'
+      );
+    }
+
+    await tx.restockDismissal.delete({ where: { id: existing.id } });
+    await writeAudit(ctx, 'restock.restore', 'RestockDismissal', existing.id, tx);
+
+    return { productId, restored: true };
+  });
+}
+
 export async function approveRestockSuggestion(
   ctx: TenantCtx,
   productId: string,
@@ -323,6 +417,37 @@ export async function approveRestockSuggestion(
   }
 
   return prisma.$transaction(async (tx) => {
+    const lockKey = `restock_approve:${ctx.businessId}:${productId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+
+    const existingDraft = await tx.purchaseOrder.findFirst({
+      where: {
+        businessId: ctx.businessId,
+        status: POStatus.DRAFT,
+        items: { some: { productId } },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        poNumber: true,
+        status: true,
+      },
+    });
+
+    if (existingDraft) {
+      throw new AppError(
+        ERROR_CODES.DRAFT_PO_EXISTS,
+        409,
+        `A draft purchase order (${existingDraft.poNumber}) already exists for this product.`,
+        {
+          purchaseOrderId: existingDraft.id,
+          poNumber: existingDraft.poNumber,
+          poNo: existingDraft.poNumber,
+          status: existingDraft.status,
+        }
+      );
+    }
+
     const poNumber = await nextNumber(tx, ctx.businessId, 'PO', 'PO');
     const po = await tx.purchaseOrder.create({
       data: {

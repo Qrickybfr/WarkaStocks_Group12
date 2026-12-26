@@ -23,6 +23,7 @@ vi.mock('../db', () => ({
       findUnique: mocks.findUnique,
     },
   },
+  withDbReadRetry: <T>(op: () => Promise<T>) => op(),
 }));
 
 import { errorHandler } from '../errors';

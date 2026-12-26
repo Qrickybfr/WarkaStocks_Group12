@@ -2063,7 +2063,20 @@ paths:
       responses:
         '200':
           description: Restock suggestions calculated from Q = max(0, avgDailySales
-            * (leadTime + reviewPeriod) - onHand - onOrder)
+            * (leadTime + reviewPeriod) - onHand - onOrder), including existingDraftPo
+            when a DRAFT PO already contains the product
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /restock/dismissals:
+    get:
+      tags:
+      - Restock
+      summary: List dismissed restock suggestions
+      responses:
+        '200':
+          description: Dismissed restock suggestions with reason, user, and timestamp
         '401':
           description: Unauthenticated
         '403':
@@ -2097,6 +2110,23 @@ paths:
           description: Forbidden
         '404':
           description: Product not found
+    delete:
+      tags:
+      - Restock
+      summary: Restore a dismissed restock suggestion
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Dismissal removed and suggestion restored
+        '403':
+          description: Forbidden
+        '404':
+          description: Dismissed suggestion not found
   /restock/suggestions/{productId}/approve:
     post:
       tags:
@@ -2133,6 +2163,8 @@ paths:
           description: Forbidden
         '404':
           description: Product or supplier not found
+        '409':
+          description: A draft purchase order already exists for this product (DRAFT_PO_EXISTS)
 components:
   securitySchemes:
     cookieAuth:

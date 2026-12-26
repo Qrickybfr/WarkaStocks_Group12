@@ -23,6 +23,15 @@ restockRouter.get('/suggestions', requirePermission('po:read'), async (req, res,
   }
 });
 
+restockRouter.get('/dismissals', requirePermission('po:read'), async (req, res, next) => {
+  try {
+    const result = await restockService.listDismissedRestockSuggestions(tenantCtx(req));
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 restockRouter.post(
   '/suggestions/:productId/dismiss',
   requirePermission('po:manage'),
@@ -33,6 +42,23 @@ restockRouter.post(
         tenantCtx(req),
         req.params.productId,
         req.body
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+restockRouter.delete(
+  '/suggestions/:productId/dismiss',
+  requirePermission('po:manage'),
+  validate({ params: productIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await restockService.restoreRestockSuggestion(
+        tenantCtx(req),
+        req.params.productId
       );
       res.status(200).json(result);
     } catch (err) {

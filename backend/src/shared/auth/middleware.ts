@@ -1,7 +1,7 @@
 import type { Role } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
 import '../context';
-import { prisma } from '../db';
+import { prisma, withDbReadRetry } from '../db';
 import { AppError, ERROR_CODES } from '../errors';
 import { SESSION_COOKIE_NAME, verifySession } from './session';
 
@@ -54,21 +54,23 @@ export function createRequireAuth(options?: {
         throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Invalid or expired session');
       }
 
-      const user = await prisma.user.findUnique({
-        where: { id: session.userId },
-        select: {
-          id: true,
-          businessId: true,
-          role: true,
-          roles: true,
-          active: true,
-          mustChangePassword: true,
-          sessionsValidAfter: true,
-          business: {
-            select: { status: true },
+      const user = await withDbReadRetry(() =>
+        prisma.user.findUnique({
+          where: { id: session.userId },
+          select: {
+            id: true,
+            businessId: true,
+            role: true,
+            roles: true,
+            active: true,
+            mustChangePassword: true,
+            sessionsValidAfter: true,
+            business: {
+              select: { status: true },
+            },
           },
-        },
-      });
+        })
+      );
 
       if (!user || !user.active) {
         throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Authentication required');

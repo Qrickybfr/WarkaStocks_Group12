@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type {
@@ -500,18 +500,20 @@ export async function deactivateProduct(ctx: TenantCtx, id: string): Promise<Pro
 export async function listCategories(ctx: TenantCtx, query: Record<string, unknown>) {
   const { page, pageSize, skip, take } = parsePagination(query);
 
-  const [items, total] = await Promise.all([
-    prisma.category.findMany({
-      where: { businessId: ctx.businessId },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: { id: true, name: true, createdAt: true },
-    }),
-    prisma.category.count({
-      where: { businessId: ctx.businessId },
-    }),
-  ]);
+  const [items, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.category.findMany({
+        where: { businessId: ctx.businessId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: { id: true, name: true, createdAt: true },
+      }),
+      prisma.category.count({
+        where: { businessId: ctx.businessId },
+      }),
+    ])
+  );
 
   return paginatedResponse<CategoryDTO>(
     items.map((c) => ({

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import type { Role } from '@prisma/client';
 import { hashPassword } from '../src/shared/auth/password';
 import { pool, prisma } from '../src/shared/db';
+import { assertSafeDevSeedDatabaseUrl } from '../src/shared/dbGuard';
 
 const DEV_PASSWORD = 'Password123!';
 
@@ -168,9 +169,7 @@ async function seedBusiness(
 }
 
 async function main() {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Refusing to run prisma/seed.ts when NODE_ENV is production');
-  }
+  assertSafeDevSeedDatabaseUrl(process.env.DATABASE_URL, process.env);
 
   await clearDevDatabase();
 

@@ -1,7 +1,7 @@
 import type { MovementType, Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type {
@@ -50,10 +50,12 @@ export async function listStock(ctx: TenantCtx, query: Record<string, unknown>) 
   const search = typeof query.search === 'string' && query.search.trim() ? query.search.trim() : null;
 
   if (locationId) {
-    const loc = await prisma.location.findFirst({
-      where: { id: locationId, businessId: ctx.businessId },
-      select: { id: true },
-    });
+    const loc = await withDbReadRetry(() =>
+      prisma.location.findFirst({
+        where: { id: locationId, businessId: ctx.businessId },
+        select: { id: true },
+      })
+    );
     if (!loc) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Location not found');
     }
@@ -72,41 +74,45 @@ export async function listStock(ctx: TenantCtx, query: Record<string, unknown>) 
       : {}),
   };
 
-  const [products, total, locations] = await Promise.all([
-    prisma.product.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: { id: true, sku: true, name: true },
-    }),
-    prisma.product.count({ where }),
-    prisma.location.findMany({
-      where: {
-        businessId: ctx.businessId,
-        ...(locationId ? { id: locationId } : {}),
-      },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, type: true },
-    }),
-  ]);
+  const [products, total, locations] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.product.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: { id: true, sku: true, name: true },
+      }),
+      prisma.product.count({ where }),
+      prisma.location.findMany({
+        where: {
+          businessId: ctx.businessId,
+          ...(locationId ? { id: locationId } : {}),
+        },
+        orderBy: { name: 'asc' },
+        select: { id: true, name: true, type: true },
+      }),
+    ])
+  );
 
   if (products.length === 0) {
     return paginatedResponse<StockItemDTO>([], page, pageSize, total);
   }
 
-  const levels = await prisma.stockLevel.findMany({
-    where: {
-      businessId: ctx.businessId,
-      productId: { in: products.map((p) => p.id) },
-      ...(locationId ? { locationId } : {}),
-    },
-    select: {
-      productId: true,
-      locationId: true,
-      quantity: true,
-    },
-  });
+  const levels = await withDbReadRetry(() =>
+    prisma.stockLevel.findMany({
+      where: {
+        businessId: ctx.businessId,
+        productId: { in: products.map((p) => p.id) },
+        ...(locationId ? { locationId } : {}),
+      },
+      select: {
+        productId: true,
+        locationId: true,
+        quantity: true,
+      },
+    })
+  );
 
   const levelMap = new Map<string, number>();
   for (const lvl of levels) {
@@ -159,28 +165,30 @@ export async function listMovements(ctx: TenantCtx, query: Record<string, unknow
       : {}),
   };
 
-  const [movements, total] = await Promise.all([
-    prisma.stockMovement.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: {
-        id: true,
-        productId: true,
-        locationId: true,
-        type: true,
-        amount: true,
-        reason: true,
-        userId: true,
-        createdAt: true,
-        product: { select: { sku: true, name: true } },
-        location: { select: { name: true } },
-        user: { select: { name: true } },
-      },
-    }),
-    prisma.stockMovement.count({ where }),
-  ]);
+  const [movements, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.stockMovement.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: {
+          id: true,
+          productId: true,
+          locationId: true,
+          type: true,
+          amount: true,
+          reason: true,
+          userId: true,
+          createdAt: true,
+          product: { select: { sku: true, name: true } },
+          location: { select: { name: true } },
+          user: { select: { name: true } },
+        },
+      }),
+      prisma.stockMovement.count({ where }),
+    ])
+  );
 
   const items: StockMovementDTO[] = movements.map((m) => ({
     id: m.id,

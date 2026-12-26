@@ -8,7 +8,7 @@ import type {
 import { writeAudit } from '../../shared/audit';
 import { hashPassword } from '../../shared/auth';
 import type { Ctx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type {
@@ -117,33 +117,35 @@ export async function listBusinesses(
 
   const where: Prisma.BusinessWhereInput = status ? { status } : {};
 
-  const [businesses, total] = await Promise.all([
-    prisma.business.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: {
-        id: true,
-        name: true,
-        status: true,
-        phone: true,
-        address: true,
-        createdAt: true,
-        users: {
-          where: { role: 'BUSINESS_ADMIN' },
-          orderBy: { createdAt: 'asc' },
-          take: 1,
-          select: {
-            name: true,
-            email: true,
+  const [businesses, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.business.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          phone: true,
+          address: true,
+          createdAt: true,
+          users: {
+            where: { role: 'BUSINESS_ADMIN' },
+            orderBy: { createdAt: 'asc' },
+            take: 1,
+            select: {
+              name: true,
+              email: true,
+            },
           },
+          application: true,
         },
-        application: true,
-      },
-    }),
-    prisma.business.count({ where }),
-  ]);
+      }),
+      prisma.business.count({ where }),
+    ])
+  );
 
   const items: AdminBusinessListItemDTO[] = businesses.map((b) => ({
     id: b.id,
@@ -225,24 +227,26 @@ export async function transitionBusinessStatus(
 }
 
 export async function getAdminDashboard(_ctx: Ctx): Promise<AdminDashboardDTO> {
-  const [groupedCounts, recentApps, dailyRows] = await Promise.all([
-    prisma.business.groupBy({
-      by: ['status'],
-      _count: { _all: true },
-    }),
-    prisma.businessApplication.findMany({
-      orderBy: [{ flagged: 'desc' }, { submittedAt: 'desc' }],
-      take: 10,
-    }),
-    prisma.$queryRaw<Array<{ date: string; count: number }>>`
-      SELECT TO_CHAR(DATE_TRUNC('day', "createdAt" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS "date",
-             COUNT(*)::int AS "count"
-      FROM "Business"
-      WHERE "createdAt" >= NOW() - INTERVAL '30 days'
-      GROUP BY 1
-      ORDER BY 1 ASC
-    `,
-  ]);
+  const [groupedCounts, recentApps, dailyRows] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.business.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      prisma.businessApplication.findMany({
+        orderBy: [{ flagged: 'desc' }, { submittedAt: 'desc' }],
+        take: 10,
+      }),
+      prisma.$queryRaw<Array<{ date: string; count: number }>>`
+        SELECT TO_CHAR(DATE_TRUNC('day', "createdAt" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS "date",
+               COUNT(*)::int AS "count"
+        FROM "Business"
+        WHERE "createdAt" >= NOW() - INTERVAL '30 days'
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `,
+    ])
+  );
 
   const countByStatus: Record<BusinessStatus, number> = {
     PENDING: 0,
@@ -288,27 +292,29 @@ export async function listPasswordResetRequests(_ctx: Ctx, query: Record<string,
 
   const where: Prisma.PasswordResetRequestWhereInput = status ? { status } : {};
 
-  const [rows, total] = await Promise.all([
-    prisma.passwordResetRequest.findMany({
-      where,
-      orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: {
-        id: true,
-        requestCode: true,
-        status: true,
-        requestedAt: true,
-        reviewedAt: true,
-        expiresAt: true,
-        completedAt: true,
-        note: true,
-        business: { select: { name: true } },
-        user: { select: { name: true, email: true } },
-      },
-    }),
-    prisma.passwordResetRequest.count({ where }),
-  ]);
+  const [rows, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.passwordResetRequest.findMany({
+        where,
+        orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: {
+          id: true,
+          requestCode: true,
+          status: true,
+          requestedAt: true,
+          reviewedAt: true,
+          expiresAt: true,
+          completedAt: true,
+          note: true,
+          business: { select: { name: true } },
+          user: { select: { name: true, email: true } },
+        },
+      }),
+      prisma.passwordResetRequest.count({ where }),
+    ])
+  );
 
   const now = new Date();
   const items: PasswordResetRequestDTO[] = rows.map((r) => {

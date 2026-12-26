@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import {
   DEFAULT_INVENTORY_SETTINGS,
@@ -41,20 +41,22 @@ function toInventorySettingsDTO(row: {
 }
 
 export async function getBusinessProfile(ctx: TenantCtx): Promise<BusinessProfileDTO> {
-  const business = await prisma.business.findUnique({
-    where: { id: ctx.businessId },
-    select: {
-      name: true,
-      phone: true,
-      address: true,
-      users: {
-        where: { role: 'BUSINESS_ADMIN' },
-        orderBy: { createdAt: 'asc' },
-        take: 1,
-        select: { name: true, email: true },
+  const business = await withDbReadRetry(() =>
+    prisma.business.findUnique({
+      where: { id: ctx.businessId },
+      select: {
+        name: true,
+        phone: true,
+        address: true,
+        users: {
+          where: { role: 'BUSINESS_ADMIN' },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+          select: { name: true, email: true },
+        },
       },
-    },
-  });
+    })
+  );
 
   if (!business) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Business not found');
@@ -90,16 +92,18 @@ export async function updateBusinessProfile(
 }
 
 export async function getInventorySettings(ctx: TenantCtx): Promise<InventorySettingsDTO> {
-  const row = await prisma.businessSetting.findUnique({
-    where: { businessId: ctx.businessId },
-    select: {
-      defaultReorderPoint: true,
-      defaultUnit: true,
-      lowStockAlertsEnabled: true,
-      restockSettings: true,
-      holidays: true,
-    },
-  });
+  const row = await withDbReadRetry(() =>
+    prisma.businessSetting.findUnique({
+      where: { businessId: ctx.businessId },
+      select: {
+        defaultReorderPoint: true,
+        defaultUnit: true,
+        lowStockAlertsEnabled: true,
+        restockSettings: true,
+        holidays: true,
+      },
+    })
+  );
 
   if (!row) {
     return inventorySettingsSchema.parse(DEFAULT_INVENTORY_SETTINGS);

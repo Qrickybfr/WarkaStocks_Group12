@@ -1,7 +1,7 @@
 import { POStatus, Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { nextNumber } from '../../shared/numbering';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
@@ -227,7 +227,7 @@ export async function listPurchaseOrders(ctx: TenantCtx, query: Record<string, u
       ? query.locationId.trim()
       : undefined;
 
-  const staffBranchId = await resolveStaffBranchId(ctx);
+  const staffBranchId = await withDbReadRetry(() => resolveStaffBranchId(ctx));
   if (staffBranchId && requestedLocationId && requestedLocationId !== staffBranchId) {
     return paginatedResponse([], page, pageSize, 0);
   }
@@ -241,16 +241,18 @@ export async function listPurchaseOrders(ctx: TenantCtx, query: Record<string, u
     ...(effectiveLocationId ? { locationId: effectiveLocationId } : {}),
   };
 
-  const [orders, total] = await Promise.all([
-    prisma.purchaseOrder.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: poSelect,
-    }),
-    prisma.purchaseOrder.count({ where }),
-  ]);
+  const [orders, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.purchaseOrder.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: poSelect,
+      }),
+      prisma.purchaseOrder.count({ where }),
+    ])
+  );
 
   return paginatedResponse(orders.map(toDTO), page, pageSize, total);
 }
@@ -259,13 +261,15 @@ export async function getPurchaseOrderById(
   ctx: TenantCtx,
   id: string
 ): Promise<PurchaseOrderDTO> {
-  const [po, staffBranchId] = await Promise.all([
-    prisma.purchaseOrder.findFirst({
-      where: { id, businessId: ctx.businessId },
-      select: poSelect,
-    }),
-    resolveStaffBranchId(ctx),
-  ]);
+  const [po, staffBranchId] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.purchaseOrder.findFirst({
+        where: { id, businessId: ctx.businessId },
+        select: poSelect,
+      }),
+      resolveStaffBranchId(ctx),
+    ])
+  );
 
   if (!po || (staffBranchId && po.locationId !== staffBranchId)) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Purchase order not found');

@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { ChatSender } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { Ctx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type {
@@ -116,23 +116,27 @@ export async function pollMessages(
   rawToken: string | undefined,
   after?: string
 ): Promise<{ messages: ChatMessageDTO[] }> {
-  const thread = await prisma.chatThread.findUnique({
-    where: { id: threadId },
-    select: { id: true, tokenHash: true },
-  });
+  const thread = await withDbReadRetry(() =>
+    prisma.chatThread.findUnique({
+      where: { id: threadId },
+      select: { id: true, tokenHash: true },
+    })
+  );
 
   if (!thread || !tokensMatch(rawToken, thread.tokenHash)) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Chat thread not found');
   }
 
-  const messages = await prisma.chatMessage.findMany({
-    where: {
-      threadId,
-      ...(after ? { createdAt: { gt: new Date(after) } } : {}),
-    },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { id: true, sender: true, text: true, createdAt: true },
-  });
+  const messages = await withDbReadRetry(() =>
+    prisma.chatMessage.findMany({
+      where: {
+        threadId,
+        ...(after ? { createdAt: { gt: new Date(after) } } : {}),
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, sender: true, text: true, createdAt: true },
+    })
+  );
 
   return { messages: messages.map(toMessageDTO) };
 }
@@ -140,27 +144,29 @@ export async function pollMessages(
 export async function listAdminThreads(_ctx: Ctx, query: Record<string, unknown>) {
   const { page, pageSize, skip, take } = parsePagination(query);
 
-  const [threads, total] = await Promise.all([
-    prisma.chatThread.findMany({
-      orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: {
-        id: true,
-        businessName: true,
-        ownerName: true,
-        ownerEmail: true,
-        createdAt: true,
-        lastMessageAt: true,
-        messages: {
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: 1,
-          select: { id: true, sender: true, text: true, createdAt: true },
+  const [threads, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.chatThread.findMany({
+        orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: {
+          id: true,
+          businessName: true,
+          ownerName: true,
+          ownerEmail: true,
+          createdAt: true,
+          lastMessageAt: true,
+          messages: {
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 1,
+            select: { id: true, sender: true, text: true, createdAt: true },
+          },
         },
-      },
-    }),
-    prisma.chatThread.count(),
-  ]);
+      }),
+      prisma.chatThread.count(),
+    ])
+  );
 
   const items: AdminChatThreadSummaryDTO[] = threads.map((t) => ({
     id: t.id,
@@ -179,21 +185,23 @@ export async function getAdminThread(
   _ctx: Ctx,
   threadId: string
 ): Promise<AdminChatThreadDetailDTO> {
-  const thread = await prisma.chatThread.findUnique({
-    where: { id: threadId },
-    select: {
-      id: true,
-      businessName: true,
-      ownerName: true,
-      ownerEmail: true,
-      createdAt: true,
-      lastMessageAt: true,
-      messages: {
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, sender: true, text: true, createdAt: true },
+  const thread = await withDbReadRetry(() =>
+    prisma.chatThread.findUnique({
+      where: { id: threadId },
+      select: {
+        id: true,
+        businessName: true,
+        ownerName: true,
+        ownerEmail: true,
+        createdAt: true,
+        lastMessageAt: true,
+        messages: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { id: true, sender: true, text: true, createdAt: true },
+        },
       },
-    },
-  });
+    })
+  );
 
   if (!thread) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Chat thread not found');

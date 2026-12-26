@@ -22,6 +22,7 @@
 
 import { Router } from 'express';
 import { requireAuth } from '../../shared/auth';
+import { withDbReadRetry } from '../../shared/db';
 import { requirePermission } from '../../shared/permissions';
 import { validate } from '../../shared/validate';
 import { dashboardQuerySchema, type DashboardQuery } from './schema';
@@ -43,7 +44,7 @@ dashboardRouter.get(
   validate({ query: dashboardQuerySchema }),
   async (req, res, next) => {
     try {
-      const result = await getSummary(req.ctx!, req.query as DashboardQuery);
+      const result = await withDbReadRetry(() => getSummary(req.ctx!, req.query as DashboardQuery));
       res.status(200).json(result);
     } catch (err) {
       next(err);

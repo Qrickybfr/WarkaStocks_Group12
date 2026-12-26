@@ -17,6 +17,12 @@ export const approveSuggestionSchema = z.object({
 export type DismissSuggestionInput = z.infer<typeof dismissSuggestionSchema>;
 export type ApproveSuggestionInput = z.infer<typeof approveSuggestionSchema>;
 
+export interface ExistingDraftPoDTO {
+  id: string;
+  poNumber: string;
+  poNo: string;
+}
+
 export interface RestockSuggestionDTO {
   id: string;
   productId: string;
@@ -35,6 +41,22 @@ export interface RestockSuggestionDTO {
   suggestedQty: number;
   reason: string;
   status: 'OPEN';
+  existingDraftPo: ExistingDraftPoDTO | null;
+}
+
+export interface RestockDismissalDTO {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  reason: string;
+  dismissedBy: string;
+  dismissedByName: string;
+  dismissedAt: string;
+}
+
+export interface RestockDismissalsResponseDTO {
+  items: RestockDismissalDTO[];
 }
 
 export interface RestockSuggestionsResponseDTO {

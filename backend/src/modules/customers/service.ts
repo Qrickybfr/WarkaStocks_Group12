@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type { CreateCustomerInput, CustomerDTO, UpdateCustomerInput } from './schema';
@@ -35,12 +35,34 @@ export async function listCustomers(ctx: TenantCtx, query: Record<string, unknow
     ...(q ? { name: { contains: q, mode: 'insensitive' } } : {}),
   };
 
-  const [customers, total] = await Promise.all([
-    prisma.customer.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
+  const [customers, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.customer.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          address: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      prisma.customer.count({ where }),
+    ])
+  );
+
+  return paginatedResponse(customers.map(toDTO), page, pageSize, total);
+}
+
+export async function getCustomerById(ctx: TenantCtx, id: string): Promise<CustomerDTO> {
+  const customer = await withDbReadRetry(() =>
+    prisma.customer.findFirst({
+      where: { id, businessId: ctx.businessId },
       select: {
         id: true,
         name: true,
@@ -50,26 +72,8 @@ export async function listCustomers(ctx: TenantCtx, query: Record<string, unknow
         createdAt: true,
         updatedAt: true,
       },
-    }),
-    prisma.customer.count({ where }),
-  ]);
-
-  return paginatedResponse(customers.map(toDTO), page, pageSize, total);
-}
-
-export async function getCustomerById(ctx: TenantCtx, id: string): Promise<CustomerDTO> {
-  const customer = await prisma.customer.findFirst({
-    where: { id, businessId: ctx.businessId },
-    select: {
-      id: true,
-      name: true,
-      phone: true,
-      email: true,
-      address: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
+    })
+  );
 
   if (!customer) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Customer not found');

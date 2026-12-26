@@ -99,7 +99,7 @@ describe('restock module', () => {
     expect(res.body.items[0].reason).toMatch(/insufficient history/i);
   });
 
-  it('calculates suggestions with >= 28 days history, subtracts onHand and onOrder, persists dismissals, and approves DRAFT PO', async () => {
+  it('calculates suggestions, lists/restores dismissals, and prevents duplicate draft POs on repeat & concurrent approvals', async () => {
     const biz = await createTestBusiness();
     const otherBiz = await createTestBusiness();
     const loc = await createTestLocation(biz.id);
@@ -114,7 +114,16 @@ describe('restock module', () => {
       costPrice: '50.00',
     });
     const otherProd = await createTestProduct(otherBiz.id, otherCat.id, { sku: 'OTH-1' });
-    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
+    const owner = await createTestUser({
+      businessId: biz.id,
+      role: 'BUSINESS_ADMIN',
+      name: 'Owner One',
+    });
+    const otherOwner = await createTestUser({
+      businessId: otherBiz.id,
+      role: 'BUSINESS_ADMIN',
+      name: 'Owner Two',
+    });
     const storekeeper = await createTestUser({ businessId: biz.id, role: 'STOREKEEPER' });
     const salesRep = await createTestUser({ businessId: biz.id, role: 'SALES_REP' });
 
@@ -168,6 +177,10 @@ describe('restock module', () => {
       businessId: biz.id,
       userId: owner.id,
     });
+    const otherOwnerAuth = await loginAs('BUSINESS_ADMIN', {
+      businessId: otherBiz.id,
+      userId: otherOwner.id,
+    });
     const storeAuth = await loginAs('STOREKEEPER', {
       businessId: biz.id,
       userId: storekeeper.id,
@@ -183,13 +196,25 @@ describe('restock module', () => {
       .set('Cookie', salesAuth.cookieHeader)
       .expect(403);
     await request(app)
+      .get('/api/v1/restock/dismissals')
+      .set('Cookie', salesAuth.cookieHeader)
+      .expect(403);
+    await request(app)
       .get('/api/v1/restock/suggestions')
+      .set('Cookie', storeAuth.cookieHeader)
+      .expect(200);
+    await request(app)
+      .get('/api/v1/restock/dismissals')
       .set('Cookie', storeAuth.cookieHeader)
       .expect(200);
     await request(app)
       .post(`/api/v1/restock/suggestions/${prod.id}/dismiss`)
       .set('Cookie', storeAuth.cookieHeader)
       .send({ reason: 'Not allowed' })
+      .expect(403);
+    await request(app)
+      .delete(`/api/v1/restock/suggestions/${prod.id}/dismiss`)
+      .set('Cookie', storeAuth.cookieHeader)
       .expect(403);
 
     // Tenant isolation
@@ -201,6 +226,7 @@ describe('restock module', () => {
 
     // Unauthenticated
     await request(app).get('/api/v1/restock/suggestions').expect(401);
+    await request(app).get('/api/v1/restock/dismissals').expect(401);
 
     // Formula verification: 2.0 * (5 + 7) - 4 - 6 = 14
     const res = await request(app)
@@ -218,19 +244,62 @@ describe('restock module', () => {
       avgDailySales: 2,
       suggestedQty: 14,
       insufficientHistory: false,
+      existingDraftPo: null,
     });
 
-    // Approve creates DRAFT PO with calculated quantity 14
-    const approveRes = await request(app)
+    // Concurrent double-click approval creates strictly ONE draft PO
+    const [approveA, approveB] = await Promise.all([
+      request(app)
+        .post(`/api/v1/restock/suggestions/${prod.id}/approve`)
+        .set('Cookie', ownerAuth.cookieHeader)
+        .send({ supplierId: supplier.id, locationId: loc.id }),
+      request(app)
+        .post(`/api/v1/restock/suggestions/${prod.id}/approve`)
+        .set('Cookie', ownerAuth.cookieHeader)
+        .send({ supplierId: supplier.id, locationId: loc.id }),
+    ]);
+
+    const statuses = [approveA.status, approveB.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409]);
+
+    const createdRes = approveA.status === 201 ? approveA : approveB;
+    const conflictRes = approveA.status === 409 ? approveA : approveB;
+
+    expect(createdRes.body.status).toBe('DRAFT');
+    expect(createdRes.body.items[0].quantityOrdered).toBe(14);
+    expect(createdRes.body.total).toBe('700.00');
+    expect(conflictRes.body.error.code).toBe('DRAFT_PO_EXISTS');
+    expect(conflictRes.body.error.message).toContain(createdRes.body.poNumber);
+
+    const draftCount = await prisma.purchaseOrder.count({
+      where: {
+        businessId: biz.id,
+        status: POStatus.DRAFT,
+        items: { some: { productId: prod.id } },
+      },
+    });
+    expect(draftCount).toBe(1);
+
+    // Repeat approval also fails with 409 DRAFT_PO_EXISTS
+    const repeatRes = await request(app)
       .post(`/api/v1/restock/suggestions/${prod.id}/approve`)
       .set('Cookie', ownerAuth.cookieHeader)
       .send({ supplierId: supplier.id, locationId: loc.id })
-      .expect(201);
-    expect(approveRes.body.status).toBe('DRAFT');
-    expect(approveRes.body.items[0].quantityOrdered).toBe(14);
-    expect(approveRes.body.total).toBe('700.00');
+      .expect(409);
+    expect(repeatRes.body.error.code).toBe('DRAFT_PO_EXISTS');
 
-    // Dismiss persists in DB and removes item from suggestions
+    // Suggestions response exposes existingDraftPo
+    const afterApprove = await request(app)
+      .get('/api/v1/restock/suggestions')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .expect(200);
+    expect(afterApprove.body.items[0].existingDraftPo).toEqual({
+      id: createdRes.body.id,
+      poNumber: createdRes.body.poNumber,
+      poNo: createdRes.body.poNumber,
+    });
+
+    // Dismiss persists in DB and appears in GET /dismissals
     await request(app)
       .post(`/api/v1/restock/suggestions/${prod.id}/dismiss`)
       .set('Cookie', ownerAuth.cookieHeader)
@@ -243,5 +312,44 @@ describe('restock module', () => {
       .expect(200);
     expect(afterDismiss.body.items).toHaveLength(0);
     expect(afterDismiss.body.dismissedCount).toBe(1);
+
+    const dismissalsRes = await request(app)
+      .get('/api/v1/restock/dismissals')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .expect(200);
+    expect(dismissalsRes.body.items).toHaveLength(1);
+    expect(dismissalsRes.body.items[0]).toMatchObject({
+      productId: prod.id,
+      sku: 'RST-1',
+      productName: 'Fast Mover',
+      reason: 'Ordered by phone',
+      dismissedByName: 'Owner One',
+    });
+
+    // Other tenant cannot restore this dismissal
+    await request(app)
+      .delete(`/api/v1/restock/suggestions/${prod.id}/dismiss`)
+      .set('Cookie', otherOwnerAuth.cookieHeader)
+      .expect(404);
+
+    // Restore brings the suggestion back to open list
+    const restoreRes = await request(app)
+      .delete(`/api/v1/restock/suggestions/${prod.id}/dismiss`)
+      .set('Cookie', ownerAuth.cookieHeader)
+      .expect(200);
+    expect(restoreRes.body).toEqual({ productId: prod.id, restored: true });
+
+    const afterRestore = await request(app)
+      .get('/api/v1/restock/suggestions')
+      .set('Cookie', ownerAuth.cookieHeader)
+      .expect(200);
+    expect(afterRestore.body.items).toHaveLength(1);
+    expect(afterRestore.body.dismissedCount).toBe(0);
+
+    // Restoring again returns 404
+    await request(app)
+      .delete(`/api/v1/restock/suggestions/${prod.id}/dismiss`)
+      .set('Cookie', ownerAuth.cookieHeader)
+      .expect(404);
   });
 });

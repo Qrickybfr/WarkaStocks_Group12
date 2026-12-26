@@ -144,6 +144,10 @@ export interface FakeApiState {
   orders: FakeApiOrder[];
   purchaseOrders: FakeApiPO[];
   restockDismissals: string[];
+  restockDismissalDetails: Record<
+    string,
+    { id: string; reason: string; dismissedBy: string; dismissedByName: string; dismissedAt: string }
+  >;
   restockDaysOfHistory: number;
   inventorySettings: {
     defaultReorderPoint: number;
@@ -236,6 +240,7 @@ export function createFakeApiState(overrides?: Partial<FakeApiState>): FakeApiSt
     orders: [],
     purchaseOrders: [],
     restockDismissals: [],
+    restockDismissalDetails: {},
     restockDaysOfHistory: 40,
     inventorySettings: {
       defaultReorderPoint: 10,
@@ -1054,6 +1059,11 @@ export function installFakeApi(state: FakeApiState) {
           const suggestedQty = insufficientHistory
             ? 0
             : Math.max(0, Math.ceil(avgDailySales * (leadTimeDays + reviewPeriodDays) - onHand - onOrder));
+          const existingDraft = state.purchaseOrders.find(
+            (po) =>
+              po.status === "DRAFT" &&
+              po.items.some((it) => it.productId === p.id),
+          );
           return {
             id: p.id,
             productId: p.id,
@@ -1074,6 +1084,13 @@ export function installFakeApi(state: FakeApiState) {
               ? `Insufficient history (${state.restockDaysOfHistory} of 28 days recorded).`
               : `Avg ${avgDailySales.toFixed(2)}/day (lead ${leadTimeDays}d + review ${reviewPeriodDays}d) minus ${onHand} on hand and ${onOrder} on order.`,
             status: "OPEN",
+            existingDraftPo: existingDraft
+              ? {
+                  id: existingDraft.id,
+                  poNumber: existingDraft.poNumber,
+                  poNo: existingDraft.poNo,
+                }
+              : null,
           };
         })
         .filter((i) => i.suggestedQty > 0 || i.onHand <= i.reorderPoint);
@@ -1085,23 +1102,70 @@ export function installFakeApi(state: FakeApiState) {
         dismissedCount: state.restockDismissals.length,
       });
     }
+    if (pathname === "/restock/dismissals" && method === "GET") {
+      const items = state.restockDismissals.map((pid) => {
+        const p = state.products.find((x) => x.id === pid);
+        const detail = state.restockDismissalDetails[pid];
+        return {
+          id: detail?.id ?? `rd-${pid}`,
+          productId: pid,
+          sku: p?.sku ?? pid,
+          productName: p?.name ?? pid,
+          reason: detail?.reason ?? "Dismissed",
+          dismissedBy: detail?.dismissedBy ?? state.session?.user.id ?? "user-owner",
+          dismissedByName: detail?.dismissedByName ?? state.session?.user.name ?? "Owner",
+          dismissedAt: detail?.dismissedAt ?? new Date().toISOString(),
+        };
+      });
+      return json({ items });
+    }
     const restockDismissMatch = /^\/restock\/suggestions\/([^/]+)\/dismiss$/.exec(pathname);
     if (restockDismissMatch && method === "POST") {
-      const pid = restockDismissMatch[1];
+      const pid = decodeURIComponent(restockDismissMatch[1]);
       if (!state.restockDismissals.includes(pid)) state.restockDismissals.push(pid);
-      return json({
+      const record = {
         id: nextId("rd"),
-        productId: pid,
         reason: String(body.reason ?? ""),
+        dismissedBy: state.session?.user.id ?? "user-owner",
+        dismissedByName: state.session?.user.name ?? "Owner",
         dismissedAt: new Date().toISOString(),
+      };
+      state.restockDismissalDetails[pid] = record;
+      return json({
+        id: record.id,
+        productId: pid,
+        reason: record.reason,
+        dismissedAt: record.dismissedAt,
       });
+    }
+    if (restockDismissMatch && method === "DELETE") {
+      const pid = decodeURIComponent(restockDismissMatch[1]);
+      const idx = state.restockDismissals.indexOf(pid);
+      if (idx === -1) {
+        return apiErr(404, "NOT_FOUND", "Dismissed restock suggestion not found");
+      }
+      state.restockDismissals.splice(idx, 1);
+      delete state.restockDismissalDetails[pid];
+      return json({ productId: pid, restored: true });
     }
     const restockApproveMatch = /^\/restock\/suggestions\/([^/]+)\/approve$/.exec(pathname);
     if (restockApproveMatch && method === "POST") {
-      const pid = restockApproveMatch[1];
+      const pid = decodeURIComponent(restockApproveMatch[1]);
       const p = state.products.find((x) => x.id === pid);
       const sup = state.suppliers.find((s) => s.id === body.supplierId);
       if (!p || !sup) return apiErr(404, "NOT_FOUND", "Product or supplier not found");
+      const existingDraft = state.purchaseOrders.find(
+        (po) =>
+          po.status === "DRAFT" &&
+          po.items.some((it) => it.productId === pid),
+      );
+      if (existingDraft) {
+        return apiErr(
+          409,
+          "DRAFT_PO_EXISTS",
+          `A draft purchase order (${existingDraft.poNumber}) already exists for this product.`,
+        );
+      }
       const qty = Number(body.quantity ?? 1);
       const num = `PO-${String(state.purchaseOrders.length + 1).padStart(4, "0")}`;
       const total = (Number(p.costPrice) * qty).toFixed(2);

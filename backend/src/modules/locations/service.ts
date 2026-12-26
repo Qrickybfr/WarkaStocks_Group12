@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import { createZeroLevelsForLocation } from '../stock/service';
@@ -40,18 +40,20 @@ function toDTO(loc: {
 export async function listLocations(ctx: TenantCtx, query: Record<string, unknown>) {
   const { page, pageSize, skip, take } = parsePagination(query);
 
-  const [locations, total] = await Promise.all([
-    prisma.location.findMany({
-      where: { businessId: ctx.businessId },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      skip,
-      take,
-      select: LOCATION_SELECT,
-    }),
-    prisma.location.count({
-      where: { businessId: ctx.businessId },
-    }),
-  ]);
+  const [locations, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.location.findMany({
+        where: { businessId: ctx.businessId },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip,
+        take,
+        select: LOCATION_SELECT,
+      }),
+      prisma.location.count({
+        where: { businessId: ctx.businessId },
+      }),
+    ])
+  );
 
   return paginatedResponse(locations.map(toDTO), page, pageSize, total);
 }

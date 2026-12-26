@@ -3,7 +3,7 @@ import { Prisma, type Role } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import { hashPassword, verifyPassword } from '../../shared/auth';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type { CreateUserInput, UpdateUserRoleInput, UserDTO } from './schema';
@@ -93,18 +93,20 @@ async function resolveDefaultLocationId(
 export async function listUsers(ctx: TenantCtx, query: Record<string, unknown>) {
   const { page, pageSize, skip, take } = parsePagination(query);
 
-  const [users, total] = await Promise.all([
-    prisma.user.findMany({
-      where: { businessId: ctx.businessId },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: USER_SELECT,
-    }),
-    prisma.user.count({
-      where: { businessId: ctx.businessId },
-    }),
-  ]);
+  const [users, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.user.findMany({
+        where: { businessId: ctx.businessId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: USER_SELECT,
+      }),
+      prisma.user.count({
+        where: { businessId: ctx.businessId },
+      }),
+    ])
+  );
 
   return paginatedResponse(users.map(toDTO), page, pageSize, total);
 }

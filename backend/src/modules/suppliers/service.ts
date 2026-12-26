@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type { CreateSupplierInput, SupplierDTO, UpdateSupplierInput } from './schema';
@@ -40,25 +40,29 @@ export async function listSuppliers(ctx: TenantCtx, query: Record<string, unknow
     ...(q ? { name: { contains: q, mode: 'insensitive' } } : {}),
   };
 
-  const [suppliers, total] = await Promise.all([
-    prisma.supplier.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: supplierSelect,
-    }),
-    prisma.supplier.count({ where }),
-  ]);
+  const [suppliers, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.supplier.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: supplierSelect,
+      }),
+      prisma.supplier.count({ where }),
+    ])
+  );
 
   return paginatedResponse(suppliers.map(toDTO), page, pageSize, total);
 }
 
 export async function getSupplierById(ctx: TenantCtx, id: string): Promise<SupplierDTO> {
-  const supplier = await prisma.supplier.findFirst({
-    where: { id, businessId: ctx.businessId },
-    select: supplierSelect,
-  });
+  const supplier = await withDbReadRetry(() =>
+    prisma.supplier.findFirst({
+      where: { id, businessId: ctx.businessId },
+      select: supplierSelect,
+    })
+  );
 
   if (!supplier) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Supplier not found');

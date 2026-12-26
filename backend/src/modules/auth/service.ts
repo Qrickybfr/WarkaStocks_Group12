@@ -3,7 +3,7 @@ import { Prisma, type BusinessStatus, type Role } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import { hashPassword, signSession, verifyPassword } from '../../shared/auth';
 import type { Ctx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { PERMISSIONS, type Permission } from '../../shared/permissions';
 import type {
@@ -145,25 +145,27 @@ export async function login(_ctx: Ctx | null, input: LoginInput) {
 }
 
 export async function getMe(ctx: Ctx) {
-  const user = await prisma.user.findFirst({
-    where: {
-      id: ctx.userId,
-      businessId: ctx.businessId,
-    },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      roles: true,
-      businessId: true,
-      locationId: true,
-      mustChangePassword: true,
-      business: {
-        select: { id: true, name: true, status: true },
+  const user = await withDbReadRetry(() =>
+    prisma.user.findFirst({
+      where: {
+        id: ctx.userId,
+        businessId: ctx.businessId,
       },
-    },
-  });
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        roles: true,
+        businessId: true,
+        locationId: true,
+        mustChangePassword: true,
+        business: {
+          select: { id: true, name: true, status: true },
+        },
+      },
+    })
+  );
 
   if (!user) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'User not found');
@@ -171,11 +173,13 @@ export async function getMe(ctx: Ctx) {
 
   let locationId: string | null = user.locationId ?? null;
   if (user.businessId && ctx.role !== user.role && !locationId) {
-    const firstActiveLoc = await prisma.location.findFirst({
-      where: { businessId: user.businessId, active: true },
-      orderBy: { name: 'asc' },
-      select: { id: true },
-    });
+    const firstActiveLoc = await withDbReadRetry(() =>
+      prisma.location.findFirst({
+        where: { businessId: user.businessId!, active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true },
+      })
+    );
     locationId = firstActiveLoc?.id ?? null;
   }
 

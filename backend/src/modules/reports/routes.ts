@@ -45,6 +45,7 @@
 
 import { Router } from 'express';
 import { requireAuth } from '../../shared/auth';
+import { withDbReadRetry } from '../../shared/db';
 import { requirePermission } from '../../shared/permissions';
 import { validate } from '../../shared/validate';
 import { formatCsvFilename } from './csv';
@@ -79,7 +80,9 @@ reportsRouter.get(
   validate({ query: salesReportQuerySchema }),
   async (req, res, next) => {
     try {
-      const result = await salesReport(req.ctx!, req.query as Record<string, unknown>);
+      const result = await withDbReadRetry(() =>
+        salesReport(req.ctx!, req.query as Record<string, unknown>)
+      );
       res.status(200).json(result);
     } catch (err) {
       next(err);
@@ -93,7 +96,9 @@ reportsRouter.get(
   validate({ query: reportQuerySchema }),
   async (req, res, next) => {
     try {
-      const result = await stockReport(req.ctx!, req.query as Record<string, unknown>);
+      const result = await withDbReadRetry(() =>
+        stockReport(req.ctx!, req.query as Record<string, unknown>)
+      );
       res.status(200).json(result);
     } catch (err) {
       next(err);
@@ -107,7 +112,9 @@ reportsRouter.get(
   validate({ query: businessReportQuerySchema }),
   async (req, res, next) => {
     try {
-      const result = await businessReport(req.ctx!, req.query as BusinessReportQuery);
+      const result = await withDbReadRetry(() =>
+        businessReport(req.ctx!, req.query as BusinessReportQuery)
+      );
       res.status(200).json(result);
     } catch (err) {
       next(err);

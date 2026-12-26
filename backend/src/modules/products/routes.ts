@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../../shared/auth';
 import { tenantCtx } from '../../shared/context';
+import { withDbReadRetry } from '../../shared/db';
 import { requirePermission } from '../../shared/permissions';
 import { validate } from '../../shared/validate';
 import {
@@ -25,9 +26,11 @@ productsRouter.get(
   validate({ query: listProductsQuerySchema }),
   async (req, res, next) => {
     try {
-      const result = await productsService.listProducts(
-        tenantCtx(req),
-        req.query as Record<string, unknown>
+      const result = await withDbReadRetry(() =>
+        productsService.listProducts(
+          tenantCtx(req),
+          req.query as Record<string, unknown>
+        )
       );
       res.status(200).json(result);
     } catch (err) {

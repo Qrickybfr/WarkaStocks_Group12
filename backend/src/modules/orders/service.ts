@@ -1,7 +1,7 @@
 import { OrderStatus, Prisma } from '@prisma/client';
 import { writeAudit } from '../../shared/audit';
 import type { TenantCtx } from '../../shared/context';
-import { prisma } from '../../shared/db';
+import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { nextNumber } from '../../shared/numbering';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
@@ -269,27 +269,31 @@ export async function listOrders(ctx: TenantCtx, query: Record<string, unknown>)
       : {}),
   };
 
-  const [orders, total] = await Promise.all([
-    prisma.salesOrder.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
-      select: orderSelect,
-    }),
-    prisma.salesOrder.count({ where }),
-  ]);
+  const [orders, total] = await withDbReadRetry(() =>
+    Promise.all([
+      prisma.salesOrder.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: orderSelect,
+      }),
+      prisma.salesOrder.count({ where }),
+    ])
+  );
 
   const locationByReason = new Map<string, string>();
   if (orders.length > 0) {
-    const movements = await prisma.stockMovement.findMany({
-      where: {
-        businessId: ctx.businessId,
-        type: 'SALE',
-        reason: { in: orders.map((o) => `Order ${o.orderNumber}`) },
-      },
-      select: { reason: true, locationId: true },
-    });
+    const movements = await withDbReadRetry(() =>
+      prisma.stockMovement.findMany({
+        where: {
+          businessId: ctx.businessId,
+          type: 'SALE',
+          reason: { in: orders.map((o) => `Order ${o.orderNumber}`) },
+        },
+        select: { reason: true, locationId: true },
+      })
+    );
 
     for (const movement of movements) {
       if (movement.reason && !locationByReason.has(movement.reason)) {
@@ -309,16 +313,18 @@ export async function listOrders(ctx: TenantCtx, query: Record<string, unknown>)
 }
 
 export async function getOrderById(ctx: TenantCtx, id: string): Promise<OrderDTO> {
-  const order = await prisma.salesOrder.findFirst({
-    where: { id, businessId: ctx.businessId },
-    select: orderSelect,
-  });
+  const order = await withDbReadRetry(() =>
+    prisma.salesOrder.findFirst({
+      where: { id, businessId: ctx.businessId },
+      select: orderSelect,
+    })
+  );
 
   if (!order) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Order not found');
   }
 
-  const locationId = await findOrderLocationId(ctx, order.orderNumber);
+  const locationId = await withDbReadRetry(() => findOrderLocationId(ctx, order.orderNumber));
   return toDTO(order, locationId);
 }
 

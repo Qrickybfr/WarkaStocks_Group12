@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Check,
+  FileText,
   PackagePlus,
   RotateCcw,
+  Undo2,
   X,
 } from "lucide-react";
 
@@ -20,7 +23,10 @@ import { useSuppliers } from "@/lib/hooks/commerce/use-purchases";
 import {
   useApproveRestockSuggestion,
   useDismissRestockSuggestion,
+  useDismissedRestockSuggestions,
   useRestockSuggestions,
+  useRestoreRestockSuggestion,
+  type RestockDismissalItem,
   type RestockSuggestionItem,
 } from "@/lib/hooks/commerce/use-restock";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
@@ -31,15 +37,22 @@ interface RestockPageProps {
 }
 
 export function RestockPage({ role }: RestockPageProps) {
+  const [view, setView] = useState<"open" | "dismissed">("open");
   const suggestionsQuery = useRestockSuggestions();
+  const dismissalsQuery = useDismissedRestockSuggestions(view === "dismissed");
   const approveMutation = useApproveRestockSuggestion();
   const dismissMutation = useDismissRestockSuggestion();
+  const restoreMutation = useRestoreRestockSuggestion();
   const suppliersQuery = useSuppliers();
   const { defaultBranchId, currentBranchId } = useBranches();
 
   const suppliers = suppliersQuery.data ?? [];
   const openCards = suggestionsQuery.data?.items ?? [];
+  const dismissedCards = dismissalsQuery.data?.items ?? [];
+  const dismissedCount =
+    suggestionsQuery.data?.dismissedCount ?? dismissedCards.length;
 
+  const approvingRef = useRef(false);
   const [approvalId, setApprovalId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [quantityOverride, setQuantityOverride] = useState("");
@@ -51,6 +64,7 @@ export function RestockPage({ role }: RestockPageProps) {
   const canApprove = role === "BUSINESS_ADMIN";
 
   async function approve(item: RestockSuggestionItem) {
+    if (approvingRef.current || approveMutation.isPending) return;
     setActionError("");
 
     const chosenSupplier = suppliers.find((s) => s.id === supplierId);
@@ -70,6 +84,7 @@ export function RestockPage({ role }: RestockPageProps) {
       return;
     }
 
+    approvingRef.current = true;
     try {
       const po = await approveMutation.mutateAsync({
         productId: item.productId,
@@ -86,6 +101,9 @@ export function RestockPage({ role }: RestockPageProps) {
       );
     } catch (err) {
       setActionError(getErrorMessage(err));
+      void suggestionsQuery.refetch();
+    } finally {
+      approvingRef.current = false;
     }
   }
 
@@ -110,6 +128,24 @@ export function RestockPage({ role }: RestockPageProps) {
     }
   }
 
+  async function restore(item: RestockDismissalItem) {
+    setActionError("");
+
+    try {
+      await restoreMutation.mutateAsync({ productId: item.productId });
+      setMessage(`${item.productName} restored to open recommendations.`);
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    }
+  }
+
+  function switchView(nextView: "open" | "dismissed") {
+    setView(nextView);
+    setActionError("");
+    setApprovalId("");
+    setDismissalId("");
+  }
+
   return (
     <div className="space-y-6 p-4 md:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -123,9 +159,28 @@ export function RestockPage({ role }: RestockPageProps) {
           </p>
         </div>
 
-        <span className="w-fit rounded-full bg-secondary px-3 py-1 text-xs font-medium">
-          {openCards.length} open recommendations
-        </span>
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Restock views">
+          <Button
+            type="button"
+            role="tab"
+            aria-selected={view === "open"}
+            variant={view === "open" ? "default" : "outline"}
+            size="sm"
+            onClick={() => switchView("open")}
+          >
+            Open ({openCards.length})
+          </Button>
+          <Button
+            type="button"
+            role="tab"
+            aria-selected={view === "dismissed"}
+            variant={view === "dismissed" ? "default" : "outline"}
+            size="sm"
+            onClick={() => switchView("dismissed")}
+          >
+            Dismissed ({dismissedCount})
+          </Button>
+        </div>
       </div>
 
       {message && (
@@ -153,7 +208,61 @@ export function RestockPage({ role }: RestockPageProps) {
         </p>
       )}
 
-      {suggestionsQuery.isLoading ? (
+      {view === "dismissed" ? (
+        dismissalsQuery.isLoading ? (
+          <LoadingState message="Loading dismissed recommendations..." />
+        ) : dismissalsQuery.isError ? (
+          <ErrorState
+            title="Unable to load dismissed recommendations"
+            description={getErrorMessage(dismissalsQuery.error)}
+            onRetry={() => void dismissalsQuery.refetch()}
+          />
+        ) : dismissedCards.length === 0 ? (
+          <EmptyState
+            title="No dismissed recommendations"
+            description="Dismissed restock recommendations will appear here so you can restore them."
+          />
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-3">
+            {dismissedCards.map((item) => (
+              <article key={item.id} className="rounded-xl border bg-card p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="font-semibold">{item.productName}</h2>
+                    <p className="text-xs text-muted-foreground">{item.sku}</p>
+                  </div>
+                  <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">
+                    Dismissed
+                  </span>
+                </div>
+
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Reason: {item.reason}
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Dismissed by {item.dismissedByName} on{" "}
+                  {new Date(item.dismissedAt).toLocaleDateString()}
+                </p>
+
+                {canApprove && (
+                  <div className="mt-4 border-t pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full"
+                      disabled={restoreMutation.isPending}
+                      onClick={() => void restore(item)}
+                    >
+                      <Undo2 className="size-4" />
+                      Restore
+                    </Button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )
+      ) : suggestionsQuery.isLoading ? (
         <LoadingState message="Loading restock recommendations..." />
       ) : suggestionsQuery.isError ? (
         <ErrorState
@@ -181,6 +290,7 @@ export function RestockPage({ role }: RestockPageProps) {
           {openCards.map((item) => {
             const approving = approvalId === item.id;
             const dismissing = dismissalId === item.id;
+            const existingDraftPo = item.existingDraftPo ?? null;
 
             return (
               <article key={item.id} className="rounded-xl border bg-card p-5">
@@ -210,6 +320,21 @@ export function RestockPage({ role }: RestockPageProps) {
                   {item.reason}
                 </p>
 
+                {existingDraftPo && (
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <FileText className="size-3.5 shrink-0" />
+                      Draft PO {existingDraftPo.poNo ?? existingDraftPo.poNumber} already exists
+                    </span>
+                    <Link
+                      href={`/purchases/${existingDraftPo.id}`}
+                      className="shrink-0 font-semibold underline"
+                    >
+                      View
+                    </Link>
+                  </div>
+                )}
+
                 <div className="mt-5 grid grid-cols-3 gap-2">
                   <div className="rounded-lg bg-muted/50 p-2.5">
                     <p className="text-xs text-muted-foreground">On hand</p>
@@ -233,7 +358,7 @@ export function RestockPage({ role }: RestockPageProps) {
 
                 {canApprove && (
                   <div className="mt-5 space-y-3 border-t pt-4">
-                    {approving ? (
+                    {approving && !existingDraftPo ? (
                       <div className="space-y-3">
                         <label className="block text-sm font-medium">
                           Supplier
@@ -350,6 +475,7 @@ export function RestockPage({ role }: RestockPageProps) {
                         <Button
                           type="button"
                           className="flex-1"
+                          disabled={Boolean(existingDraftPo)}
                           onClick={() => {
                             setDismissalId("");
                             setDismissReason("");
@@ -363,7 +489,7 @@ export function RestockPage({ role }: RestockPageProps) {
                             );
                           }}
                         >
-                          Approve
+                          {existingDraftPo ? "Draft exists" : "Approve"}
                         </Button>
                         <Button
                           type="button"

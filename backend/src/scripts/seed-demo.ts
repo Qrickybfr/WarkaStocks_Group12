@@ -3,6 +3,9 @@ import { randomBytes } from 'node:crypto';
 import type { Role } from '@prisma/client';
 import { hashPassword } from '../shared/auth/password';
 import { pool, prisma } from '../shared/db';
+import { assertCanRunDemoSeed } from '../shared/dbGuard';
+
+export { assertCanRunDemoSeed };
 
 function generatePassword(): string {
   // Printable random password (16 bytes base64url -> 22 chars + mixed class suffix)
@@ -14,14 +17,6 @@ function daysAgo(days: number): Date {
   d.setUTCHours(12, 0, 0, 0);
   d.setUTCDate(d.getUTCDate() - days);
   return d;
-}
-
-export function assertCanRunDemoSeed(env: NodeJS.ProcessEnv = process.env): void {
-  if (env.NODE_ENV === 'production' && env.CONFIRM_DEMO_SEED !== 'YES') {
-    throw new Error(
-      'Refusing to run demo seed in production. Set CONFIRM_DEMO_SEED=YES only if you explicitly intend to populate demo data.'
-    );
-  }
 }
 
 async function seedDemoBusiness(

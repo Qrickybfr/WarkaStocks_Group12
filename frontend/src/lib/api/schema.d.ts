@@ -311,6 +311,7 @@ export interface paths {
                         workEmail: string;
                         countryCode: string;
                         phoneNumber: string;
+                        /** @description Minimum 10 characters with uppercase, lowercase, number, and symbol */
                         password: string;
                         corporateRole: string;
                         nationalId: string;
@@ -3622,7 +3623,55 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Restock suggestions calculated from Q = max(0, avgDailySales * (leadTime + reviewPeriod) - onHand - onOrder) */
+                /** @description Restock suggestions calculated from Q = max(0, avgDailySales * (leadTime + reviewPeriod) - onHand - onOrder), including existingDraftPo when a DRAFT PO already contains the product */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/restock/dismissals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List dismissed restock suggestions */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dismissed restock suggestions with reason, user, and timestamp */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3703,7 +3752,41 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
+        /** Restore a dismissed restock suggestion */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    productId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dismissal removed and suggestion restored */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Dismissed suggestion not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -3761,6 +3844,13 @@ export interface paths {
                 };
                 /** @description Product or supplier not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A draft purchase order already exists for this product (DRAFT_PO_EXISTS) */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
