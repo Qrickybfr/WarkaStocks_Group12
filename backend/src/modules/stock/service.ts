@@ -203,20 +203,19 @@ export async function listMovements(ctx: TenantCtx, query: Record<string, unknow
 async function ensureProductAndLocations(
   ctx: TenantCtx,
   productId: string,
-  locationIds: string[]
+  locationIds: string[],
+  client: Prisma.TransactionClient | typeof prisma = prisma
 ): Promise<void> {
   const uniqueLocationIds = [...new Set(locationIds)];
 
-  const [product, locations] = await Promise.all([
-    prisma.product.findFirst({
-      where: { id: productId, businessId: ctx.businessId },
-      select: { id: true },
-    }),
-    prisma.location.findMany({
-      where: { id: { in: uniqueLocationIds }, businessId: ctx.businessId },
-      select: { id: true, active: true },
-    }),
-  ]);
+  const product = await client.product.findFirst({
+    where: { id: productId, businessId: ctx.businessId },
+    select: { id: true },
+  });
+  const locations = await client.location.findMany({
+    where: { id: { in: uniqueLocationIds }, businessId: ctx.businessId },
+    select: { id: true, active: true },
+  });
 
   if (!product) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Product not found');
@@ -231,8 +230,12 @@ async function ensureProductAndLocations(
   }
 }
 
-async function assertStaffBranch(ctx: TenantCtx, locationId: string): Promise<void> {
-  const user = await prisma.user.findUnique({
+async function assertStaffBranch(
+  ctx: TenantCtx,
+  locationId: string,
+  client: Prisma.TransactionClient | typeof prisma = prisma
+): Promise<void> {
+  const user = await client.user.findUnique({
     where: { id: ctx.userId },
     select: { role: true, locationId: true },
   });
@@ -248,7 +251,8 @@ async function assertStaffBranch(ctx: TenantCtx, locationId: string): Promise<vo
 
 export async function transferStock(
   ctx: TenantCtx,
-  input: TransferStockInput
+  input: TransferStockInput,
+  externalTx?: Prisma.TransactionClient
 ): Promise<StockTransferResultDTO> {
   if (input.fromLocationId === input.toLocationId) {
     throw new AppError(
@@ -258,15 +262,16 @@ export async function transferStock(
     );
   }
 
+  const db = externalTx ?? prisma;
   await ensureProductAndLocations(ctx, input.productId, [
     input.fromLocationId,
     input.toLocationId,
-  ]);
-  await assertStaffBranch(ctx, input.fromLocationId);
+  ], db);
+  await assertStaffBranch(ctx, input.fromLocationId, db);
 
   const sortedLocationIds = [input.fromLocationId, input.toLocationId].sort();
 
-  return prisma.$transaction(async (tx) => {
+  const runWork = async (tx: Prisma.TransactionClient) => {
     // Ensure rows exist and lock both in sorted locationId order to prevent deadlocks
     for (const locId of sortedLocationIds) {
       await tx.$executeRaw`
@@ -371,17 +376,21 @@ export async function transferStock(
       fromQuantity,
       toQuantity,
     };
-  });
+  };
+
+  return externalTx ? runWork(externalTx) : prisma.$transaction(runWork);
 }
 
 export async function adjustStock(
   ctx: TenantCtx,
-  input: AdjustStockInput
+  input: AdjustStockInput,
+  externalTx?: Prisma.TransactionClient
 ): Promise<StockAdjustResultDTO> {
-  await ensureProductAndLocations(ctx, input.productId, [input.locationId]);
-  await assertStaffBranch(ctx, input.locationId);
+  const db = externalTx ?? prisma;
+  await ensureProductAndLocations(ctx, input.productId, [input.locationId], db);
+  await assertStaffBranch(ctx, input.locationId, db);
 
-  return prisma.$transaction(async (tx) => {
+  const runWork = async (tx: Prisma.TransactionClient) => {
     await tx.$executeRaw`
       INSERT INTO "StockLevel" ("id", "businessId", "productId", "locationId", "quantity", "updatedAt")
       VALUES (gen_random_uuid()::text, ${ctx.businessId}, ${input.productId}, ${input.locationId}, 0, NOW())
@@ -474,6 +483,8 @@ export async function adjustStock(
       delta,
       quantity: newQuantity,
     };
-  });
+  };
+
+  return externalTx ? runWork(externalTx) : prisma.$transaction(runWork);
 }
 

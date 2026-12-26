@@ -119,9 +119,12 @@ async function verifySupplierAndProducts(
   }
 }
 
-async function resolveStaffBranchId(ctx: TenantCtx): Promise<string | null> {
+async function resolveStaffBranchId(
+  ctx: TenantCtx,
+  client: Prisma.TransactionClient | typeof prisma = prisma
+): Promise<string | null> {
   if (ctx.role !== 'STOREKEEPER') return null;
-  const user = await prisma.user.findUnique({
+  const user = await client.user.findUnique({
     where: { id: ctx.userId },
     select: { locationId: true },
   });
@@ -383,13 +386,14 @@ export async function issuePurchaseOrder(
 export async function receivePurchaseOrder(
   ctx: TenantCtx,
   id: string,
-  input: ReceivePurchaseOrderInput
+  input: ReceivePurchaseOrderInput,
+  externalTx?: Prisma.TransactionClient
 ): Promise<PurchaseOrderDTO> {
-  const staffBranchId = await resolveStaffBranchId(ctx);
+  const staffBranchId = await resolveStaffBranchId(ctx, externalTx ?? prisma);
   const sortedItems = [...input.items].sort((a, b) => a.itemId.localeCompare(b.itemId));
   const itemIds = sortedItems.map((i) => i.itemId);
 
-  const receivedPO = await prisma.$transaction(async (tx) => {
+  const runWork = async (tx: Prisma.TransactionClient) => {
     const poRows = await tx.$queryRaw<
       Array<{ id: string; poNumber: string; status: POStatus; locationId: string | null }>
     >`
@@ -527,7 +531,9 @@ export async function receivePurchaseOrder(
       where: { id, businessId: ctx.businessId },
       select: poSelect,
     });
-  });
+  };
+
+  const receivedPO = externalTx ? await runWork(externalTx) : await prisma.$transaction(runWork);
 
   return toDTO(receivedPO);
 }

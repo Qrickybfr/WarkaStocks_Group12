@@ -33,8 +33,8 @@ ordersRouter.post(
         );
       }
 
-      const result = await runIdempotent(ctx, key, 'POST /api/v1/orders', () =>
-        ordersService.createOrder(ctx, req.body)
+      const result = await runIdempotent(ctx, key, 'POST /api/v1/orders', (tx) =>
+        ordersService.createOrder(ctx, req.body, tx)
       );
       res.status(201).json(result);
     } catch (err) {
