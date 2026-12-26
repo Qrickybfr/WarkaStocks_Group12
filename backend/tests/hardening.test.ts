@@ -145,5 +145,72 @@ describe('hardening checks (warka_test)', () => {
       })
     ).toThrow(/Invalid environment variables/);
   });
+
+  it('defaults TRUST_PROXY to 2 in production and 0 in development/test', () => {
+    const prodEnv = parseEnv({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:pass@localhost:5433/db',
+      JWT_SECRET: 'prod-jwt-secret-value-at-least-32-chars',
+      COOKIE_SECRET: 'prod-cookie-secret-value-at-least-32-chars',
+      FRONTEND_ORIGIN: 'https://app.warka.et',
+      PORT: '4000',
+    });
+    expect(prodEnv.TRUST_PROXY).toBe(2);
+
+    const devEnv = parseEnv({
+      NODE_ENV: 'development',
+      DATABASE_URL: 'postgresql://user:pass@localhost:5433/db',
+      JWT_SECRET: 'dev-secret',
+      COOKIE_SECRET: 'dev-cookie-secret',
+      FRONTEND_ORIGIN: 'http://localhost:3000',
+      PORT: '4000',
+    });
+    expect(devEnv.TRUST_PROXY).toBe(0);
+
+    const explicitEnv = parseEnv({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:pass@localhost:5433/db',
+      JWT_SECRET: 'prod-jwt-secret-value-at-least-32-chars',
+      COOKIE_SECRET: 'prod-cookie-secret-value-at-least-32-chars',
+      FRONTEND_ORIGIN: 'https://app.warka.et',
+      PORT: '4000',
+      TRUST_PROXY: '1',
+    });
+    expect(explicitEnv.TRUST_PROXY).toBe(1);
+  });
+
+  it('resolves req.ip correctly with trust proxy 2 (Vercel + Render) and ignores spoofed left-most X-Forwarded-For', async () => {
+    const proxyApp = express();
+    proxyApp.set('trust proxy', 2);
+    proxyApp.use(
+      '/limited',
+      createAuthRateLimiter({ windowMs: 60_000, limit: 1, skipInTest: false }),
+      (req, res) => {
+        res.status(200).json({ ip: req.ip });
+      }
+    );
+
+    // Format behind Vercel + Render: "<optional-client-spoof>, <real-client-ip>, <vercel-edge-ip>"
+    // Socket peer is Render LB (hop 0). Trusting 2 hops returns <real-client-ip>.
+    const first = await request(proxyApp)
+      .get('/limited')
+      .set('X-Forwarded-For', '198.51.100.1, 203.0.113.50, 10.0.0.9');
+    expect(first.status).toBe(200);
+    expect(first.body.ip).toBe('203.0.113.50');
+
+    // Client tries to spoof a different left-most X-Forwarded-For IP: still rate-limited under 203.0.113.50
+    const spoofed = await request(proxyApp)
+      .get('/limited')
+      .set('X-Forwarded-For', '192.0.2.99, 203.0.113.50, 10.0.0.9');
+    expect(spoofed.status).toBe(429);
+    expect(spoofed.body.error.code).toBe('RATE_LIMITED');
+
+    // A genuinely different client IP behind the same proxies is NOT blocked
+    const otherClient = await request(proxyApp)
+      .get('/limited')
+      .set('X-Forwarded-For', '198.51.100.2, 203.0.113.51, 10.0.0.9');
+    expect(otherClient.status).toBe(200);
+    expect(otherClient.body.ip).toBe('203.0.113.51');
+  });
 });
 

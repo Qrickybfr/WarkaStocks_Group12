@@ -9,7 +9,7 @@ const envSchema = z
     FRONTEND_ORIGIN: z.string().url('FRONTEND_ORIGIN must be a valid URL'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    TRUST_PROXY: z.coerce.number().int().min(0).optional(),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
     AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60_000),
@@ -36,7 +36,11 @@ const envSchema = z
         });
       }
     }
-  });
+  })
+  .transform((data) => ({
+    ...data,
+    TRUST_PROXY: data.TRUST_PROXY ?? (data.NODE_ENV === 'production' ? 2 : 0),
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 
