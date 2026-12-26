@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getSessionOrStatus } from "@/lib/session";
 import { proxy } from "@/proxy";
+import { setMockCookie } from "../../setup";
 
 describe("proxy.ts PROXY_SECRET handling", () => {
   const prevSecret = process.env.PROXY_SECRET;
@@ -62,5 +64,49 @@ describe("proxy.ts PROXY_SECRET handling", () => {
     expect(
       publicRes.headers.get("x-middleware-request-x-warka-proxy-secret"),
     ).toBeNull();
+  });
+
+  it("sends x-warka-proxy-secret from server-side getSessionOrStatus when PROXY_SECRET is set", async () => {
+    const prevBackend = process.env.BACKEND_URL;
+    process.env.BACKEND_URL = "http://localhost:4000";
+    process.env.PROXY_SECRET = "server-only-secret-at-least-32-chars-ok";
+    setMockCookie("ws_session", "tok-123");
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          user: {
+            id: "u1",
+            email: "owner@mida.et",
+            name: "Owner",
+            role: "BUSINESS_ADMIN",
+            mustChangePassword: false,
+          },
+          role: "BUSINESS_ADMIN",
+          business: { id: "b1", name: "Mida", status: "ACTIVE" },
+          permissions: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const res = await getSessionOrStatus();
+      expect(res.session?.role).toBe("BUSINESS_ADMIN");
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://localhost:4000/api/v1/auth/me",
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            "x-warka-proxy-secret": "server-only-secret-at-least-32-chars-ok",
+            cookie: "ws_session=tok-123",
+          }),
+        }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      if (prevBackend === undefined) delete process.env.BACKEND_URL;
+      else process.env.BACKEND_URL = prevBackend;
+    }
   });
 });

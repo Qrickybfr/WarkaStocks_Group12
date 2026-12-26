@@ -39,12 +39,18 @@ export const getSessionOrStatus = cache(
     if (!serverApiBase) return { session: null, businessSuspended: false };
 
     try {
+      const headers: Record<string, string> = {
+        cookie: cookieHeader,
+        accept: "application/json",
+      };
+      const proxySecret = process.env.PROXY_SECRET?.trim();
+      if (proxySecret) {
+        headers["x-warka-proxy-secret"] = proxySecret;
+      }
+
       const response = await fetch(`${serverApiBase}/auth/me`, {
         method: "GET",
-        headers: {
-          cookie: cookieHeader,
-          accept: "application/json",
-        },
+        headers,
         cache: "no-store",
       });
 
