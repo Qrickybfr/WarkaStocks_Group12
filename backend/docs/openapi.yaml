@@ -4,26 +4,29 @@ info:
   version: 1.0.0
   description: Multi-tenant inventory and order management API for small businesses in Ethiopia.
 servers:
-  - url: /api/v1
+- url: /api/v1
 paths:
   /health:
     get:
       summary: Basic health check
-      tags: [Health]
+      tags:
+      - Health
       responses:
         '200':
           description: Service is up
   /health/live:
     get:
       summary: Liveness probe
-      tags: [Health]
+      tags:
+      - Health
       responses:
         '200':
           description: Process is alive
   /health/ready:
     get:
       summary: Readiness probe (runs SELECT 1 on PostgreSQL)
-      tags: [Health]
+      tags:
+      - Health
       responses:
         '200':
           description: Database is reachable
@@ -32,14 +35,17 @@ paths:
   /auth/login:
     post:
       summary: Sign in with email and password
-      tags: [Auth]
+      tags:
+      - Auth
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [email, password]
+              required:
+              - email
+              - password
               properties:
                 email:
                   type: string
@@ -80,7 +86,8 @@ paths:
   /auth/logout:
     post:
       summary: Clear the ws_session cookie
-      tags: [Auth]
+      tags:
+      - Auth
       responses:
         '200':
           description: Logged out
@@ -94,9 +101,10 @@ paths:
   /auth/me:
     get:
       summary: Get current authenticated user, business, and permissions
-      tags: [Auth]
+      tags:
+      - Auth
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Current session context
@@ -119,25 +127,84 @@ paths:
   /auth/register-business:
     post:
       summary: Register a new business (PENDING) and owner user (BUSINESS_ADMIN)
-      tags: [Auth]
+      tags:
+      - Auth
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [businessName, ownerName, email, password]
+              required:
+              - firstName
+              - lastName
+              - workEmail
+              - countryCode
+              - phoneNumber
+              - password
+              - corporateRole
+              - nationalId
+              - legalCompanyName
+              - registeredAddress
+              - city
+              - country
+              - certifyAccuracy
+              - agreePolicies
+              - digitalSignature
               properties:
-                businessName:
+                firstName:
                   type: string
-                ownerName:
+                lastName:
                   type: string
-                email:
+                workEmail:
                   type: string
                   format: email
+                countryCode:
+                  type: string
+                phoneNumber:
+                  type: string
                 password:
                   type: string
                   minLength: 10
+                corporateRole:
+                  type: string
+                nationalId:
+                  type: string
+                legalCompanyName:
+                  type: string
+                companyWebsite:
+                  type: string
+                registeredAddress:
+                  type: string
+                city:
+                  type: string
+                country:
+                  type: string
+                tradeLicenseNumber:
+                  type: string
+                tradeLicenseExpiry:
+                  type: string
+                tradeLicenseFile:
+                  type: object
+                  nullable: true
+                  properties:
+                    name:
+                      type: string
+                    size:
+                      type: number
+                      minimum: 0
+                    type:
+                      type: string
+                certifyAccuracy:
+                  type: boolean
+                  enum:
+                  - true
+                agreePolicies:
+                  type: boolean
+                  enum:
+                  - true
+                digitalSignature:
+                  type: string
       responses:
         '201':
           description: Business registered in PENDING status
@@ -149,10 +216,17 @@ paths:
                   business:
                     type: object
                     properties:
-                      id: { type: string }
-                      name: { type: string }
-                      status: { type: string, enum: [PENDING] }
-                      createdAt: { type: string, format: date-time }
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      status:
+                        type: string
+                        enum:
+                        - PENDING
+                      createdAt:
+                        type: string
+                        format: date-time
                   user:
                     $ref: '#/components/schemas/AuthUser'
         '400':
@@ -170,16 +244,19 @@ paths:
   /categories:
     get:
       summary: List categories for the business
-      tags: [Products]
+      tags:
+      - Products
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated categories
@@ -187,18 +264,21 @@ paths:
           description: Unauthenticated
     post:
       summary: Create a category
-      tags: [Products]
+      tags:
+      - Products
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name]
+              required:
+              - name
               properties:
-                name: { type: string }
+                name:
+                  type: string
       responses:
         '201':
           description: Created category
@@ -209,52 +289,91 @@ paths:
   /products:
     get:
       summary: List products with category name, total quantity, and per-location stock
-      tags: [Products]
+      tags:
+      - Products
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: search
-          schema: { type: string }
-        - in: query
-          name: categoryId
-          schema: { type: string }
-        - in: query
-          name: lowStock
-          schema: { type: string, enum: ['true', 'false'] }
-        - in: query
-          name: active
-          schema: { type: string, enum: ['true', 'false'] }
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: categoryId
+        schema:
+          type: string
+      - in: query
+        name: lowStock
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+      - in: query
+        name: active
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+          - all
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated products
     post:
       summary: Create a product and zero stock levels for all locations
-      tags: [Products]
+      tags:
+      - Products
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [sku, name, categoryId, unit, price, costPrice]
+              required:
+              - sku
+              - name
+              - unit
+              - price
+              - costPrice
               properties:
-                sku: { type: string }
-                name: { type: string }
-                categoryId: { type: string }
-                unit: { type: string }
-                price: { type: string }
-                costPrice: { type: string }
-                reorderPoint: { type: integer, minimum: 0 }
-                deliveryTimeDays: { type: integer, minimum: 0 }
+                sku:
+                  type: string
+                name:
+                  type: string
+                categoryId:
+                  type: string
+                  nullable: true
+                unit:
+                  type: string
+                price:
+                  type: string
+                costPrice:
+                  type: string
+                reorderPoint:
+                  type: integer
+                  minimum: 0
+                leadTimeDays:
+                  type: integer
+                  minimum: 0
+                imageUrl:
+                  type: string
+                  nullable: true
+                openingStock:
+                  type: integer
+                  minimum: 0
+                openingLocationId:
+                  type: string
       responses:
         '201':
           description: Created product
@@ -267,14 +386,16 @@ paths:
   /products/{id}:
     patch:
       summary: Update a product
-      tags: [Products]
+      tags:
+      - Products
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Updated product
@@ -284,17 +405,50 @@ paths:
           description: Product or category not found
         '409':
           description: Duplicate SKU (DUPLICATE_SKU)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sku:
+                  type: string
+                name:
+                  type: string
+                categoryId:
+                  type: string
+                  nullable: true
+                unit:
+                  type: string
+                price:
+                  type: string
+                costPrice:
+                  type: string
+                reorderPoint:
+                  type: integer
+                  minimum: 0
+                leadTimeDays:
+                  type: integer
+                  minimum: 0
+                imageUrl:
+                  type: string
+                  nullable: true
+                isActive:
+                  type: boolean
   /products/{id}/deactivate:
     post:
       summary: Deactivate a product
-      tags: [Products]
+      tags:
+      - Products
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Deactivated product
@@ -305,25 +459,31 @@ paths:
   /stock:
     get:
       summary: List products with stock quantities side by side across locations
-      tags: [Stock]
+      tags:
+      - Stock
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: locationId
-          schema: { type: string }
-        - in: query
-          name: productId
-          schema: { type: string }
-        - in: query
-          name: search
-          schema: { type: string }
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: locationId
+        schema:
+          type: string
+      - in: query
+        name: productId
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated stock levels
@@ -332,31 +492,41 @@ paths:
   /stock/movements:
     get:
       summary: List stock movements newest first with user name
-      tags: [Stock]
+      tags:
+      - Stock
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: productId
-          schema: { type: string }
-        - in: query
-          name: locationId
-          schema: { type: string }
-        - in: query
-          name: type
-          schema: { type: string }
-        - in: query
-          name: from
-          schema: { type: string, format: date-time }
-        - in: query
-          name: to
-          schema: { type: string, format: date-time }
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: productId
+        schema:
+          type: string
+      - in: query
+        name: locationId
+        schema:
+          type: string
+      - in: query
+        name: type
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated stock movements
@@ -365,26 +535,38 @@ paths:
   /stock/transfer:
     post:
       summary: Transfer stock between two locations in one transaction
-      tags: [Stock]
+      tags:
+      - Stock
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: header
-          name: Idempotency-Key
-          schema: { type: string }
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [productId, fromLocationId, toLocationId, quantity]
+              required:
+              - productId
+              - fromLocationId
+              - toLocationId
+              - quantity
               properties:
-                productId: { type: string }
-                fromLocationId: { type: string }
-                toLocationId: { type: string }
-                quantity: { type: integer, minimum: 1 }
-                reason: { type: string }
+                productId:
+                  type: string
+                fromLocationId:
+                  type: string
+                toLocationId:
+                  type: string
+                quantity:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
       responses:
         '200':
           description: Transfer completed
@@ -396,29 +578,50 @@ paths:
           description: Product or location not found
         '409':
           description: Insufficient stock (INSUFFICIENT_STOCK)
+        '504':
+          description: Transaction timed out and rolled back (REQUEST_TIMEOUT)
+          content:
+            application/json:
+              schema: &id001
+                $ref: '#/components/schemas/ErrorResponse'
   /stock/adjust:
     post:
       summary: Adjust stock count, damage, or correction in one transaction
-      tags: [Stock]
+      tags:
+      - Stock
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: header
-          name: Idempotency-Key
-          schema: { type: string }
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [productId, locationId, mode, value, reason]
+              required:
+              - productId
+              - locationId
+              - type
+              - quantity
+              - reason
               properties:
-                productId: { type: string }
-                locationId: { type: string }
-                mode: { type: string, enum: [SET_COUNT, DAMAGE, CORRECTION] }
-                value: { type: integer }
-                reason: { type: string }
+                productId:
+                  type: string
+                locationId:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                  - COUNT
+                  - DAMAGE
+                quantity:
+                  type: integer
+                reason:
+                  type: string
       responses:
         '200':
           description: Adjustment completed
@@ -430,22 +633,36 @@ paths:
           description: Product or location not found
         '409':
           description: Insufficient stock (INSUFFICIENT_STOCK)
+        '504':
+          description: Transaction timed out and rolled back (REQUEST_TIMEOUT)
+          content:
+            application/json:
+              schema: *id001
   /admin/businesses:
     get:
       summary: List businesses with owner name and email (SUPER_ADMIN only)
-      tags: [AdminBusinesses]
+      tags:
+      - AdminBusinesses
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: status
-          schema: { type: string, enum: [PENDING, ACTIVE, SUSPENDED, REJECTED] }
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - ACTIVE
+          - SUSPENDED
+          - REJECTED
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated businesses
@@ -454,14 +671,16 @@ paths:
   /admin/businesses/{id}/approve:
     post:
       summary: Approve a PENDING business (PENDING -> ACTIVE)
-      tags: [AdminBusinesses]
+      tags:
+      - AdminBusinesses
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Approved business
@@ -474,14 +693,16 @@ paths:
   /admin/businesses/{id}/reject:
     post:
       summary: Reject a PENDING business (PENDING -> REJECTED)
-      tags: [AdminBusinesses]
+      tags:
+      - AdminBusinesses
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Rejected business
@@ -494,14 +715,16 @@ paths:
   /admin/businesses/{id}/suspend:
     post:
       summary: Suspend an ACTIVE business (ACTIVE -> SUSPENDED)
-      tags: [AdminBusinesses]
+      tags:
+      - AdminBusinesses
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Suspended business
@@ -514,14 +737,16 @@ paths:
   /admin/businesses/{id}/reactivate:
     post:
       summary: Reactivate a SUSPENDED business (SUSPENDED -> ACTIVE)
-      tags: [AdminBusinesses]
+      tags:
+      - AdminBusinesses
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Reactivated business
@@ -534,16 +759,19 @@ paths:
   /users:
     get:
       summary: List users in the current business (users:manage)
-      tags: [Users]
+      tags:
+      - Users
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated users (without passwordHash)
@@ -551,24 +779,79 @@ paths:
           description: Forbidden
     post:
       summary: Create a STOREKEEPER or SALES_REP user in the current business
-      tags: [Users]
+      tags:
+      - Users
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, email, password, role]
+              required:
+              - name
+              - email
               properties:
-                name: { type: string }
-                email: { type: string, format: email }
-                password: { type: string, minLength: 10 }
-                role: { type: string, enum: [STOREKEEPER, SALES_REP] }
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                role:
+                  type: string
+                  enum:
+                  - STOREKEEPER
+                  - SALES_REP
+                roles:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                    - STOREKEEPER
+                    - SALES_REP
+                  minItems: 1
+                locationId:
+                  type: string
       responses:
         '201':
-          description: Created user
+          description: Created staff user with one-time temporaryPassword
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      businessId:
+                        type: string
+                        nullable: true
+                      locationId:
+                        type: string
+                        nullable: true
+                      name:
+                        type: string
+                      email:
+                        type: string
+                        format: email
+                      role:
+                        type: string
+                      roles:
+                        type: array
+                        items:
+                          type: string
+                      isActive:
+                        type: boolean
+                      mustChangePassword:
+                        type: boolean
+                      createdAt:
+                        type: string
+                        format: date-time
+                  temporaryPassword:
+                    type: string
         '400':
           description: Validation failed
         '403':
@@ -578,14 +861,16 @@ paths:
   /users/{id}:
     patch:
       summary: Update user name and/or role (STOREKEEPER or SALES_REP, not self or owner)
-      tags: [Users]
+      tags:
+      - Users
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -593,8 +878,26 @@ paths:
             schema:
               type: object
               properties:
-                name: { type: string }
-                role: { type: string, enum: [STOREKEEPER, SALES_REP] }
+                name:
+                  type: string
+                role:
+                  type: string
+                  enum:
+                  - STOREKEEPER
+                  - SALES_REP
+                roles:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                    - STOREKEEPER
+                    - SALES_REP
+                  minItems: 1
+                isActive:
+                  type: boolean
+                locationId:
+                  type: string
+                  nullable: true
       responses:
         '200':
           description: Updated user
@@ -605,14 +908,16 @@ paths:
   /users/{id}/deactivate:
     post:
       summary: Deactivate a user (not self)
-      tags: [Users]
+      tags:
+      - Users
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Deactivated user
@@ -623,35 +928,47 @@ paths:
   /locations:
     get:
       summary: List locations in the current business
-      tags: [Locations]
+      tags:
+      - Locations
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated locations
     post:
       summary: Create a location and initialize zero stock levels for all products (owner only)
-      tags: [Locations]
+      tags:
+      - Locations
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, type]
+              required:
+              - name
+              - type
               properties:
-                name: { type: string }
-                type: { type: string, enum: [DEPOT, SHOWROOM] }
-                address: { type: string }
+                name:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                  - DEPOT
+                  - SHOWROOM
+                address:
+                  type: string
       responses:
         '201':
           description: Created location
@@ -659,17 +976,19 @@ paths:
           description: Forbidden
         '409':
           description: Duplicate location name (VALIDATION_FAILED)
-  /api/v1/locations/{id}:
+  /locations/{id}:
     patch:
       summary: Update a location or deactivate it (owner only)
-      tags: [Locations]
+      tags:
+      - Locations
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Updated location
@@ -679,14 +998,16 @@ paths:
           description: Not found
     delete:
       summary: Soft-deactivate a location (owner only)
-      tags: [Locations]
+      tags:
+      - Locations
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Deactivated location
@@ -694,43 +1015,50 @@ paths:
           description: Deactivation blocked
         '404':
           description: Not found
-  /api/v1/auth/change-password:
+  /auth/change-password:
     post:
       summary: Change password for signed-in user
-      tags: [Auth]
+      tags:
+      - Auth
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Password changed
         '400':
           description: VALIDATION_FAILED
-  /api/v1/auth/change-temp-password:
+  /auth/change-temp-password:
     post:
       summary: Forced temporary password change (public)
-      tags: [Auth]
+      tags:
+      - Auth
       responses:
         '200':
           description: Password changed and mustChangePassword cleared
         '400':
           description: VALIDATION_FAILED
-  /api/v1/auth/switch-role:
+  /auth/switch-role:
     post:
       summary: Switch active role for the current session (re-issues ws_session and writes audit row)
-      tags: [Auth]
+      tags:
+      - Auth
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [role]
+              required:
+              - role
               properties:
                 role:
                   type: string
-                  enum: [BUSINESS_ADMIN, STOREKEEPER, SALES_REP]
+                  enum:
+                  - BUSINESS_ADMIN
+                  - STOREKEEPER
+                  - SALES_REP
       responses:
         '200':
           description: Updated session with new active role and permissions
@@ -738,32 +1066,35 @@ paths:
           description: Unauthenticated or session role no longer valid
         '403':
           description: Requested role is not assigned to this user
-  /api/v1/auth/password-reset-requests:
+  /auth/password-reset-requests:
     post:
       summary: Submit owner password reset request (public, always returns 202)
-      tags: [Auth]
+      tags:
+      - Auth
       responses:
         '202':
           description: Generic confirmation message
         '429':
           description: Rate limited (RATE_LIMITED)
-  /api/v1/admin/password-reset-requests:
+  /admin/password-reset-requests:
     get:
       summary: List password reset requests (SUPER_ADMIN only)
-      tags: [Admin]
+      tags:
+      - Admin
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Paginated password reset requests
         '403':
           description: Forbidden
-  /api/v1/admin/password-reset-requests/{id}/approve:
+  /admin/password-reset-requests/{id}/approve:
     post:
       summary: Approve reset request and issue one-time temporary password (SUPER_ADMIN only)
-      tags: [Admin]
+      tags:
+      - Admin
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Returns temporaryPassword and expiresAt (Cache-Control no-store)
@@ -771,12 +1102,13 @@ paths:
           description: Not found
         '409':
           description: INVALID_STATE_TRANSITION
-  /api/v1/admin/password-reset-requests/{id}/reject:
+  /admin/password-reset-requests/{id}/reject:
     post:
       summary: Reject pending password reset request (SUPER_ADMIN only)
-      tags: [Admin]
+      tags:
+      - Admin
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Rejected reset request
@@ -784,28 +1116,31 @@ paths:
           description: Not found
         '409':
           description: INVALID_STATE_TRANSITION
-  /api/v1/admin/dashboard:
+  /admin/dashboard:
     get:
       summary: Super Admin dashboard counts, priority applications, and registration trend
-      tags: [Admin]
+      tags:
+      - Admin
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Admin dashboard summary
         '403':
           description: Forbidden
-  /api/v1/users/{id}/reset-password:
+  /users/{id}/reset-password:
     post:
       summary: Generate temporary password for a staff user (owner only)
-      tags: [Users]
+      tags:
+      - Users
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Returns temporaryPassword
@@ -813,39 +1148,45 @@ paths:
           description: Forbidden (owner or inactive user)
         '404':
           description: Not found
-  /api/v1/business/profile:
+  /business/profile:
     get:
       summary: Get business profile (owner only)
-      tags: [Business]
+      tags:
+      - Business
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Business profile
     patch:
       summary: Update business profile (owner only)
-      tags: [Business]
+      tags:
+      - Business
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Updated business profile
   /customers:
     get:
       summary: List customers with trigram search on name
-      tags: [Customers]
+      tags:
+      - Customers
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: q
-          schema: { type: string }
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated customers
@@ -853,21 +1194,29 @@ paths:
           description: Forbidden
     post:
       summary: Create a customer
-      tags: [Customers]
+      tags:
+      - Customers
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, phone]
+              required:
+              - name
+              - phone
               properties:
-                name: { type: string }
-                phone: { type: string }
-                email: { type: string, format: email }
-                address: { type: string }
+                name:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                address:
+                  type: string
       responses:
         '201':
           description: Created customer
@@ -876,14 +1225,16 @@ paths:
   /customers/{id}:
     get:
       summary: Get customer by ID
-      tags: [Customers]
+      tags:
+      - Customers
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Customer details
@@ -891,14 +1242,16 @@ paths:
           description: Customer not found
     patch:
       summary: Update customer name, phone, email, or address
-      tags: [Customers]
+      tags:
+      - Customers
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -906,10 +1259,17 @@ paths:
             schema:
               type: object
               properties:
-                name: { type: string }
-                phone: { type: string }
-                email: { type: string, format: email, nullable: true }
-                address: { type: string, nullable: true }
+                name:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                  nullable: true
+                address:
+                  type: string
+                  nullable: true
       responses:
         '200':
           description: Updated customer
@@ -919,69 +1279,111 @@ paths:
           description: Customer not found
   /orders:
     post:
-      summary: Create a confirmed sales order and deduct stock atomically
-      tags: [Orders]
+      summary: Create a sales order (orders:create — BUSINESS_ADMIN or SALES_REP)
+      tags:
+      - Orders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema: { type: string }
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [locationId, items]
+              required:
+              - locationId
+              - items
               properties:
-                locationId: { type: string }
-                customerId: { type: string }
+                locationId:
+                  type: string
+                customerId:
+                  type: string
                 items:
                   type: array
                   minItems: 1
                   items:
                     type: object
-                    required: [productId, quantity]
+                    required:
+                    - productId
+                    - quantity
                     properties:
-                      productId: { type: string }
-                      quantity: { type: integer, minimum: 1 }
+                      productId:
+                        type: string
+                      quantity:
+                        type: integer
+                        minimum: 1
       responses:
         '201':
-          description: Created CONFIRMED order (includes locationId)
+          description: Created CONFIRMED sales order
         '400':
-          description: Validation failed (VALIDATION_FAILED)
+          description: Validation failed, including inactive product or location (VALIDATION_FAILED)
+          content:
+            application/json:
+              schema: *id001
         '403':
-          description: Forbidden
+          description: Forbidden for other roles or SALES_REP creating in another branch
         '404':
           description: Location, customer, or product not found
         '409':
-          description: Insufficient stock (INSUFFICIENT_STOCK)
+          description: INSUFFICIENT_STOCK
+        '504':
+          description: Transaction timed out and rolled back (REQUEST_TIMEOUT)
+          content:
+            application/json:
+              schema: *id001
+      description: 'Requires an Idempotency-Key header. A SALES_REP with an assigned locationId
+
+        may only create orders in that branch (403 FORBIDDEN otherwise). A SALES_REP
+
+        with locationId: null (no branch assigned) is allowed on any active branch
+
+        of the business.
+
+        '
     get:
       summary: List orders with items and customer
-      tags: [Orders]
+      tags:
+      - Orders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: status
-          schema: { type: string, enum: [PENDING, CONFIRMED, COMPLETED, CANCELLED] }
-        - in: query
-          name: customerId
-          schema: { type: string }
-        - in: query
-          name: from
-          schema: { type: string, format: date-time }
-        - in: query
-          name: to
-          schema: { type: string, format: date-time }
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - CONFIRMED
+          - COMPLETED
+          - CANCELLED
+      - in: query
+        name: customerId
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
           description: Paginated orders (each includes locationId, nullable)
@@ -990,14 +1392,16 @@ paths:
   /orders/{id}:
     get:
       summary: Get order by ID with items and customer
-      tags: [Orders]
+      tags:
+      - Orders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Order details (includes locationId, nullable)
@@ -1008,14 +1412,16 @@ paths:
   /orders/{id}/complete:
     post:
       summary: Complete a CONFIRMED order (CONFIRMED -> COMPLETED)
-      tags: [Orders]
+      tags:
+      - Orders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Completed order (includes locationId, nullable)
@@ -1028,14 +1434,16 @@ paths:
   /orders/{id}/cancel:
     post:
       summary: Cancel a PENDING or CONFIRMED order and restore stock
-      tags: [Orders]
+      tags:
+      - Orders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Cancelled order (includes locationId, nullable)
@@ -1047,43 +1455,60 @@ paths:
           description: Order not cancellable (ORDER_NOT_CANCELLABLE)
   /suppliers:
     get:
-      summary: List suppliers with search on name
-      tags: [Suppliers]
+      summary: List suppliers (suppliers:manage — BUSINESS_ADMIN only)
+      tags:
+      - Suppliers
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: q
-          schema: { type: string }
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
       responses:
         '200':
-          description: Paginated suppliers
+          description: Paginated suppliers list
         '403':
           description: Forbidden
     post:
-      summary: Create a supplier
-      tags: [Suppliers]
+      summary: Create supplier (suppliers:manage — BUSINESS_ADMIN only)
+      tags:
+      - Suppliers
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, phone]
+              required:
+              - name
+              - phone
               properties:
-                name: { type: string }
-                phone: { type: string }
-                email: { type: string, format: email }
-                address: { type: string }
-                deliveryTimeDays: { type: integer, minimum: 0 }
+                name:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                address:
+                  type: string
+                deliveryTimeDays:
+                  type: integer
+                  minimum: 0
+                leadTimeDays:
+                  type: integer
+                  minimum: 0
       responses:
         '201':
           description: Created supplier
@@ -1092,14 +1517,16 @@ paths:
   /suppliers/{id}:
     get:
       summary: Get supplier by ID
-      tags: [Suppliers]
+      tags:
+      - Suppliers
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Supplier details
@@ -1107,14 +1534,16 @@ paths:
           description: Supplier not found
     patch:
       summary: Update supplier
-      tags: [Suppliers]
+      tags:
+      - Suppliers
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -1122,11 +1551,23 @@ paths:
             schema:
               type: object
               properties:
-                name: { type: string }
-                phone: { type: string }
-                email: { type: string, format: email, nullable: true }
-                address: { type: string, nullable: true }
-                deliveryTimeDays: { type: integer, minimum: 0 }
+                name:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                  nullable: true
+                address:
+                  type: string
+                  nullable: true
+                deliveryTimeDays:
+                  type: integer
+                  minimum: 0
+                leadTimeDays:
+                  type: integer
+                  minimum: 0
       responses:
         '200':
           description: Updated supplier
@@ -1134,30 +1575,43 @@ paths:
           description: Supplier not found
   /purchase-orders:
     post:
-      summary: Create a DRAFT purchase order
-      tags: [PurchaseOrders]
+      summary: Create DRAFT purchase order (po:manage — BUSINESS_ADMIN only)
+      tags:
+      - PurchaseOrders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [supplierId, items]
+              required:
+              - supplierId
+              - items
               properties:
-                supplierId: { type: string }
-                expectedDate: { type: string, format: date-time }
+                supplierId:
+                  type: string
+                expectedDate:
+                  type: string
+                  format: date-time
                 items:
                   type: array
                   minItems: 1
                   items:
                     type: object
-                    required: [productId, quantity, unitCost]
+                    required:
+                    - productId
+                    - quantity
+                    - unitCost
                     properties:
-                      productId: { type: string }
-                      quantity: { type: integer, minimum: 1 }
-                      unitCost: { type: string }
+                      productId:
+                        type: string
+                      quantity:
+                        type: integer
+                        minimum: 1
+                      unitCost:
+                        type: string
       responses:
         '201':
           description: Created DRAFT purchase order
@@ -1165,73 +1619,91 @@ paths:
           description: Forbidden
         '404':
           description: Supplier or product not found
+      description: 'locationId is required for multi-branch businesses and defaults to the single
+
+        active location in single-branch businesses.
+
+        '
     get:
-      summary: List purchase orders with items
-      tags: [PurchaseOrders]
+      summary: List purchase orders (po:read — BUSINESS_ADMIN or STOREKEEPER scoped to branch)
+      tags:
+      - PurchaseOrders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: status
-          schema: { type: string, enum: [DRAFT, ISSUED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED] }
-        - in: query
-          name: supplierId
-          schema: { type: string }
-        - in: query
-          name: page
-          schema: { type: integer }
-        - in: query
-          name: pageSize
-          schema: { type: integer }
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - DRAFT
+          - ISSUED
+          - PARTIALLY_RECEIVED
+          - RECEIVED
+          - CANCELLED
+      - in: query
+        name: supplierId
+        schema:
+          type: string
+      - in: query
+        name: locationId
+        schema:
+          type: string
       responses:
         '200':
-          description: Paginated purchase orders
+          description: Paginated purchase orders with locationId, locationName, and items
         '403':
           description: Forbidden
   /purchase-orders/{id}:
     get:
-      summary: Get purchase order by ID with items
-      tags: [PurchaseOrders]
+      summary: Get purchase order detail (po:read — STOREKEEPER gets 404 for other branches)
+      tags:
+      - PurchaseOrders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
-          description: Purchase order details
+          description: Purchase order detail
         '404':
-          description: Purchase order not found
+          description: Not found
     patch:
-      summary: Edit a DRAFT purchase order
-      tags: [PurchaseOrders]
+      summary: Edit DRAFT purchase order (po:manage — BUSINESS_ADMIN only)
+      tags:
+      - PurchaseOrders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
-          description: Updated DRAFT purchase order
+          description: Updated purchase order
         '404':
           description: Purchase order not found
         '409':
           description: Invalid status transition (INVALID_STATE_TRANSITION)
   /purchase-orders/{id}/issue:
     post:
-      summary: Issue a DRAFT purchase order (DRAFT -> ISSUED)
-      tags: [PurchaseOrders]
+      summary: Issue DRAFT purchase order and set issuedAt (po:manage — BUSINESS_ADMIN only)
+      tags:
+      - PurchaseOrders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Issued purchase order
@@ -1241,55 +1713,70 @@ paths:
           description: Invalid status transition (INVALID_STATE_TRANSITION)
   /purchase-orders/{id}/receive:
     post:
-      summary: Receive items on an ISSUED or PARTIALLY_RECEIVED purchase order
-      tags: [PurchaseOrders]
+      summary: Receive items into PO destination branch (po:receive — STOREKEEPER gets 403 for other branches)
+      tags:
+      - PurchaseOrders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema: { type: string }
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [locationId, items]
+              required:
+              - locationId
+              - items
               properties:
-                locationId: { type: string }
+                locationId:
+                  type: string
                 items:
                   type: array
                   minItems: 1
                   items:
                     type: object
-                    required: [itemId, quantity]
+                    required:
+                    - itemId
+                    - quantity
                     properties:
-                      itemId: { type: string }
-                      quantity: { type: integer, minimum: 1 }
+                      itemId:
+                        type: string
+                      quantity:
+                        type: integer
+                        minimum: 1
       responses:
         '200':
-          description: Updated purchase order and stock levels
+          description: Updated purchase order (PARTIALLY_RECEIVED or RECEIVED)
         '404':
           description: PO, item, or location not found
         '409':
           description: PO_NOT_RECEIVABLE or RECEIVED_EXCEEDS_ORDERED
+        '403':
+          description: Forbidden for other roles or STOREKEEPER receiving another branch PO
+        '504':
+          description: Transaction timed out and rolled back (REQUEST_TIMEOUT)
+          content:
+            application/json:
+              schema: *id001
   /purchase-orders/{id}/cancel:
     post:
-      summary: Cancel a DRAFT or unreceived ISSUED purchase order
-      tags: [PurchaseOrders]
+      summary: Cancel DRAFT/ISSUED purchase order (po:manage — BUSINESS_ADMIN only)
+      tags:
+      - PurchaseOrders
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Cancelled purchase order
@@ -1299,84 +1786,128 @@ paths:
           description: PO not cancellable (PO_NOT_CANCELLABLE)
   /dashboard/summary:
     get:
-      summary: Get dashboard summary for the signed-in business (reports:stock)
-      tags: [Dashboard]
+      summary: Get dashboard summary (Owner gets OwnerDashboardSummary; Storekeeper gets StockOnlyDashboardSummary)
+      tags:
+      - Dashboard
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: from
-          schema: { type: string }
-        - in: query
-          name: to
-          schema: { type: string }
+      - in: query
+        name: from
+        schema:
+          type: string
+      - in: query
+        name: to
+        schema:
+          type: string
+      - in: query
+        name: locationId
+        schema:
+          type: string
       responses:
         '200':
-          description: Full summary for BUSINESS_ADMIN, stock-only for STOREKEEPER
+          description: Dashboard summary shaped for the active role
         '403':
           description: Forbidden
   /reports/sales:
     get:
-      summary: Paginated sales report (BUSINESS_ADMIN only)
-      tags: [Reports]
+      summary: Sales report (reports:read — BUSINESS_ADMIN only)
+      tags:
+      - Reports
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Paginated sales report with summary
+          description: SalesReportData ({ summary, daily, topProducts, orders })
         '403':
           description: Forbidden
+      parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+      - in: query
+        name: to
+        schema:
+          type: string
+      - in: query
+        name: locationId
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - CONFIRMED
+          - COMPLETED
+          - CANCELLED
   /reports/stock:
     get:
-      summary: Paginated per-location stock report (reports:stock)
-      tags: [Reports]
+      summary: Stock snapshot report (reports:stock — BUSINESS_ADMIN or STOREKEEPER)
+      tags:
+      - Reports
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Paginated stock report
+          description: StockReportData ({ summary, byLocation, rows })
         '403':
           description: Forbidden
+      parameters:
+      - in: query
+        name: locationId
+        schema:
+          type: string
   /reports/sales.csv:
     get:
       summary: Stream sales report as UTF-8 BOM CSV (BUSINESS_ADMIN only)
-      tags: [Reports]
+      tags:
+      - Reports
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: CSV attachment
   /reports/stock.csv:
     get:
       summary: Stream stock report as UTF-8 BOM CSV (reports:stock)
-      tags: [Reports]
+      tags:
+      - Reports
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: CSV attachment
-  /api/v1/public/chat/threads:
+  /public/chat/threads:
     post:
       summary: Start a public contact chat thread (no auth required)
-      description: |
-        Public contact chat for prospective or existing business owners.
+      description: 'Public contact chat for prospective or existing business owners.
+
         Owner name and email are unverified as submitted. Password resets only happen
+
         through the password reset queue, never because of a chat message.
-      tags: [Chat]
+
+        '
+      tags:
+      - Chat
       responses:
         '201':
           description: Returns threadId and one-time token (Cache-Control no-store)
         '429':
           description: Rate limited (RATE_LIMITED)
-  /api/v1/public/chat/threads/{id}/messages:
+  /public/chat/threads/{id}/messages:
     post:
       summary: Post an owner message to a public chat thread (requires X-Chat-Token)
-      tags: [Chat]
+      tags:
+      - Chat
       parameters:
-        - in: header
-          name: X-Chat-Token
-          required: true
-          schema: { type: string }
+      - in: header
+        name: X-Chat-Token
+        required: true
+        schema:
+          type: string
       responses:
         '201':
           description: Created message (sender is lowercase "owner")
@@ -1388,15 +1919,19 @@ paths:
           description: Rate limited (RATE_LIMITED)
     get:
       summary: Poll messages in a public chat thread (requires X-Chat-Token, 60/min)
-      tags: [Chat]
+      tags:
+      - Chat
       parameters:
-        - in: header
-          name: X-Chat-Token
-          required: true
-          schema: { type: string }
-        - in: query
-          name: after
-          schema: { type: string, format: date-time }
+      - in: header
+        name: X-Chat-Token
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: after
+        schema:
+          type: string
+          format: date-time
       responses:
         '200':
           description: Messages list (sender is lowercase "owner" | "admin")
@@ -1404,49 +1939,56 @@ paths:
           description: Thread not found or invalid token
         '429':
           description: Rate limited (RATE_LIMITED)
-  /api/v1/admin/chat/threads:
+  /admin/chat/threads:
     get:
       summary: List contact chat threads (SUPER_ADMIN only; ownerName/ownerEmail are unverified)
-      description: |
-        Lists public contact chat threads newest first. Note: ownerName and ownerEmail
+      description: 'Lists public contact chat threads newest first. Note: ownerName and ownerEmail
+
         are unverified user-submitted values; password resets only happen through the
+
         password reset queue, never because of a chat message.
-      tags: [Chat]
+
+        '
+      tags:
+      - Chat
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Paginated threads with lastMessage
         '403':
           description: Forbidden
-  /api/v1/admin/chat/threads/{id}:
+  /admin/chat/threads/{id}:
     get:
       summary: Get a contact chat thread with all messages (SUPER_ADMIN only)
-      tags: [Chat]
+      tags:
+      - Chat
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Thread detail with messages
         '404':
           description: Not found
-  /api/v1/admin/chat/threads/{id}/messages:
+  /admin/chat/threads/{id}/messages:
     post:
       summary: Reply to a contact chat thread (SUPER_ADMIN only)
-      tags: [Chat]
+      tags:
+      - Chat
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '201':
           description: Created message (sender is lowercase "admin")
         '404':
           description: Not found
-  /api/v1/settings/inventory:
+  /settings/inventory:
     get:
       summary: Get per-business inventory, restock, and holiday settings (BUSINESS_ADMIN or STOREKEEPER)
-      tags: [Business]
+      tags:
+      - Business
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Inventory settings (defaults returned when not yet customized)
@@ -1454,9 +1996,10 @@ paths:
           description: Forbidden for SALES_REP or SUPER_ADMIN
     patch:
       summary: Update per-business inventory, restock, and holiday settings (BUSINESS_ADMIN only, settings:manage)
-      tags: [Business]
+      tags:
+      - Business
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: Updated inventory settings
@@ -1464,196 +2007,26 @@ paths:
           description: Validation failed (invalid ranges or > 100 holidays)
         '403':
           description: Forbidden for non-owner roles
-  /api/v1/orders:
-    post:
-      summary: Create a sales order (orders:create — BUSINESS_ADMIN or SALES_REP)
-      description: |
-        Requires an Idempotency-Key header. A SALES_REP with an assigned locationId
-        may only create orders in that branch (403 FORBIDDEN otherwise). A SALES_REP
-        with locationId: null (no branch assigned) is allowed on any active branch
-        of the business.
-      tags: [Orders]
-      security:
-        - cookieAuth: []
-      parameters:
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema: { type: string }
-      responses:
-        '201':
-          description: Created CONFIRMED sales order
-        '403':
-          description: Forbidden for other roles or SALES_REP creating in another branch
-        '409':
-          description: INSUFFICIENT_STOCK
-  /api/v1/suppliers:
-    get:
-      summary: List suppliers (suppliers:manage — BUSINESS_ADMIN only)
-      tags: [Suppliers]
-      security:
-        - cookieAuth: []
-      responses:
-        '200':
-          description: Paginated suppliers list
-    post:
-      summary: Create supplier (suppliers:manage — BUSINESS_ADMIN only)
-      tags: [Suppliers]
-      security:
-        - cookieAuth: []
-      responses:
-        '201':
-          description: Created supplier
-  /api/v1/purchase-orders:
-    get:
-      summary: List purchase orders (po:read — BUSINESS_ADMIN or STOREKEEPER scoped to branch)
-      tags: [PurchaseOrders]
-      security:
-        - cookieAuth: []
-      parameters:
-        - in: query
-          name: status
-          schema: { type: string, enum: [DRAFT, ISSUED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED] }
-        - in: query
-          name: supplierId
-          schema: { type: string }
-        - in: query
-          name: locationId
-          schema: { type: string }
-      responses:
-        '200':
-          description: Paginated purchase orders with locationId, locationName, and items
-    post:
-      summary: Create DRAFT purchase order (po:manage — BUSINESS_ADMIN only)
-      description: |
-        locationId is required for multi-branch businesses and defaults to the single
-        active location in single-branch businesses.
-      tags: [PurchaseOrders]
-      security:
-        - cookieAuth: []
-      responses:
-        '201':
-          description: Created DRAFT purchase order
-  /api/v1/purchase-orders/{id}:
-    get:
-      summary: Get purchase order detail (po:read — STOREKEEPER gets 404 for other branches)
-      tags: [PurchaseOrders]
-      security:
-        - cookieAuth: []
-      responses:
-        '200':
-          description: Purchase order detail
-        '404':
-          description: Not found
-    patch:
-      summary: Edit DRAFT purchase order (po:manage — BUSINESS_ADMIN only)
-      tags: [PurchaseOrders]
-      security:
-        - cookieAuth: []
-      responses:
-        '200':
-          description: Updated purchase order
-  /api/v1/purchase-orders/{id}/issue:
-    post:
-      summary: Issue DRAFT purchase order and set issuedAt (po:manage — BUSINESS_ADMIN only)
-      tags: [PurchaseOrders]
-      security:
-        - cookieAuth: []
-      responses:
-        '200':
-          description: Issued purchase order
-  /api/v1/purchase-orders/{id}/receive:
-    post:
-      summary: Receive items into PO destination branch (po:receive — STOREKEEPER gets 403 for other branches)
-      tags: [PurchaseOrders]
-      security:
-        - cookieAuth: []
-      parameters:
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: Updated purchase order (PARTIALLY_RECEIVED or RECEIVED)
-        '403':
-          description: Forbidden for other roles or STOREKEEPER receiving another branch PO
-  /api/v1/purchase-orders/{id}/cancel:
-    post:
-      summary: Cancel DRAFT/ISSUED purchase order (po:manage — BUSINESS_ADMIN only)
-      tags: [PurchaseOrders]
-      security:
-        - cookieAuth: []
-      responses:
-        '200':
-          description: Cancelled purchase order
-  /api/v1/dashboard/summary:
-    get:
-      summary: Get dashboard summary (Owner gets OwnerDashboardSummary; Storekeeper gets StockOnlyDashboardSummary)
-      tags: [Dashboard]
-      security:
-        - cookieAuth: []
-      parameters:
-        - in: query
-          name: from
-          schema: { type: string }
-        - in: query
-          name: to
-          schema: { type: string }
-        - in: query
-          name: locationId
-          schema: { type: string }
-      responses:
-        '200':
-          description: Dashboard summary shaped for the active role
-  /api/v1/reports/sales:
-    get:
-      summary: Sales report (reports:read — BUSINESS_ADMIN only)
-      tags: [Reports]
-      security:
-        - cookieAuth: []
-      parameters:
-        - in: query
-          name: from
-          schema: { type: string }
-        - in: query
-          name: to
-          schema: { type: string }
-        - in: query
-          name: locationId
-          schema: { type: string }
-        - in: query
-          name: status
-          schema: { type: string, enum: [PENDING, CONFIRMED, COMPLETED, CANCELLED] }
-      responses:
-        '200':
-          description: SalesReportData ({ summary, daily, topProducts, orders })
-  /api/v1/reports/stock:
-    get:
-      summary: Stock snapshot report (reports:stock — BUSINESS_ADMIN or STOREKEEPER)
-      tags: [Reports]
-      security:
-        - cookieAuth: []
-      parameters:
-        - in: query
-          name: locationId
-          schema: { type: string }
-      responses:
-        '200':
-          description: StockReportData ({ summary, byLocation, rows })
-  /api/v1/reports/business:
+  /reports/business:
     get:
       summary: Business overview report with sales vs purchases series (reports:read — BUSINESS_ADMIN only)
-      tags: [Reports]
+      tags:
+      - Reports
       security:
-        - cookieAuth: []
+      - cookieAuth: []
       parameters:
-        - in: query
-          name: days
-          schema: { type: integer, enum: [7, 30, 90] }
-        - in: query
-          name: locationId
-          schema: { type: string }
+      - in: query
+        name: days
+        schema:
+          type: integer
+          enum:
+          - 7
+          - 30
+          - 90
+      - in: query
+        name: locationId
+        schema:
+          type: string
       responses:
         '200':
           description: BusinessReportData ({ summary, daily, rows, total, hasActivity })
@@ -1667,20 +2040,43 @@ components:
     AuthUser:
       type: object
       properties:
-        id: { type: string }
-        email: { type: string, format: email }
-        name: { type: string }
-        role: { type: string, enum: [SUPER_ADMIN, BUSINESS_ADMIN, STOREKEEPER, SALES_REP] }
-        businessId: { type: string, nullable: true }
-        locationId: { type: string, nullable: true }
-        mustChangePassword: { type: boolean }
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - SUPER_ADMIN
+          - BUSINESS_ADMIN
+          - STOREKEEPER
+          - SALES_REP
+        businessId:
+          type: string
+          nullable: true
+        locationId:
+          type: string
+          nullable: true
+        mustChangePassword:
+          type: boolean
     BusinessSummary:
       type: object
       nullable: true
       properties:
-        id: { type: string }
-        name: { type: string }
-        status: { type: string, enum: [PENDING, ACTIVE, SUSPENDED, REJECTED] }
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - ACTIVE
+          - SUSPENDED
+          - REJECTED
     AuthSessionResponse:
       type: object
       properties:
@@ -1688,7 +2084,11 @@ components:
           $ref: '#/components/schemas/AuthUser'
         role:
           type: string
-          enum: [SUPER_ADMIN, BUSINESS_ADMIN, STOREKEEPER, SALES_REP]
+          enum:
+          - SUPER_ADMIN
+          - BUSINESS_ADMIN
+          - STOREKEEPER
+          - SALES_REP
         business:
           $ref: '#/components/schemas/BusinessSummary'
         permissions:
@@ -1703,11 +2103,14 @@ components:
           properties:
             code:
               type: string
-              description: Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, VALIDATION_FAILED, NOT_FOUND, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK, INVALID_STATE_TRANSITION, RATE_LIMITED)
-            message: { type: string }
+              description: Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, PASSWORD_CHANGE_REQUIRED, VALIDATION_FAILED,
+                NOT_FOUND, BUSINESS_NOT_ACTIVE, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK, SAME_LOCATION, ORDER_NOT_CANCELLABLE,
+                PO_NOT_RECEIVABLE, RECEIVED_EXCEEDS_ORDERED, PO_NOT_CANCELLABLE, INVALID_STATE_TRANSITION, IDEMPOTENCY_CONFLICT,
+                REQUEST_TIMEOUT, RATE_LIMITED)
+            message:
+              type: string
             details: {}
         requestId:
           type: string
           format: uuid
           nullable: true
-

@@ -305,11 +305,32 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        businessName: string;
-                        ownerName: string;
+                        firstName: string;
+                        lastName: string;
                         /** Format: email */
-                        email: string;
+                        workEmail: string;
+                        countryCode: string;
+                        phoneNumber: string;
                         password: string;
+                        corporateRole: string;
+                        nationalId: string;
+                        legalCompanyName: string;
+                        companyWebsite?: string;
+                        registeredAddress: string;
+                        city: string;
+                        country: string;
+                        tradeLicenseNumber?: string;
+                        tradeLicenseExpiry?: string;
+                        tradeLicenseFile?: {
+                            name?: string;
+                            size?: number;
+                            type?: string;
+                        } | null;
+                        /** @enum {boolean} */
+                        certifyAccuracy: true;
+                        /** @enum {boolean} */
+                        agreePolicies: true;
+                        digitalSignature: string;
                     };
                 };
             };
@@ -455,7 +476,7 @@ export interface paths {
                     search?: string;
                     categoryId?: string;
                     lowStock?: "true" | "false";
-                    active?: "true" | "false";
+                    active?: "true" | "false" | "all";
                     page?: number;
                     pageSize?: number;
                 };
@@ -488,12 +509,15 @@ export interface paths {
                     "application/json": {
                         sku: string;
                         name: string;
-                        categoryId: string;
+                        categoryId?: string | null;
                         unit: string;
                         price: string;
                         costPrice: string;
                         reorderPoint?: number;
-                        deliveryTimeDays?: number;
+                        leadTimeDays?: number;
+                        imageUrl?: string | null;
+                        openingStock?: number;
+                        openingLocationId?: string;
                     };
                 };
             };
@@ -557,7 +581,22 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        sku?: string;
+                        name?: string;
+                        categoryId?: string | null;
+                        unit?: string;
+                        price?: string;
+                        costPrice?: string;
+                        reorderPoint?: number;
+                        leadTimeDays?: number;
+                        imageUrl?: string | null;
+                        isActive?: boolean;
+                    };
+                };
+            };
             responses: {
                 /** @description Updated product */
                 200: {
@@ -803,6 +842,15 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Transaction timed out and rolled back (REQUEST_TIMEOUT) */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -836,8 +884,8 @@ export interface paths {
                         productId: string;
                         locationId: string;
                         /** @enum {string} */
-                        mode: "SET_COUNT" | "DAMAGE" | "CORRECTION";
-                        value: number;
+                        type: "COUNT" | "DAMAGE";
+                        quantity: number;
                         reason: string;
                     };
                 };
@@ -877,6 +925,15 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Transaction timed out and rolled back (REQUEST_TIMEOUT) */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1210,19 +1267,38 @@ export interface paths {
                         name: string;
                         /** Format: email */
                         email: string;
-                        password: string;
                         /** @enum {string} */
-                        role: "STOREKEEPER" | "SALES_REP";
+                        role?: "STOREKEEPER" | "SALES_REP";
+                        roles?: ("STOREKEEPER" | "SALES_REP")[];
+                        locationId?: string;
                     };
                 };
             };
             responses: {
-                /** @description Created user */
+                /** @description Created staff user with one-time temporaryPassword */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            user?: {
+                                id?: string;
+                                businessId?: string | null;
+                                locationId?: string | null;
+                                name?: string;
+                                /** Format: email */
+                                email?: string;
+                                role?: string;
+                                roles?: string[];
+                                isActive?: boolean;
+                                mustChangePassword?: boolean;
+                                /** Format: date-time */
+                                createdAt?: string;
+                            };
+                            temporaryPassword?: string;
+                        };
+                    };
                 };
                 /** @description Validation failed */
                 400: {
@@ -1282,6 +1358,9 @@ export interface paths {
                         name?: string;
                         /** @enum {string} */
                         role?: "STOREKEEPER" | "SALES_REP";
+                        roles?: ("STOREKEEPER" | "SALES_REP")[];
+                        isActive?: boolean;
+                        locationId?: string | null;
                     };
                 };
             };
@@ -1439,7 +1518,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/locations/{id}": {
+    "/locations/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1523,7 +1602,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/api/v1/auth/change-password": {
+    "/auth/change-password": {
         parameters: {
             query?: never;
             header?: never;
@@ -1564,7 +1643,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/change-temp-password": {
+    "/auth/change-temp-password": {
         parameters: {
             query?: never;
             header?: never;
@@ -1605,7 +1684,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/switch-role": {
+    "/auth/switch-role": {
         parameters: {
             query?: never;
             header?: never;
@@ -1660,7 +1739,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/password-reset-requests": {
+    "/auth/password-reset-requests": {
         parameters: {
             query?: never;
             header?: never;
@@ -1701,7 +1780,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/password-reset-requests": {
+    "/admin/password-reset-requests": {
         parameters: {
             query?: never;
             header?: never;
@@ -1742,7 +1821,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/password-reset-requests/{id}/approve": {
+    "/admin/password-reset-requests/{id}/approve": {
         parameters: {
             query?: never;
             header?: never;
@@ -1790,7 +1869,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/password-reset-requests/{id}/reject": {
+    "/admin/password-reset-requests/{id}/reject": {
         parameters: {
             query?: never;
             header?: never;
@@ -1838,7 +1917,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/dashboard": {
+    "/admin/dashboard": {
         parameters: {
             query?: never;
             header?: never;
@@ -1879,7 +1958,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/users/{id}/reset-password": {
+    "/users/{id}/reset-password": {
         parameters: {
             query?: never;
             header?: never;
@@ -1929,7 +2008,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/business/profile": {
+    "/business/profile": {
         parameters: {
             query?: never;
             header?: never;
@@ -2189,7 +2268,13 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a confirmed sales order and deduct stock atomically */
+        /**
+         * Create a sales order (orders:create — BUSINESS_ADMIN or SALES_REP)
+         * @description Requires an Idempotency-Key header. A SALES_REP with an assigned locationId
+         *     may only create orders in that branch (403 FORBIDDEN otherwise). A SALES_REP
+         *     with locationId: null (no branch assigned) is allowed on any active branch
+         *     of the business.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2212,21 +2297,23 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Created CONFIRMED order (includes locationId) */
+                /** @description Created CONFIRMED sales order */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Validation failed (VALIDATION_FAILED) */
+                /** @description Validation failed, including inactive product or location (VALIDATION_FAILED) */
                 400: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
-                /** @description Forbidden */
+                /** @description Forbidden for other roles or SALES_REP creating in another branch */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2240,12 +2327,21 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Insufficient stock (INSUFFICIENT_STOCK) */
+                /** @description INSUFFICIENT_STOCK */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Transaction timed out and rolled back (REQUEST_TIMEOUT) */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -2426,7 +2522,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List suppliers with search on name */
+        /** List suppliers (suppliers:manage — BUSINESS_ADMIN only) */
         get: {
             parameters: {
                 query?: {
@@ -2440,7 +2536,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Paginated suppliers */
+                /** @description Paginated suppliers list */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2457,7 +2553,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a supplier */
+        /** Create supplier (suppliers:manage — BUSINESS_ADMIN only) */
         post: {
             parameters: {
                 query?: never;
@@ -2474,6 +2570,7 @@ export interface paths {
                         email?: string;
                         address?: string;
                         deliveryTimeDays?: number;
+                        leadTimeDays?: number;
                     };
                 };
             };
@@ -2559,6 +2656,7 @@ export interface paths {
                         email?: string | null;
                         address?: string | null;
                         deliveryTimeDays?: number;
+                        leadTimeDays?: number;
                     };
                 };
             };
@@ -2588,14 +2686,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List purchase orders with items */
+        /** List purchase orders (po:read — BUSINESS_ADMIN or STOREKEEPER scoped to branch) */
         get: {
             parameters: {
                 query?: {
                     status?: "DRAFT" | "ISSUED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
                     supplierId?: string;
-                    page?: number;
-                    pageSize?: number;
+                    locationId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -2603,7 +2700,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Paginated purchase orders */
+                /** @description Paginated purchase orders with locationId, locationName, and items */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2620,7 +2717,11 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a DRAFT purchase order */
+        /**
+         * Create DRAFT purchase order (po:manage — BUSINESS_ADMIN only)
+         * @description locationId is required for multi-branch businesses and defaults to the single
+         *     active location in single-branch businesses.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2679,7 +2780,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get purchase order by ID with items */
+        /** Get purchase order detail (po:read — STOREKEEPER gets 404 for other branches) */
         get: {
             parameters: {
                 query?: never;
@@ -2691,14 +2792,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Purchase order details */
+                /** @description Purchase order detail */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Purchase order not found */
+                /** @description Not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2712,7 +2813,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Edit a DRAFT purchase order */
+        /** Edit DRAFT purchase order (po:manage — BUSINESS_ADMIN only) */
         patch: {
             parameters: {
                 query?: never;
@@ -2724,7 +2825,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Updated DRAFT purchase order */
+                /** @description Updated purchase order */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2758,7 +2859,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue a DRAFT purchase order (DRAFT -> ISSUED) */
+        /** Issue DRAFT purchase order and set issuedAt (po:manage — BUSINESS_ADMIN only) */
         post: {
             parameters: {
                 query?: never;
@@ -2808,16 +2909,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Receive items on an ISSUED or PARTIALLY_RECEIVED purchase order */
+        /** Receive items into PO destination branch (po:receive — STOREKEEPER gets 403 for other branches) */
         post: {
             parameters: {
                 query?: never;
                 header: {
                     "Idempotency-Key": string;
                 };
-                path: {
-                    id: string;
-                };
+                path?: never;
                 cookie?: never;
             };
             requestBody: {
@@ -2832,8 +2931,15 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Updated purchase order and stock levels */
+                /** @description Updated purchase order (PARTIALLY_RECEIVED or RECEIVED) */
                 200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden for other roles or STOREKEEPER receiving another branch PO */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2853,6 +2959,15 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Transaction timed out and rolled back (REQUEST_TIMEOUT) */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -2870,7 +2985,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel a DRAFT or unreceived ISSUED purchase order */
+        /** Cancel DRAFT/ISSUED purchase order (po:manage — BUSINESS_ADMIN only) */
         post: {
             parameters: {
                 query?: never;
@@ -2918,12 +3033,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get dashboard summary for the signed-in business (reports:stock) */
+        /** Get dashboard summary (Owner gets OwnerDashboardSummary; Storekeeper gets StockOnlyDashboardSummary) */
         get: {
             parameters: {
                 query?: {
                     from?: string;
                     to?: string;
+                    locationId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -2931,7 +3047,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Full summary for BUSINESS_ADMIN, stock-only for STOREKEEPER */
+                /** @description Dashboard summary shaped for the active role */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2962,17 +3078,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated sales report (BUSINESS_ADMIN only) */
+        /** Sales report (reports:read — BUSINESS_ADMIN only) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    from?: string;
+                    to?: string;
+                    locationId?: string;
+                    status?: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Paginated sales report with summary */
+                /** @description SalesReportData ({ summary, daily, topProducts, orders }) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3003,17 +3124,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated per-location stock report (reports:stock) */
+        /** Stock snapshot report (reports:stock — BUSINESS_ADMIN or STOREKEEPER) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    locationId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Paginated stock report */
+                /** @description StockReportData ({ summary, byLocation, rows }) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3105,7 +3228,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/public/chat/threads": {
+    "/public/chat/threads": {
         parameters: {
             query?: never;
             header?: never;
@@ -3151,7 +3274,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/public/chat/threads/{id}/messages": {
+    "/public/chat/threads/{id}/messages": {
         parameters: {
             query?: never;
             header?: never;
@@ -3244,7 +3367,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/chat/threads": {
+    "/admin/chat/threads": {
         parameters: {
             query?: never;
             header?: never;
@@ -3290,7 +3413,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/chat/threads/{id}": {
+    "/admin/chat/threads/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3331,7 +3454,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/chat/threads/{id}/messages": {
+    "/admin/chat/threads/{id}/messages": {
         parameters: {
             query?: never;
             header?: never;
@@ -3372,7 +3495,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings/inventory": {
+    "/settings/inventory": {
         parameters: {
             query?: never;
             header?: never;
@@ -3445,458 +3568,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/api/v1/orders": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create a sales order (orders:create — BUSINESS_ADMIN or SALES_REP)
-         * @description Requires an Idempotency-Key header. A SALES_REP with an assigned locationId
-         *     may only create orders in that branch (403 FORBIDDEN otherwise). A SALES_REP
-         *     with locationId: null (no branch assigned) is allowed on any active branch
-         *     of the business.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header: {
-                    "Idempotency-Key": string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Created CONFIRMED sales order */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Forbidden for other roles or SALES_REP creating in another branch */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description INSUFFICIENT_STOCK */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/suppliers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List suppliers (suppliers:manage — BUSINESS_ADMIN only) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Paginated suppliers list */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        /** Create supplier (suppliers:manage — BUSINESS_ADMIN only) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Created supplier */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/purchase-orders": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List purchase orders (po:read — BUSINESS_ADMIN or STOREKEEPER scoped to branch) */
-        get: {
-            parameters: {
-                query?: {
-                    status?: "DRAFT" | "ISSUED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
-                    supplierId?: string;
-                    locationId?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Paginated purchase orders with locationId, locationName, and items */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        /**
-         * Create DRAFT purchase order (po:manage — BUSINESS_ADMIN only)
-         * @description locationId is required for multi-branch businesses and defaults to the single
-         *     active location in single-branch businesses.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Created DRAFT purchase order */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/purchase-orders/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get purchase order detail (po:read — STOREKEEPER gets 404 for other branches) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Purchase order detail */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Edit DRAFT purchase order (po:manage — BUSINESS_ADMIN only) */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Updated purchase order */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        trace?: never;
-    };
-    "/api/v1/purchase-orders/{id}/issue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Issue DRAFT purchase order and set issuedAt (po:manage — BUSINESS_ADMIN only) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Issued purchase order */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/purchase-orders/{id}/receive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Receive items into PO destination branch (po:receive — STOREKEEPER gets 403 for other branches) */
-        post: {
-            parameters: {
-                query?: never;
-                header: {
-                    "Idempotency-Key": string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Updated purchase order (PARTIALLY_RECEIVED or RECEIVED) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Forbidden for other roles or STOREKEEPER receiving another branch PO */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/purchase-orders/{id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Cancel DRAFT/ISSUED purchase order (po:manage — BUSINESS_ADMIN only) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Cancelled purchase order */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/dashboard/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get dashboard summary (Owner gets OwnerDashboardSummary; Storekeeper gets StockOnlyDashboardSummary) */
-        get: {
-            parameters: {
-                query?: {
-                    from?: string;
-                    to?: string;
-                    locationId?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Dashboard summary shaped for the active role */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reports/sales": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Sales report (reports:read — BUSINESS_ADMIN only) */
-        get: {
-            parameters: {
-                query?: {
-                    from?: string;
-                    to?: string;
-                    locationId?: string;
-                    status?: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description SalesReportData ({ summary, daily, topProducts, orders }) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reports/stock": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Stock snapshot report (reports:stock — BUSINESS_ADMIN or STOREKEEPER) */
-        get: {
-            parameters: {
-                query?: {
-                    locationId?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description StockReportData ({ summary, byLocation, rows }) */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reports/business": {
+    "/reports/business": {
         parameters: {
             query?: never;
             header?: never;
@@ -3963,7 +3635,7 @@ export interface components {
         };
         ErrorResponse: {
             error?: {
-                /** @description Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, VALIDATION_FAILED, NOT_FOUND, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK, INVALID_STATE_TRANSITION, RATE_LIMITED) */
+                /** @description Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, PASSWORD_CHANGE_REQUIRED, VALIDATION_FAILED, NOT_FOUND, BUSINESS_NOT_ACTIVE, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK, SAME_LOCATION, ORDER_NOT_CANCELLABLE, PO_NOT_RECEIVABLE, RECEIVED_EXCEEDS_ORDERED, PO_NOT_CANCELLABLE, INVALID_STATE_TRANSITION, IDEMPOTENCY_CONFLICT, REQUEST_TIMEOUT, RATE_LIMITED) */
                 code?: string;
                 message?: string;
                 details?: unknown;
