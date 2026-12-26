@@ -10,8 +10,8 @@ describe("Restock integration flow", () => {
     vi.unstubAllGlobals();
   });
 
-  it("allows Business Owner to approve a low-stock suggestion and create a purchase order", async () => {
-    const state = createFakeApiState();
+  it("allows Business Owner to approve a suggestion and create a DRAFT purchase order", async () => {
+    const state = createFakeApiState({ restockDaysOfHistory: 40 });
     state.suppliers.push({
       id: "sup-1",
       name: "Abyssinia Wholesale",
@@ -43,9 +43,8 @@ describe("Restock integration flow", () => {
     const user = userEvent.setup();
     renderWithProviders(<RestockPage role="BUSINESS_ADMIN" />);
 
-    expect(
-      await screen.findByText("Thermal Paper Roll"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Thermal Paper Roll")).toBeInTheDocument();
+    expect(screen.getByText(/forecast available/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^approve$/i }));
     await user.click(await screen.findByLabelText(/supplier/i));
@@ -53,19 +52,48 @@ describe("Restock integration flow", () => {
       await screen.findByRole("option", { name: /abyssinia wholesale/i }),
     );
     await user.click(
-      await screen.findByRole("button", { name: /create pending po/i }),
+      await screen.findByRole("button", { name: /create draft po/i }),
     );
 
     await waitFor(() => {
       expect(state.purchaseOrders).toHaveLength(1);
+      expect(state.purchaseOrders[0].status).toBe("DRAFT");
       expect(state.purchaseOrders[0].items[0]?.productName).toBe(
         "Thermal Paper Roll",
       );
     });
   });
 
-  it("allows Business Owner to dismiss a low-stock suggestion with a reason", async () => {
-    const state = createFakeApiState();
+  it("shows Insufficient history banner when less than 28 days of sales exist", async () => {
+    const state = createFakeApiState({ restockDaysOfHistory: 10 });
+    state.products.push({
+      id: "prod-new",
+      sku: "SKU-NEW-1",
+      name: "New Gadget",
+      categoryId: null,
+      categoryName: null,
+      unit: "Piece",
+      price: "500.00",
+      costPrice: "300.00",
+      reorderPoint: 10,
+      leadTimeDays: 3,
+      isActive: true,
+      imageUrl: null,
+    });
+    state.stockLevels.push({
+      productId: "prod-new",
+      locationId: "loc-main",
+      quantity: 1,
+    });
+    installFakeApi(state);
+
+    renderWithProviders(<RestockPage role="BUSINESS_ADMIN" />);
+    expect(await screen.findByText("Insufficient history")).toBeInTheDocument();
+    expect(screen.getAllByText(/10 of 28 days/i).length).toBeGreaterThan(0);
+  });
+
+  it("persists dismissal of a suggestion with a reason via API", async () => {
+    const state = createFakeApiState({ restockDaysOfHistory: 40 });
     state.products.push({
       id: "prod-low2",
       sku: "SKU-LOW-2",
@@ -101,6 +129,7 @@ describe("Restock integration flow", () => {
     await waitFor(() =>
       expect(screen.queryByText("Barcode Label")).not.toBeInTheDocument(),
     );
+    expect(state.restockDismissals).toContain("prod-low2");
     expect(state.purchaseOrders).toHaveLength(0);
   });
 });

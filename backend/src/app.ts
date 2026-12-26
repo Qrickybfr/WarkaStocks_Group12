@@ -18,6 +18,7 @@ import { ordersRouter } from './modules/orders/routes';
 import { categoriesRouter, productsRouter } from './modules/products/routes';
 import { purchaseOrdersRouter } from './modules/purchases/routes';
 import { reportsRouter } from './modules/reports/routes';
+import { restockRouter } from './modules/restock/routes';
 import { stockRouter } from './modules/stock/routes';
 import { suppliersRouter } from './modules/suppliers/routes';
 import { usersRouter } from './modules/users/routes';
@@ -83,6 +84,7 @@ export function createApp(): Express {
   app.use('/api/v1/purchase-orders', purchaseOrdersRouter);
   app.use('/api/v1/dashboard', dashboardRouter);
   app.use('/api/v1/reports', reportsRouter);
+  app.use('/api/v1/restock', restockRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

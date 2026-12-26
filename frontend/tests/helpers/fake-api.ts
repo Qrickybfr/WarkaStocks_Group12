@@ -143,6 +143,8 @@ export interface FakeApiState {
   suppliers: FakeApiSupplier[];
   orders: FakeApiOrder[];
   purchaseOrders: FakeApiPO[];
+  restockDismissals: string[];
+  restockDaysOfHistory: number;
   inventorySettings: {
     defaultReorderPoint: number;
     defaultUnit: string;
@@ -233,6 +235,8 @@ export function createFakeApiState(overrides?: Partial<FakeApiState>): FakeApiSt
     suppliers: [],
     orders: [],
     purchaseOrders: [],
+    restockDismissals: [],
+    restockDaysOfHistory: 40,
     inventorySettings: {
       defaultReorderPoint: 10,
       defaultUnit: "Pieces (Pcs)",
@@ -1025,6 +1029,108 @@ export function installFakeApi(state: FakeApiState) {
         },
         hasActivity: totalOrders > 0 || totalPurchases > 0 || totalUnits > 0,
       });
+    }
+
+    // Restock
+    if (pathname === "/restock/suggestions" && method === "GET") {
+      const insufficientHistory = state.restockDaysOfHistory < 28;
+      const items = state.products
+        .filter((p) => p.isActive && !state.restockDismissals.includes(p.id))
+        .map((p) => {
+          const onHand = state.locations.reduce((s, l) => s + getStock(p.id, l.id), 0);
+          const onOrder = state.purchaseOrders
+            .filter((po) => po.status === "ISSUED" || po.status === "PARTIALLY_RECEIVED")
+            .reduce(
+              (s, po) =>
+                s +
+                po.items
+                  .filter((it) => it.productId === p.id)
+                  .reduce((a, it) => a + Math.max(0, it.quantityOrdered - it.quantityReceived), 0),
+              0,
+            );
+          const leadTimeDays = p.leadTimeDays > 0 ? p.leadTimeDays : 7;
+          const reviewPeriodDays = 7;
+          const avgDailySales = insufficientHistory ? 0 : 2;
+          const suggestedQty = insufficientHistory
+            ? 0
+            : Math.max(0, Math.ceil(avgDailySales * (leadTimeDays + reviewPeriodDays) - onHand - onOrder));
+          return {
+            id: p.id,
+            productId: p.id,
+            sku: p.sku,
+            productName: p.name,
+            unit: p.unit,
+            costPrice: p.costPrice,
+            reorderPoint: p.reorderPoint,
+            onHand,
+            onOrder,
+            leadTimeDays,
+            reviewPeriodDays,
+            avgDailySales,
+            daysOfHistory: state.restockDaysOfHistory,
+            insufficientHistory,
+            suggestedQty,
+            reason: insufficientHistory
+              ? `Insufficient history (${state.restockDaysOfHistory} of 28 days recorded).`
+              : `Avg ${avgDailySales.toFixed(2)}/day (lead ${leadTimeDays}d + review ${reviewPeriodDays}d) minus ${onHand} on hand and ${onOrder} on order.`,
+            status: "OPEN",
+          };
+        })
+        .filter((i) => i.suggestedQty > 0 || i.onHand <= i.reorderPoint);
+      return json({
+        items,
+        reviewPeriodDays: 7,
+        daysOfHistory: state.restockDaysOfHistory,
+        insufficientHistory,
+        dismissedCount: state.restockDismissals.length,
+      });
+    }
+    const restockDismissMatch = /^\/restock\/suggestions\/([^/]+)\/dismiss$/.exec(pathname);
+    if (restockDismissMatch && method === "POST") {
+      const pid = restockDismissMatch[1];
+      if (!state.restockDismissals.includes(pid)) state.restockDismissals.push(pid);
+      return json({
+        id: nextId("rd"),
+        productId: pid,
+        reason: String(body.reason ?? ""),
+        dismissedAt: new Date().toISOString(),
+      });
+    }
+    const restockApproveMatch = /^\/restock\/suggestions\/([^/]+)\/approve$/.exec(pathname);
+    if (restockApproveMatch && method === "POST") {
+      const pid = restockApproveMatch[1];
+      const p = state.products.find((x) => x.id === pid);
+      const sup = state.suppliers.find((s) => s.id === body.supplierId);
+      if (!p || !sup) return apiErr(404, "NOT_FOUND", "Product or supplier not found");
+      const qty = Number(body.quantity ?? 1);
+      const num = `PO-${String(state.purchaseOrders.length + 1).padStart(4, "0")}`;
+      const total = (Number(p.costPrice) * qty).toFixed(2);
+      const po: FakeApiPO = {
+        id: nextId("po"),
+        poNumber: num,
+        poNo: num,
+        supplierId: sup.id,
+        supplierName: sup.name,
+        locationId: String(body.locationId ?? state.locations[0]?.id ?? "loc-main"),
+        status: "DRAFT",
+        expectedDate: null,
+        receivedAt: null,
+        total,
+        items: [
+          {
+            id: nextId("poi"),
+            productId: p.id,
+            productSku: p.sku,
+            productName: p.name,
+            quantityOrdered: qty,
+            quantityReceived: 0,
+            unitCost: p.costPrice,
+            lineTotal: total,
+          },
+        ],
+      };
+      state.purchaseOrders.push(po);
+      return json(po, 201);
     }
 
     // Admin

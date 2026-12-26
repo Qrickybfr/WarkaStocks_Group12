@@ -2,7 +2,8 @@ openapi: 3.0.3
 info:
   title: Warka Stocks API
   version: 1.0.0
-  description: Multi-tenant inventory and order management API for small businesses in Ethiopia.
+  description: Multi-tenant inventory and order management API for small businesses
+    in Ethiopia.
 servers:
 - url: /api/v1
 paths:
@@ -288,7 +289,8 @@ paths:
           description: Duplicate category name
   /products:
     get:
-      summary: List products with category name, total quantity, and per-location stock
+      summary: List products with category name, total quantity, and per-location
+        stock
       tags:
       - Products
       security:
@@ -860,7 +862,8 @@ paths:
           description: Duplicate email (DUPLICATE_EMAIL)
   /users/{id}:
     patch:
-      summary: Update user name and/or role (STOREKEEPER or SALES_REP, not self or owner)
+      summary: Update user name and/or role (STOREKEEPER or SALES_REP, not self or
+        owner)
       tags:
       - Users
       security:
@@ -945,7 +948,8 @@ paths:
         '200':
           description: Paginated locations
     post:
-      summary: Create a location and initialize zero stock levels for all products (owner only)
+      summary: Create a location and initialize zero stock levels for all products
+        (owner only)
       tags:
       - Locations
       security:
@@ -1039,7 +1043,8 @@ paths:
           description: VALIDATION_FAILED
   /auth/switch-role:
     post:
-      summary: Switch active role for the current session (re-issues ws_session and writes audit row)
+      summary: Switch active role for the current session (re-issues ws_session and
+        writes audit row)
       tags:
       - Auth
       security:
@@ -1090,7 +1095,8 @@ paths:
           description: Forbidden
   /admin/password-reset-requests/{id}/approve:
     post:
-      summary: Approve reset request and issue one-time temporary password (SUPER_ADMIN only)
+      summary: Approve reset request and issue one-time temporary password (SUPER_ADMIN
+        only)
       tags:
       - Admin
       security:
@@ -1118,7 +1124,8 @@ paths:
           description: INVALID_STATE_TRANSITION
   /admin/dashboard:
     get:
-      summary: Super Admin dashboard counts, priority applications, and registration trend
+      summary: Super Admin dashboard counts, priority applications, and registration
+        trend
       tags:
       - Admin
       security:
@@ -1327,7 +1334,8 @@ paths:
             application/json:
               schema: *id001
         '403':
-          description: Forbidden for other roles or SALES_REP creating in another branch
+          description: Forbidden for other roles or SALES_REP creating in another
+            branch
         '404':
           description: Location, customer, or product not found
         '409':
@@ -1337,7 +1345,8 @@ paths:
           content:
             application/json:
               schema: *id001
-      description: 'Requires an Idempotency-Key header. A SALES_REP with an assigned locationId
+      description: 'Requires an Idempotency-Key header. A SALES_REP with an assigned
+        locationId
 
         may only create orders in that branch (403 FORBIDDEN otherwise). A SALES_REP
 
@@ -1619,13 +1628,15 @@ paths:
           description: Forbidden
         '404':
           description: Supplier or product not found
-      description: 'locationId is required for multi-branch businesses and defaults to the single
+      description: 'locationId is required for multi-branch businesses and defaults
+        to the single
 
         active location in single-branch businesses.
 
         '
     get:
-      summary: List purchase orders (po:read — BUSINESS_ADMIN or STOREKEEPER scoped to branch)
+      summary: List purchase orders (po:read — BUSINESS_ADMIN or STOREKEEPER scoped
+        to branch)
       tags:
       - PurchaseOrders
       security:
@@ -1651,12 +1662,14 @@ paths:
           type: string
       responses:
         '200':
-          description: Paginated purchase orders with locationId, locationName, and items
+          description: Paginated purchase orders with locationId, locationName, and
+            items
         '403':
           description: Forbidden
   /purchase-orders/{id}:
     get:
-      summary: Get purchase order detail (po:read — STOREKEEPER gets 404 for other branches)
+      summary: Get purchase order detail (po:read — STOREKEEPER gets 404 for other
+        branches)
       tags:
       - PurchaseOrders
       security:
@@ -1693,7 +1706,8 @@ paths:
           description: Invalid status transition (INVALID_STATE_TRANSITION)
   /purchase-orders/{id}/issue:
     post:
-      summary: Issue DRAFT purchase order and set issuedAt (po:manage — BUSINESS_ADMIN only)
+      summary: Issue DRAFT purchase order and set issuedAt (po:manage — BUSINESS_ADMIN
+        only)
       tags:
       - PurchaseOrders
       security:
@@ -1713,7 +1727,8 @@ paths:
           description: Invalid status transition (INVALID_STATE_TRANSITION)
   /purchase-orders/{id}/receive:
     post:
-      summary: Receive items into PO destination branch (po:receive — STOREKEEPER gets 403 for other branches)
+      summary: Receive items into PO destination branch (po:receive — STOREKEEPER
+        gets 403 for other branches)
       tags:
       - PurchaseOrders
       security:
@@ -1758,7 +1773,8 @@ paths:
         '409':
           description: PO_NOT_RECEIVABLE or RECEIVED_EXCEEDS_ORDERED
         '403':
-          description: Forbidden for other roles or STOREKEEPER receiving another branch PO
+          description: Forbidden for other roles or STOREKEEPER receiving another
+            branch PO
         '504':
           description: Transaction timed out and rolled back (REQUEST_TIMEOUT)
           content:
@@ -1786,7 +1802,8 @@ paths:
           description: PO not cancellable (PO_NOT_CANCELLABLE)
   /dashboard/summary:
     get:
-      summary: Get dashboard summary (Owner gets OwnerDashboardSummary; Storekeeper gets StockOnlyDashboardSummary)
+      summary: Get dashboard summary (Owner gets OwnerDashboardSummary; Storekeeper
+        gets StockOnlyDashboardSummary)
       tags:
       - Dashboard
       security:
@@ -1941,10 +1958,13 @@ paths:
           description: Rate limited (RATE_LIMITED)
   /admin/chat/threads:
     get:
-      summary: List contact chat threads (SUPER_ADMIN only; ownerName/ownerEmail are unverified)
-      description: 'Lists public contact chat threads newest first. Note: ownerName and ownerEmail
+      summary: List contact chat threads (SUPER_ADMIN only; ownerName/ownerEmail are
+        unverified)
+      description: 'Lists public contact chat threads newest first. Note: ownerName
+        and ownerEmail
 
-        are unverified user-submitted values; password resets only happen through the
+        are unverified user-submitted values; password resets only happen through
+        the
 
         password reset queue, never because of a chat message.
 
@@ -1984,7 +2004,8 @@ paths:
           description: Not found
   /settings/inventory:
     get:
-      summary: Get per-business inventory, restock, and holiday settings (BUSINESS_ADMIN or STOREKEEPER)
+      summary: Get per-business inventory, restock, and holiday settings (BUSINESS_ADMIN
+        or STOREKEEPER)
       tags:
       - Business
       security:
@@ -1995,7 +2016,8 @@ paths:
         '403':
           description: Forbidden for SALES_REP or SUPER_ADMIN
     patch:
-      summary: Update per-business inventory, restock, and holiday settings (BUSINESS_ADMIN only, settings:manage)
+      summary: Update per-business inventory, restock, and holiday settings (BUSINESS_ADMIN
+        only, settings:manage)
       tags:
       - Business
       security:
@@ -2009,7 +2031,8 @@ paths:
           description: Forbidden for non-owner roles
   /reports/business:
     get:
-      summary: Business overview report with sales vs purchases series (reports:read — BUSINESS_ADMIN only)
+      summary: Business overview report with sales vs purchases series (reports:read
+        — BUSINESS_ADMIN only)
       tags:
       - Reports
       security:
@@ -2029,7 +2052,86 @@ paths:
           type: string
       responses:
         '200':
-          description: BusinessReportData ({ summary, daily, rows, total, hasActivity })
+          description: BusinessReportData ({ summary, daily, rows, total, hasActivity
+            })
+  /restock/suggestions:
+    get:
+      tags:
+      - Restock
+      summary: List calculated restock suggestions
+      responses:
+        '200':
+          description: Restock suggestions calculated from Q = max(0, avgDailySales
+            * (leadTime + reviewPeriod) - onHand - onOrder)
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /restock/suggestions/{productId}/dismiss:
+    post:
+      tags:
+      - Restock
+      summary: Dismiss a restock suggestion with a reason
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Dismissal saved
+        '403':
+          description: Forbidden
+        '404':
+          description: Product not found
+  /restock/suggestions/{productId}/approve:
+    post:
+      tags:
+      - Restock
+      summary: Approve a restock suggestion and create a DRAFT purchase order
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - supplierId
+              properties:
+                supplierId:
+                  type: string
+                locationId:
+                  type: string
+                quantity:
+                  type: integer
+                  minimum: 1
+      responses:
+        '201':
+          description: Draft purchase order created
+        '400':
+          description: Validation failed
+        '403':
+          description: Forbidden
+        '404':
+          description: Product or supplier not found
 components:
   securitySchemes:
     cookieAuth:
@@ -2103,9 +2205,11 @@ components:
           properties:
             code:
               type: string
-              description: Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, PASSWORD_CHANGE_REQUIRED, VALIDATION_FAILED,
-                NOT_FOUND, BUSINESS_NOT_ACTIVE, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK, SAME_LOCATION, ORDER_NOT_CANCELLABLE,
-                PO_NOT_RECEIVABLE, RECEIVED_EXCEEDS_ORDERED, PO_NOT_CANCELLABLE, INVALID_STATE_TRANSITION, IDEMPOTENCY_CONFLICT,
+              description: Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED,
+                FORBIDDEN, PASSWORD_CHANGE_REQUIRED, VALIDATION_FAILED, NOT_FOUND,
+                BUSINESS_NOT_ACTIVE, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK,
+                SAME_LOCATION, ORDER_NOT_CANCELLABLE, PO_NOT_RECEIVABLE, RECEIVED_EXCEEDS_ORDERED,
+                PO_NOT_CANCELLABLE, INVALID_STATE_TRANSITION, IDEMPOTENCY_CONFLICT,
                 REQUEST_TIMEOUT, RATE_LIMITED)
             message:
               type: string

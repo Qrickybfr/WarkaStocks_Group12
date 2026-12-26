@@ -15,6 +15,7 @@ export async function truncateAllTables(): Promise<void> {
   assertSafeTestDatabaseUrl(process.env.DATABASE_URL);
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      "RestockDismissal",
       "BusinessSetting",
       "ChatMessage",
       "ChatThread",
