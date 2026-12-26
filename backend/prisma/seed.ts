@@ -7,6 +7,10 @@ const DEV_PASSWORD = 'Password123!';
 
 async function clearDevDatabase(): Promise<void> {
   await prisma.$transaction([
+    prisma.businessSetting.deleteMany(),
+    prisma.chatMessage.deleteMany(),
+    prisma.chatThread.deleteMany(),
+    prisma.passwordResetRequest.deleteMany(),
     prisma.counter.deleteMany(),
     prisma.idempotencyKey.deleteMany(),
     prisma.auditLog.deleteMany(),
