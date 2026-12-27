@@ -66,7 +66,8 @@ Browser -> Vercel (Next.js frontend + proxy.ts + /api rewrite)
 - **Start Command:** `npx prisma migrate deploy && node dist/server.js`
 - **Health Check Path:** `/api/v1/health/ready`
 - **Required env vars:** `NODE_ENV`, `PORT`, `DATABASE_URL`, `JWT_SECRET`, `COOKIE_SECRET`, `PROXY_SECRET` (must match Vercel), `FRONTEND_ORIGIN`, `TRUST_PROXY` (start with `2` for Vercel -> Render)
-- **Optional env vars:** `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `PG_POOL_MAX`, `PG_IDLE_TIMEOUT_MS`, `PG_CONNECTION_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS`
+- **Optional env vars:** `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `PG_POOL_MAX`, `PG_IDLE_TIMEOUT_MS`, `PG_CONNECTION_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS`, `RESTOCK_NIGHTLY_ENABLED`, `RESTOCK_NIGHTLY_HOUR`
+- **Nightly restock forecast:** the API runs it in-process at `RESTOCK_NIGHTLY_HOUR` (Addis Ababa time, default 2) and catches up after downtime. If the service sleeps when idle, also schedule `node dist/scripts/restock-nightly.js` as a Render Cron Job; repeating a night is safe.
 - Bootstrap the first Super Admin from the Render shell (prompts interactively with hidden input):
   ```bash
   cd backend

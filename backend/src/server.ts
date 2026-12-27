@@ -1,11 +1,16 @@
 import { app } from './app';
 import { env } from './config/env';
+import { startRestockNightlyScheduler } from './jobs/restockNightly';
 import { pool, prisma } from './shared/db';
 import { logger } from './shared/http/logger';
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'Warka Stocks API listening');
 });
+
+const restockScheduler = env.RESTOCK_NIGHTLY_ENABLED
+  ? startRestockNightlyScheduler(env.RESTOCK_NIGHTLY_HOUR)
+  : null;
 
 let shuttingDown = false;
 
@@ -28,6 +33,7 @@ function shutdown(signal: string): void {
     }
 
     try {
+      await restockScheduler?.stop();
       await prisma.$disconnect();
       await pool.end();
       clearTimeout(forceTimer);

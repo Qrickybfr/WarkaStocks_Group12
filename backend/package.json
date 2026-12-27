@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "restock:nightly": "tsx src/scripts/restock-nightly.ts",
     "create-super-admin": "tsx src/scripts/create-super-admin.ts"
   },
   "keywords": [],

@@ -19,6 +19,11 @@ const envSchema = z
     PG_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
     PG_CONNECTION_TIMEOUT_MS: z.coerce.number().int().positive().default(5_000),
     PG_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+    RESTOCK_NIGHTLY_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    RESTOCK_NIGHTLY_HOUR: z.coerce.number().int().min(0).max(23).default(2),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

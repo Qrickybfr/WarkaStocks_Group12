@@ -23,7 +23,8 @@ export interface ExistingDraftPoDTO {
   poNo: string;
 }
 
-export interface RestockSuggestionDTO {
+/** The forecast for one product, with every figure behind the recommendation. */
+export interface RestockForecastDTO {
   id: string;
   productId: string;
   sku: string;
@@ -35,13 +36,39 @@ export interface RestockSuggestionDTO {
   onOrder: number;
   leadTimeDays: number;
   reviewPeriodDays: number;
+  /** First confirmed or completed sale of this product; null if never sold. */
+  firstSaleAt: string | null;
+  /** Units sold inside the averaging window. */
+  unitsSold: number;
+  /** Days averaged over: daysOfHistory, capped at 56. */
+  windowDays: number;
+  /** unitsSold / windowDays; 0 when insufficientHistory. */
   avgDailySales: number;
+  /** avgDailySales * (leadTimeDays + reviewPeriodDays). */
+  forecastDemand: number;
+  /** Days since firstSaleAt. */
   daysOfHistory: number;
   insufficientHistory: boolean;
   suggestedQty: number;
+  /** True when suggestedQty > 0 or stock is at or below the reorder point. */
+  needsAttention: boolean;
   reason: string;
-  status: 'OPEN';
   existingDraftPo: ExistingDraftPoDTO | null;
+}
+
+export interface RestockSuggestionDTO extends RestockForecastDTO {
+  status: 'OPEN';
+}
+
+export interface RestockRunDTO {
+  id: string;
+  trigger: 'NIGHTLY' | 'ON_DEMAND';
+  createdAt: string;
+  productsEvaluated: number;
+  recommendedCount: number;
+  insufficientHistoryCount: number;
+  /** Every active, non-dismissed product, including those flagged for short history. */
+  items: RestockForecastDTO[];
 }
 
 export interface RestockDismissalDTO {

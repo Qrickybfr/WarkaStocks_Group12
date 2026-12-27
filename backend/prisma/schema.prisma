@@ -68,6 +68,11 @@ enum PasswordResetStatus {
   EXPIRED
 }
 
+enum RestockRunTrigger {
+  NIGHTLY
+  ON_DEMAND
+}
+
 enum ChatSender {
   OWNER
   ADMIN
@@ -101,6 +106,7 @@ model Business {
   passwordResetRequests PasswordResetRequest[]
   settings              BusinessSetting?
   restockDismissals     RestockDismissal[]
+  restockRuns           RestockRun[]
 }
 
 model BusinessApplication {
@@ -158,6 +164,7 @@ model User {
   idempotencyKeys       IdempotencyKey[]
   passwordResetRequests PasswordResetRequest[]
   restockDismissals     RestockDismissal[]
+  restockRuns           RestockRun[]
 
   @@index([businessId])
   @@index([locationId])
@@ -509,4 +516,26 @@ model RestockDismissal {
 
   @@unique([businessId, productId])
   @@index([businessId])
+}
+
+/// Stored result of one restock forecast. `items` is a snapshot of the figures
+/// at run time, so it does not change when products or stock do.
+model RestockRun {
+  id                       String            @id @default(cuid())
+  businessId               String
+  trigger                  RestockRunTrigger
+  /// Addis Ababa date (YYYY-MM-DD) of a nightly run; null for on-demand runs.
+  nightlyDate              String?
+  productsEvaluated        Int
+  recommendedCount         Int
+  insufficientHistoryCount Int
+  items                    Json
+  createdBy                String?
+  createdAt                DateTime          @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, nightlyDate])
+  @@index([businessId, createdAt(sort: Desc)])
 }

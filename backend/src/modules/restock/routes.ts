@@ -8,6 +8,7 @@ import {
   dismissSuggestionSchema,
   productIdParamsSchema,
 } from './schema';
+import * as restockRuns from './runs';
 import * as restockService from './service';
 
 export const restockRouter = Router();
@@ -17,6 +18,24 @@ restockRouter.use(requireAuth);
 restockRouter.get('/suggestions', requirePermission('po:read'), async (req, res, next) => {
   try {
     const result = await restockService.getRestockSuggestions(tenantCtx(req));
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+restockRouter.post('/runs', requirePermission('po:manage'), async (req, res, next) => {
+  try {
+    const result = await restockRuns.runRestockOnDemand(tenantCtx(req));
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+restockRouter.get('/runs/latest', requirePermission('po:read'), async (req, res, next) => {
+  try {
+    const result = await restockRuns.getLatestRestockRun(tenantCtx(req));
     res.status(200).json(result);
   } catch (err) {
     next(err);

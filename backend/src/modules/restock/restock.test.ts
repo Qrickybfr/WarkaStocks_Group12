@@ -25,7 +25,7 @@ import {
   createTestUser,
   truncateAllTables,
 } from '../../../tests/helpers/factories';
-import { computeSuggestedQuantity } from './service';
+import { computeSuggestedQuantity } from './forecast';
 
 describe('restock module', () => {
   beforeEach(async () => {

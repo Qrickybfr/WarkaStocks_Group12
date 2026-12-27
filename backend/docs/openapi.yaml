@@ -2069,6 +2069,40 @@ paths:
           description: Unauthenticated
         '403':
           description: Forbidden
+  /restock/runs:
+    post:
+      tags:
+      - Restock
+      summary: Run the restock forecast now and store the result
+      responses:
+        '201':
+          description: Stored run covering every active, non-dismissed product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestockRun'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /restock/runs/latest:
+    get:
+      tags:
+      - Restock
+      summary: Get the most recent stored run (nightly or on-demand)
+      responses:
+        '200':
+          description: Most recent run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestockRun'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: No run recorded yet
   /restock/dismissals:
     get:
       tags:
@@ -2172,6 +2206,94 @@ components:
       in: cookie
       name: ws_session
   schemas:
+    RestockRun:
+      type: object
+      properties:
+        id:
+          type: string
+        trigger:
+          type: string
+          enum:
+          - NIGHTLY
+          - ON_DEMAND
+        createdAt:
+          type: string
+          format: date-time
+        productsEvaluated:
+          type: integer
+        recommendedCount:
+          type: integer
+        insufficientHistoryCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RestockForecast'
+    RestockForecast:
+      type: object
+      description: Forecast for one product with the figures behind it. suggestedQty
+        = max(0, ceil(avgDailySales * (leadTimeDays + reviewPeriodDays) - onHand - onOrder)).
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        sku:
+          type: string
+        productName:
+          type: string
+        unit:
+          type: string
+        costPrice:
+          type: string
+        reorderPoint:
+          type: integer
+        onHand:
+          type: integer
+        onOrder:
+          type: integer
+        leadTimeDays:
+          type: integer
+        reviewPeriodDays:
+          type: integer
+        firstSaleAt:
+          type: string
+          format: date-time
+          nullable: true
+        unitsSold:
+          type: integer
+          description: Units sold inside the averaging window
+        windowDays:
+          type: integer
+          description: Days averaged over (daysOfHistory, capped at 56)
+        avgDailySales:
+          type: number
+          description: unitsSold / windowDays, or 0 when insufficientHistory
+        forecastDemand:
+          type: number
+          description: avgDailySales * (leadTimeDays + reviewPeriodDays)
+        daysOfHistory:
+          type: integer
+          description: Days since this product's first confirmed or completed sale
+        insufficientHistory:
+          type: boolean
+          description: True when daysOfHistory is under 28; no quantity is recommended
+        suggestedQty:
+          type: integer
+        needsAttention:
+          type: boolean
+        reason:
+          type: string
+        existingDraftPo:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+            poNumber:
+              type: string
+            poNo:
+              type: string
     AuthUser:
       type: object
       properties:

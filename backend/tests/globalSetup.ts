@@ -21,6 +21,7 @@ export async function setup(): Promise<void> {
   try {
     await pool.query(`
       TRUNCATE TABLE
+        "RestockRun",
         "RestockDismissal",
         "BusinessSetting",
         "ChatMessage",
