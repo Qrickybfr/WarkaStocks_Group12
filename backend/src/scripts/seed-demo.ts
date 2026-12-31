@@ -211,11 +211,14 @@ async function seedDemoBusiness(
         businessId: business.id,
         orderNumber: `SO-DEMO-${String(orderSeq).padStart(4, '0')}`,
         customerId: chosenCustomer.id,
+        locationId: showroom.id,
         total: lineTotal,
         status: 'COMPLETED',
         createdBy: salesUserId,
         createdAt: orderDate,
         updatedAt: orderDate,
+        confirmedAt: orderDate,
+        completedAt: orderDate,
         items: {
           create: {
             businessId: business.id,

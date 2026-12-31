@@ -7,7 +7,7 @@ import { getRole } from "@/lib/session";
 
 export default async function Page() {
   const role = await getRole();
-  if (!role) redirect("/select-role");
+  if (!role) redirect("/login");
   if (!canAccess(role, "/customers")) redirect("/forbidden");
 
   const readOnly = role === "BUSINESS_ADMIN";

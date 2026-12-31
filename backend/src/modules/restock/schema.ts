@@ -31,7 +31,11 @@ export interface RestockForecastDTO {
   productName: string;
   unit: string;
   costPrice: string;
+  /** The point in force: typed on the product (MANUAL) or calculated (AUTO). */
   reorderPoint: number;
+  reorderMode: 'MANUAL' | 'AUTO';
+  /** Units held against uneven sales; part of the point in AUTO mode. */
+  safetyStock: number;
   onHand: number;
   onOrder: number;
   leadTimeDays: number;

@@ -74,7 +74,7 @@ export async function apiRequest<T>(
 
   let serializedBody: BodyInit | undefined;
   if (body !== undefined) {
-    if (body instanceof FormData || typeof body === "string") {
+    if (body instanceof FormData || body instanceof Blob || typeof body === "string") {
       serializedBody = body;
     } else {
       if (!headers.has("Content-Type")) {
@@ -111,9 +111,9 @@ export async function apiRequest<T>(
         unauthorizedHandler?.();
         if (
           typeof window !== "undefined" &&
-          window.location.pathname !== "/select-role"
+          window.location.pathname !== "/login"
         ) {
-          window.location.assign("/select-role");
+          window.location.assign("/login");
         }
       } else if (
         apiError.status === 403 &&

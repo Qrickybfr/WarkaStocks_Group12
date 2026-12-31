@@ -36,7 +36,7 @@ describe("Purchases integration flow", () => {
     await user.clear(qtyInput);
     await user.type(qtyInput, "15");
 
-    await user.click(screen.getByRole("button", { name: /save order/i }));
+    await user.click(screen.getByRole("button", { name: /issue order/i }));
 
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith("/purchases"),
@@ -81,7 +81,7 @@ describe("Purchases integration flow", () => {
       "PO #",
       "Supplier",
       "Expected",
-      "Ordered",
+      "Received / ordered",
       "Amount",
       "Status",
       "Actions",

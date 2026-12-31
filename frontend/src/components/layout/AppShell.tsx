@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { OfflineTransactionGuard } from "@/components/feedback/OfflineTransactionGuard";
+import { useIdleSignOut } from "@/lib/hooks/use-idle-sign-out";
+import { useSavePageOffline } from "@/lib/hooks/platform/use-save-page-offline";
 import type { BusinessStatus, Role } from "@/types/platform";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
@@ -28,6 +30,8 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  useIdleSignOut();
+  useSavePageOffline();
 
   return (
     <div className="min-h-screen bg-background">

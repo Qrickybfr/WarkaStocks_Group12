@@ -145,6 +145,15 @@ export const salesReportQuerySchema = reportQuerySchema.and(
   })
 );
 
+export const purchaseReportQuerySchema = reportQuerySchema.and(
+  z.object({
+    status: z
+      .enum(['DRAFT', 'ISSUED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'])
+      .optional(),
+    supplierId: z.string().trim().min(1).optional(),
+  })
+);
+
 export const businessReportQuerySchema = z.object({
   days: z.coerce
     .number()
@@ -159,4 +168,5 @@ export const businessReportQuerySchema = z.object({
 export type DateRangeQuery = z.infer<typeof dateRangeQuerySchema>;
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
 export type SalesReportQuery = z.infer<typeof salesReportQuerySchema>;
+export type PurchaseReportQuery = z.infer<typeof purchaseReportQuerySchema>;
 export type BusinessReportQuery = z.infer<typeof businessReportQuerySchema>;

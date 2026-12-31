@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Boxes,
-  CheckCircle2,
   ClipboardCheck,
   History,
   Mail,

@@ -8,6 +8,11 @@ const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'Warka Stocks API listening');
 });
 
+// Proxies reuse idle connections for up to a minute. With Node's 5 seconds, a
+// request sent on a connection that is just closing would be lost.
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+
 const restockScheduler = env.RESTOCK_NIGHTLY_ENABLED
   ? startRestockNightlyScheduler(env.RESTOCK_NIGHTLY_HOUR)
   : null;

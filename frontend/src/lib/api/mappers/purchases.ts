@@ -37,7 +37,9 @@ export interface BackendPurchaseOrderDTO {
   status: PurchaseOrderStatus;
   expectedDate?: string | null;
   expectedAt?: string | null;
+  issuedAt?: string | null;
   receivedAt?: string | null;
+  createdByName?: string | null;
   total?: string;
   items: BackendPurchaseOrderItemDTO[];
 }
@@ -95,7 +97,9 @@ export function mapPurchaseOrderDto(
     locationId: dto.locationId ?? "",
     status: dto.status,
     expectedAt: rawExpected ?? undefined,
+    issuedAt: dto.issuedAt ?? undefined,
     receivedAt: dto.receivedAt ?? undefined,
+    createdBy: dto.createdByName ?? undefined,
     total: dto.total !== undefined ? String(dto.total) : undefined,
     items: Array.isArray(dto.items)
       ? dto.items.map(mapPurchaseOrderItemDto)

@@ -12,8 +12,13 @@ export default async function Page({ params }: PageProps) {
   const { jobId } = await params;
 
   if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
-    redirect("/dashboard");
+    redirect("/forbidden");
   }
 
-  return <ReviewImportClient jobId={jobId} />;
+  return (
+    <ReviewImportClient
+      importId={jobId === "manual" ? null : jobId}
+      doneHref={role === "STOREKEEPER" ? "/stock" : "/products"}
+    />
+  );
 }

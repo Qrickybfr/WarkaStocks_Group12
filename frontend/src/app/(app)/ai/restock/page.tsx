@@ -8,7 +8,7 @@ export default async function Page() {
   const role = await getRole();
 
   if (!role) {
-    redirect("/select-role");
+    redirect("/login");
   }
 
   if (!canAccess(role, "/ai/restock")) {

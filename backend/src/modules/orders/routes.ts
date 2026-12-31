@@ -9,6 +9,7 @@ import {
   createOrderSchema,
   listOrdersQuerySchema,
   orderIdParamsSchema,
+  updateOrderSchema,
 } from './schema';
 import * as ordersService from './service';
 
@@ -34,7 +35,8 @@ ordersRouter.post(
       }
 
       const result = await runIdempotent(ctx, key, 'POST /api/v1/orders', (tx) =>
-        ordersService.createOrder(ctx, req.body, tx)
+        ordersService.createOrder(ctx, req.body, tx),
+        { requestBody: req.body }
       );
       res.status(201).json(result);
     } catch (err) {
@@ -67,6 +69,34 @@ ordersRouter.get(
   async (req, res, next) => {
     try {
       const result = await ordersService.getOrderById(tenantCtx(req), req.params.id);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+ordersRouter.patch(
+  '/:id',
+  requirePermission('orders:create'),
+  validate({ params: orderIdParamsSchema, body: updateOrderSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await ordersService.updateOrder(tenantCtx(req), req.params.id, req.body);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+ordersRouter.post(
+  '/:id/confirm',
+  requirePermission('orders:create'),
+  validate({ params: orderIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await ordersService.confirmOrder(tenantCtx(req), req.params.id);
       res.status(200).json(result);
     } catch (err) {
       next(err);

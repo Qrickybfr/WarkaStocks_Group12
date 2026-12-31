@@ -18,6 +18,13 @@ const dateTimeFormatter = new Intl.DateTimeFormat(FIXED_LOCALE, {
   hour12: false,
 });
 
+const dateKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ADDIS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 const quantityFormatter = new Intl.NumberFormat(FIXED_LOCALE);
 
 export function formatMoney(value: string | number | null | undefined): string {
@@ -97,3 +104,8 @@ export function formatQuantity(n: number | null | undefined): string {
   return quantityFormatter.format(n);
 }
 
+/** The Addis Ababa calendar day of a timestamp as YYYY-MM-DD, or "" if invalid. */
+export function addisDateKey(iso: string | null | undefined): string {
+  const date = new Date(iso ?? "");
+  return Number.isNaN(date.getTime()) ? "" : dateKeyFormatter.format(date);
+}

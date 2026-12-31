@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 
 export interface ExistingDraftPo {
@@ -18,6 +19,9 @@ export interface RestockSuggestionItem {
   unit: string;
   costPrice: string;
   reorderPoint: number;
+  /** AUTO when the business lets the system calculate its reorder points. */
+  reorderMode: "MANUAL" | "AUTO";
+  safetyStock: number;
   onHand: number;
   onOrder: number;
   leadTimeDays: number;
@@ -55,6 +59,7 @@ export interface RestockDismissalsResponse {
 }
 
 export const RESTOCK_QUERY_KEY = ["restock", "suggestions"] as const;
+export const RESTOCK_RUN_QUERY_KEY = ["restock", "latest-run"] as const;
 export const RESTOCK_DISMISSALS_QUERY_KEY = ["restock", "dismissals"] as const;
 
 export function useRestockSuggestions() {
@@ -62,6 +67,49 @@ export function useRestockSuggestions() {
     queryKey: RESTOCK_QUERY_KEY,
     queryFn: () =>
       apiClient.get<RestockSuggestionsResponse>("/restock/suggestions"),
+  });
+}
+
+export interface RestockRun {
+  id: string;
+  trigger: "NIGHTLY" | "ON_DEMAND";
+  createdAt: string;
+  productsEvaluated: number;
+  recommendedCount: number;
+  insufficientHistoryCount: number;
+}
+
+/** The latest saved run, or null before the first one. */
+export function useLatestRestockRun() {
+  return useQuery<RestockRun | null>({
+    queryKey: RESTOCK_RUN_QUERY_KEY,
+    queryFn: async () => {
+      try {
+        return await apiClient.get<RestockRun>("/restock/runs/latest", {
+          suppressErrorToast: true,
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }
+    },
+  });
+}
+
+export function useRunRestock() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiClient.post<RestockRun>("/restock/runs", undefined, {
+        suppressErrorToast: true,
+      }),
+    onSuccess: async (run) => {
+      queryClient.setQueryData(RESTOCK_RUN_QUERY_KEY, run);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: RESTOCK_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
+      ]);
+    },
   });
 }
 

@@ -18,6 +18,12 @@ import {
 import type { Customer, SalesOrder } from "@/types/commerce";
 import type { Product } from "@/types/inventory";
 
+const STEPS = [
+  { field: "confirmedAt", label: "Confirmed" },
+  { field: "completedAt", label: "Completed" },
+  { field: "cancelledAt", label: "Cancelled" },
+] as const;
+
 export interface OrderDetailViewProps {
   order?: SalesOrder | null;
   customer?: Customer | null;
@@ -28,6 +34,7 @@ export interface OrderDetailViewProps {
   loadError?: unknown;
   saving?: boolean;
   onRetry?: () => void;
+  onConfirmOrder?: () => Promise<void> | void;
   onMarkComplete?: () => Promise<void> | void;
   onCancelOrder?: () => Promise<void> | void;
 }
@@ -42,6 +49,7 @@ export function OrderDetailView({
   loadError = null,
   saving = false,
   onRetry,
+  onConfirmOrder,
   onMarkComplete,
   onCancelOrder,
 }: OrderDetailViewProps) {
@@ -92,14 +100,18 @@ export function OrderDetailView({
     );
   }
 
-  async function handleComplete() {
+  async function runAction(
+    action: (() => Promise<void> | void) | undefined,
+    message: string,
+  ) {
     if (actionLockRef.current || saving || submitting) return;
     actionLockRef.current = true;
     setActionError(null);
+    setStatusMessage(null);
     setSubmitting(true);
     try {
-      await onMarkComplete?.();
-      setStatusMessage("Order marked as completed.");
+      await action?.();
+      setStatusMessage(message);
     } catch (err) {
       setActionError(
         err instanceof Error && err.message
@@ -107,34 +119,20 @@ export function OrderDetailView({
           : getErrorMessage(err),
       );
     } finally {
-      actionLockRef.current = false;
-      setSubmitting(false);
-    }
-  }
-
-  async function handleCancel() {
-    if (actionLockRef.current || saving || submitting) return;
-    actionLockRef.current = true;
-    setActionError(null);
-    setSubmitting(true);
-    try {
-      await onCancelOrder?.();
       setConfirmCancelOpen(false);
-      setStatusMessage("Order cancelled and stock restored.");
-    } catch (err) {
-      setConfirmCancelOpen(false);
-      setActionError(
-        err instanceof Error && err.message
-          ? err.message
-          : getErrorMessage(err),
-      );
-    } finally {
       actionLockRef.current = false;
       setSubmitting(false);
     }
   }
 
   const isBusy = saving || submitting;
+  const contactLines = [
+    customer?.phone,
+    customer?.email,
+    customer?.address,
+  ].filter(Boolean);
+  const isPending = order.status === "PENDING";
+  const canConfirm = !readOnly && isPending;
   const canComplete = !readOnly && order.status === "CONFIRMED";
   const canCancel =
     !readOnly && (order.status === "PENDING" || order.status === "CONFIRMED");
@@ -168,9 +166,28 @@ export function OrderDetailView({
               )}
             </p>
 
+            {contactLines.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {contactLines.join(" · ")}
+              </p>
+            )}
+
             <p className="text-xs text-muted-foreground">
               Date: {formatDateTime(order.createdAt)}
             </p>
+            {order.soldBy && (
+              <p className="text-xs text-muted-foreground">
+                Sold by:{" "}
+                <span className="font-medium text-foreground">{order.soldBy}</span>
+              </p>
+            )}
+            {STEPS.map(({ field, label }) =>
+              order[field] ? (
+                <p key={field} className="text-xs text-muted-foreground">
+                  {label}: {formatDateTime(order[field])}
+                </p>
+              ) : null,
+            )}
             {branchName && (
               <p className="text-xs text-muted-foreground">
                 Branch: <span className="font-medium text-foreground">{branchName}</span>
@@ -178,7 +195,7 @@ export function OrderDetailView({
             )}
           </div>
 
-          {(canComplete || canCancel) && (
+          {(canConfirm || canComplete || canCancel) && (
             <div className="flex flex-wrap items-center gap-2">
               {canCancel && (
                 <Button
@@ -191,11 +208,35 @@ export function OrderDetailView({
                   Cancel order
                 </Button>
               )}
+              {canConfirm && (
+                <>
+                  <Link
+                    href={`/orders/${order.id}/edit`}
+                    className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-accent"
+                  >
+                    Edit order
+                  </Link>
+                  <Button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() =>
+                      void runAction(
+                        onConfirmOrder,
+                        "Order confirmed and stock taken.",
+                      )
+                    }
+                  >
+                    {isBusy ? "Saving..." : "Confirm order"}
+                  </Button>
+                </>
+              )}
               {canComplete && (
                 <Button
                   type="button"
                   disabled={isBusy}
-                  onClick={() => void handleComplete()}
+                  onClick={() =>
+                    void runAction(onMarkComplete, "Order marked as completed.")
+                  }
                 >
                   {isBusy ? "Saving..." : "Mark complete"}
                 </Button>
@@ -223,7 +264,9 @@ export function OrderDetailView({
             <tbody className="divide-y divide-border">
               {order.items.map((item) => {
                 const name =
-                  productNameById.get(item.productId) ?? item.productId;
+                  item.productName ??
+                  productNameById.get(item.productId) ??
+                  item.productId;
                 return (
                   <tr key={item.productId} className="hover:bg-muted/40">
                     <td className="px-5 py-3 font-medium">{name}</td>
@@ -253,7 +296,9 @@ export function OrderDetailView({
 
         <ul className="divide-y divide-border md:hidden">
           {order.items.map((item) => {
-            const name = productNameById.get(item.productId) ?? item.productId;
+            const name = item.productName ??
+                  productNameById.get(item.productId) ??
+                  item.productId;
             return (
               <li key={item.productId} className="space-y-1 p-4 text-xs">
                 <div className="flex items-center justify-between gap-2">
@@ -282,7 +327,11 @@ export function OrderDetailView({
         open={confirmCancelOpen}
         onOpenChange={setConfirmCancelOpen}
         title="Cancel this order?"
-        description={`Cancel ${order.orderNo} and restore its items back to stock?`}
+        description={
+          isPending
+            ? `Cancel ${order.orderNo}? No stock was taken for it.`
+            : `Cancel ${order.orderNo} and restore its items back to stock?`
+        }
       >
         <div className="mt-4 flex justify-end gap-2">
           <Button
@@ -297,7 +346,14 @@ export function OrderDetailView({
             type="button"
             variant="destructive"
             disabled={isBusy}
-            onClick={() => void handleCancel()}
+            onClick={() =>
+              void runAction(
+                onCancelOrder,
+                isPending
+                  ? "Order cancelled."
+                  : "Order cancelled and stock restored.",
+              )
+            }
           >
             {isBusy ? "Cancelling..." : "Cancel order"}
           </Button>

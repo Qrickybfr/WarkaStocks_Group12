@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, ImageIcon, LoaderCircle, PencilLine } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { ImportItem } from "@/types/inventory";
+import { getErrorMessage } from "@/lib/errors";
+import { useExtractImport } from "@/lib/hooks/inventory/use-import";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -14,21 +15,15 @@ export function PhotoImportClient() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState("");
-  const [fileName, setFileName] = useState("");
+  const [photo, setPhoto] = useState<File | null>(null);
   const [error, setError] = useState("");
-  const [isReading, setIsReading] = useState(false);
+  const extract = useExtractImport();
+  const isReading = extract.isPending;
 
-  function handlePhotoSelected() {
-    setError(
-      "AI photo extraction is not connected yet. Use Enter manually below to add stock rows.",
-    );
-  }
-
-  function openManualReview() {
-    const jobId = crypto.randomUUID();
-    sessionStorage.setItem(`warka-import-${jobId}`, JSON.stringify([]));
-    router.push(`/ai/import/${jobId}`);
-  }
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   function handleFile(file?: File) {
     setError("");
@@ -43,21 +38,19 @@ export function PhotoImportClient() {
       return;
     }
 
-    setFileName(file.name);
+    setPhoto(file);
     setPreviewUrl(URL.createObjectURL(file));
   }
 
-  function processPhoto() {
-    if (!previewUrl) {
-      setError("Choose or take a photo before continuing.");
-      return;
+  async function processPhoto() {
+    if (!photo) return;
+    setError("");
+    try {
+      const draft = await extract.mutateAsync(photo);
+      router.push(`/ai/import/${draft.id}`);
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
-
-    setIsReading(true);
-    window.setTimeout(() => {
-      setIsReading(false);
-      handlePhotoSelected();
-    }, 400);
   }
 
   return (
@@ -67,12 +60,11 @@ export function PhotoImportClient() {
           <h1 className="font-serif text-3xl font-bold tracking-tight text-foreground">
             Import stock from a photo
           </h1>
-          <span className="inline-flex items-center rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-semibold text-warning">
-            Coming soon
-          </span>
         </div>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          AI photo extraction is coming soon. You can still enter stock rows manually below.
+          Photograph a handwritten or printed stock list. You check every row
+          before anything is saved. The photo is sent to Google Gemini to be
+          read and is not kept by Warka Stocks.
         </p>
       </div>
 
@@ -80,7 +72,6 @@ export function PhotoImportClient() {
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        capture="environment"
         className="hidden"
         onChange={(event) => handleFile(event.target.files?.[0])}
       />
@@ -101,7 +92,7 @@ export function PhotoImportClient() {
                 className="mx-auto max-h-80 rounded-lg border border-border bg-card object-contain"
               />
               <p className="truncate text-center text-sm text-muted-foreground">
-                {fileName}
+                {photo?.name}
               </p>
             </div>
           ) : (
@@ -130,6 +121,7 @@ export function PhotoImportClient() {
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Button
               type="button"
+              disabled={isReading}
               onClick={() => inputRef.current?.click()}
               className="rounded-full px-6 font-semibold shadow-sm"
             >
@@ -142,14 +134,14 @@ export function PhotoImportClient() {
                 type="button"
                 variant="outline"
                 disabled={isReading}
-                onClick={processPhoto}
+                onClick={() => void processPhoto()}
                 className="rounded-full px-6 font-semibold"
               >
                 {isReading ? (
                   <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                 ) : null}
                 <span>
-                  {isReading ? "Reading your photo..." : "Continue to review"}
+                  {isReading ? "Reading your photo..." : "Read this photo"}
                 </span>
               </Button>
             )}
@@ -165,17 +157,17 @@ export function PhotoImportClient() {
 
         <div className="relative">
           <p className="font-serif text-lg font-bold text-foreground">
-            AI unavailable?
+            No photo?
           </p>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Enter the stock rows manually.
+            Type the stock rows yourself.
           </p>
         </div>
 
         <Button
           type="button"
           variant="outline"
-          onClick={openManualReview}
+          onClick={() => router.push("/ai/import/manual")}
           className="relative rounded-full border-primary/40 bg-card px-5 font-semibold text-primary hover:bg-secondary/70"
         >
           <PencilLine className="size-4" aria-hidden="true" />

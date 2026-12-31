@@ -24,7 +24,7 @@ export function LogoutButton({
     queryClient.clear();
     setConfirmOpen(false);
     onAfterClick?.();
-    router.push("/select-role");
+    router.push("/login");
     router.refresh();
   }
 

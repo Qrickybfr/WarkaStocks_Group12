@@ -7,6 +7,8 @@ import type {
   BusinessReportDailyPoint,
   BusinessReportResponse,
   OrderStatus,
+  PurchaseReportResponse,
+  PurchaseReportRow,
   SalesReportResponse,
   SalesReportRow,
   StockReportResponse,
@@ -17,6 +19,7 @@ import {
   REVENUE_STATUSES,
   buildDateRangeFilter,
   type BusinessReportQuery,
+  type PurchaseReportQuery,
   type SalesReportQuery,
 } from './schema';
 
@@ -30,6 +33,9 @@ export const SALES_CSV_HEADERS = [
   'itemCount',
   'total',
   'createdAt',
+  'customerPhone',
+  'branchName',
+  'soldBy',
 ] as const;
 
 export const STOCK_CSV_HEADERS = [
@@ -49,6 +55,13 @@ const STOCK_ORDER_BY = [
   { location: { name: 'asc' as const } },
   { locationId: 'asc' as const },
 ];
+
+const SALES_CSV_INCLUDE = {
+  customer: { select: { name: true, phone: true } },
+  location: { select: { name: true } },
+  creator: { select: { name: true } },
+  _count: { select: { items: true } },
+} as const;
 
 const SALES_ORDER_BY = [
   { createdAt: 'desc' as const },
@@ -135,7 +148,9 @@ interface RawSalesRow {
   status: OrderStatus;
   total: { toFixed(digits?: number): string };
   createdAt: Date;
-  customer: { name: string } | null;
+  customer: { name: string; phone: string } | null;
+  location: { name: string } | null;
+  creator: { name: string };
   _count: { items: number };
 }
 
@@ -161,7 +176,8 @@ interface RawStockRow {
 
 async function fetchProductTotals(
   businessId: string,
-  productIds: string[]
+  productIds: string[],
+  locationId?: string
 ): Promise<Map<string, number>> {
   const totals = new Map<string, number>();
   if (productIds.length === 0) {
@@ -173,6 +189,7 @@ async function fetchProductTotals(
     where: {
       businessId,
       productId: { in: productIds },
+      ...(locationId ? { locationId } : {}),
       ...(ACTIVE_PRODUCTS_ONLY ? { product: { active: true } } : {}),
     },
     _sum: { quantity: true },
@@ -225,10 +242,10 @@ export async function salesReport(
       ? Prisma.sql`AND so."createdAt" <= ${createdAtFilter.lte}`
       : Prisma.empty;
   const locCondition = locationId
-    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so."orderNumber" OR sm.reason = 'Order ' || so."orderNumber") AND sm."locationId" = ${locationId})`
+    ? Prisma.sql`AND so."locationId" = ${locationId}`
     : Prisma.empty;
 
-  const [summaryRows, dailyRows, topProductRows, orderRows] = await Promise.all([
+  const [summaryRows, dailyRows, topProductRows, orderRows, branchRows] = await Promise.all([
     prisma.$queryRaw<
       Array<{ totalSales: string; orderCount: number; averageOrder: string; unitsSold: number }>
     >`
@@ -248,7 +265,7 @@ export async function salesReport(
             AND so2.status::text = ANY(${statuses}::text[])
             ${createdAtFilter?.gte ? Prisma.sql`AND so2."createdAt" >= ${createdAtFilter.gte}` : Prisma.empty}
             ${createdAtFilter?.lt ? Prisma.sql`AND so2."createdAt" < ${createdAtFilter.lt}` : createdAtFilter?.lte ? Prisma.sql`AND so2."createdAt" <= ${createdAtFilter.lte}` : Prisma.empty}
-            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so2."orderNumber" OR sm.reason = 'Order ' || so2."orderNumber") AND sm."locationId" = ${locationId})` : Prisma.empty}
+            ${locationId ? Prisma.sql`AND so2."locationId" = ${locationId}` : Prisma.empty}
         ), 0)::int AS "unitsSold"
       FROM "SalesOrder" so
       WHERE so."businessId" = ${businessId}
@@ -259,7 +276,7 @@ export async function salesReport(
     `,
     prisma.$queryRaw<Array<{ date: string; total: string; orders: number }>>`
       SELECT
-        TO_CHAR(DATE_TRUNC('day', so."createdAt" AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-MM-DD') AS "date",
+        TO_CHAR(DATE_TRUNC('day', so."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-MM-DD') AS "date",
         COALESCE(SUM(so.total), 0)::numeric(20, 2)::text AS "total",
         COUNT(*)::int AS "orders"
       FROM "SalesOrder" so
@@ -297,6 +314,9 @@ export async function salesReport(
         orderId: string;
         orderNo: string;
         customerName: string;
+        customerPhone: string | null;
+        branchName: string | null;
+        soldBy: string;
         date: string;
         units: number;
         total: string;
@@ -306,20 +326,43 @@ export async function salesReport(
         so.id AS "orderId",
         so."orderNumber" AS "orderNo",
         COALESCE(c.name, 'Walk-in customer') AS "customerName",
-        TO_CHAR(so."createdAt" AT TIME ZONE 'Africa/Addis_Ababa', 'YYYY-MM-DD') AS "date",
+        c.phone AS "customerPhone",
+        l.name AS "branchName",
+        u.name AS "soldBy",
+        TO_CHAR(so."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Addis_Ababa', 'YYYY-MM-DD') AS "date",
         COALESCE(SUM(soi.quantity), 0)::int AS "units",
         so.total::numeric(20, 2)::text AS "total"
       FROM "SalesOrder" so
+      INNER JOIN "User" u ON u.id = so."createdBy"
       LEFT JOIN "Customer" c ON c.id = so."customerId"
+      LEFT JOIN "Location" l ON l.id = so."locationId"
       LEFT JOIN "SalesOrderItem" soi ON soi."salesOrderId" = so.id
       WHERE so."businessId" = ${businessId}
         AND ${statusCondition}
         ${fromCondition}
         ${toCondition}
         ${locCondition}
-      GROUP BY so.id, so."orderNumber", c.name, so."createdAt", so.total
+      GROUP BY so.id, so."orderNumber", c.name, c.phone, l.name, u.name, so."createdAt", so.total
       ORDER BY so."createdAt" DESC, so.id ASC
       LIMIT 100
+    `,
+    prisma.$queryRaw<
+      Array<{ locationId: string | null; branchName: string; orders: number; total: string }>
+    >`
+      SELECT
+        l.id AS "locationId",
+        COALESCE(l.name, 'No branch recorded') AS "branchName",
+        COUNT(*)::int AS "orders",
+        COALESCE(SUM(so.total), 0)::numeric(20, 2)::text AS "total"
+      FROM "SalesOrder" so
+      LEFT JOIN "Location" l ON l.id = so."locationId"
+      WHERE so."businessId" = ${businessId}
+        AND ${statusCondition}
+        ${fromCondition}
+        ${toCondition}
+        ${locCondition}
+      GROUP BY l.id, l.name
+      ORDER BY SUM(so.total) DESC, l.name ASC
     `,
   ]);
 
@@ -353,9 +396,18 @@ export async function salesReport(
       orderId: o.orderId,
       orderNo: o.orderNo,
       customerName: o.customerName,
+      customerPhone: o.customerPhone,
+      branchName: o.branchName,
+      soldBy: o.soldBy,
       date: o.date,
       units: Number(o.units),
       total: o.total,
+    })),
+    byBranch: branchRows.map((b) => ({
+      locationId: b.locationId,
+      branchName: b.branchName,
+      orders: Number(b.orders),
+      total: b.total,
     })),
   };
 }
@@ -499,30 +551,38 @@ export async function businessReport(
   const windowStart = new Date(`${startKey}T00:00:00+03:00`);
   const windowEnd = new Date(`${nextDayKey}T00:00:00+03:00`);
 
+  // Goods booked in during the window, valued at the purchase order's unit cost.
+  const receivedFrom = Prisma.sql`
+    FROM "StockMovement" sm
+    INNER JOIN "PurchaseOrder" po
+      ON po."businessId" = sm."businessId" AND sm.reason = 'PO ' || po."poNumber"
+    INNER JOIN "PurchaseOrderItem" poi
+      ON poi."purchaseOrderId" = po.id AND poi."productId" = sm."productId"
+    WHERE sm."businessId" = ${businessId}
+      AND sm.type = 'RECEIPT'
+      AND sm."createdAt" >= ${windowStart}
+      AND sm."createdAt" < ${windowEnd}
+      ${locationId ? Prisma.sql`AND sm."locationId" = ${locationId}` : Prisma.empty}
+  `;
+
   const [dailySalesRows, dailyPurchaseRows, branchRows, summaryStockRows] = await Promise.all([
     prisma.$queryRaw<Array<{ date: string; sales: string }>>`
       SELECT
-        TO_CHAR(DATE_TRUNC('day', so."createdAt" AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-MM-DD') AS "date",
+        TO_CHAR(DATE_TRUNC('day', so."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-MM-DD') AS "date",
         COALESCE(SUM(so.total), 0)::numeric(20, 2)::text AS "sales"
       FROM "SalesOrder" so
       WHERE so."businessId" = ${businessId}
         AND so.status = 'COMPLETED'
         AND so."createdAt" >= ${windowStart}
         AND so."createdAt" < ${windowEnd}
-        ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so."orderNumber" OR sm.reason = 'Order ' || so."orderNumber") AND sm."locationId" = ${locationId})` : Prisma.empty}
+        ${locationId ? Prisma.sql`AND so."locationId" = ${locationId}` : Prisma.empty}
       GROUP BY 1
     `,
     prisma.$queryRaw<Array<{ date: string; purchases: string }>>`
       SELECT
-        TO_CHAR(DATE_TRUNC('day', COALESCE(po."issuedAt", po."createdAt") AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-MM-DD') AS "date",
-        COALESCE(SUM(poi."quantityOrdered" * poi."unitCost"), 0)::numeric(20, 2)::text AS "purchases"
-      FROM "PurchaseOrder" po
-      INNER JOIN "PurchaseOrderItem" poi ON poi."purchaseOrderId" = po.id
-      WHERE po."businessId" = ${businessId}
-        AND po.status IN ('ISSUED', 'PARTIALLY_RECEIVED', 'RECEIVED')
-        AND COALESCE(po."issuedAt", po."createdAt") >= ${windowStart}
-        AND COALESCE(po."issuedAt", po."createdAt") < ${windowEnd}
-        ${locationId ? Prisma.sql`AND po."locationId" = ${locationId}` : Prisma.empty}
+        TO_CHAR(DATE_TRUNC('day', sm."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-MM-DD') AS "date",
+        COALESCE(SUM(sm.amount * poi."unitCost"), 0)::numeric(20, 2)::text AS "purchases"
+      ${receivedFrom}
       GROUP BY 1
     `,
     prisma.$queryRaw<
@@ -544,52 +604,24 @@ export async function businessReport(
           AND l.active = true
           ${locationId ? Prisma.sql`AND l.id = ${locationId}` : Prisma.empty}
       ),
-      order_locations AS (
-        SELECT DISTINCT ON (
-          CASE
-            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
-            ELSE sm.reason
-          END
-        )
-          CASE
-            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
-            ELSE sm.reason
-          END AS "orderNumber",
-          sm."locationId"
-        FROM "StockMovement" sm
-        WHERE sm."businessId" = ${businessId}
-          AND sm.type = 'SALE'
-        ORDER BY
-          CASE
-            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
-            ELSE sm.reason
-          END,
-          sm."createdAt" ASC
-      ),
       branch_sales AS (
         SELECT
-          ol."locationId",
+          so."locationId",
           COUNT(*)::int AS "orders",
           COALESCE(SUM(so.total), 0)::numeric(20, 2)::text AS "sales"
         FROM "SalesOrder" so
-        INNER JOIN order_locations ol ON ol."orderNumber" = so."orderNumber"
         WHERE so."businessId" = ${businessId}
           AND so.status = 'COMPLETED'
           AND so."createdAt" >= ${windowStart}
           AND so."createdAt" < ${windowEnd}
-        GROUP BY ol."locationId"
+        GROUP BY so."locationId"
       ),
       branch_purchases AS (
         SELECT
-          po."locationId",
-          COALESCE(SUM(poi."quantityOrdered" * poi."unitCost"), 0)::numeric(20, 2)::text AS "purchases"
-        FROM "PurchaseOrder" po
-        INNER JOIN "PurchaseOrderItem" poi ON poi."purchaseOrderId" = po.id
-        WHERE po."businessId" = ${businessId}
-          AND po.status IN ('ISSUED', 'PARTIALLY_RECEIVED', 'RECEIVED')
-          AND COALESCE(po."issuedAt", po."createdAt") >= ${windowStart}
-          AND COALESCE(po."issuedAt", po."createdAt") < ${windowEnd}
-        GROUP BY po."locationId"
+          sm."locationId",
+          COALESCE(SUM(sm.amount * poi."unitCost"), 0)::numeric(20, 2)::text AS "purchases"
+        ${receivedFrom}
+        GROUP BY sm."locationId"
       ),
       branch_stock AS (
         SELECT
@@ -644,7 +676,7 @@ export async function businessReport(
             AND so.status = 'COMPLETED'
             AND so."createdAt" >= ${windowStart}
             AND so."createdAt" < ${windowEnd}
-            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so."orderNumber" OR sm.reason = 'Order ' || so."orderNumber") AND sm."locationId" = ${locationId})` : Prisma.empty}
+            ${locationId ? Prisma.sql`AND so."locationId" = ${locationId}` : Prisma.empty}
         ) AS "orderCount",
         (
           SELECT COALESCE(SUM(so.total), 0)::numeric(20, 2)::text
@@ -653,17 +685,11 @@ export async function businessReport(
             AND so.status = 'COMPLETED'
             AND so."createdAt" >= ${windowStart}
             AND so."createdAt" < ${windowEnd}
-            ${locationId ? Prisma.sql`AND EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."businessId" = ${businessId} AND sm.type = 'SALE' AND (sm.reason = so."orderNumber" OR sm.reason = 'Order ' || so."orderNumber") AND sm."locationId" = ${locationId})` : Prisma.empty}
+            ${locationId ? Prisma.sql`AND so."locationId" = ${locationId}` : Prisma.empty}
         ) AS "totalSales",
         (
-          SELECT COALESCE(SUM(poi."quantityOrdered" * poi."unitCost"), 0)::numeric(20, 2)::text
-          FROM "PurchaseOrder" po
-          INNER JOIN "PurchaseOrderItem" poi ON poi."purchaseOrderId" = po.id
-          WHERE po."businessId" = ${businessId}
-            AND po.status IN ('ISSUED', 'PARTIALLY_RECEIVED', 'RECEIVED')
-            AND COALESCE(po."issuedAt", po."createdAt") >= ${windowStart}
-            AND COALESCE(po."issuedAt", po."createdAt") < ${windowEnd}
-            ${locationId ? Prisma.sql`AND po."locationId" = ${locationId}` : Prisma.empty}
+          SELECT COALESCE(SUM(sm.amount * poi."unitCost"), 0)::numeric(20, 2)::text
+          ${receivedFrom}
         ) AS "purchasesReceived"
     `,
   ]);
@@ -751,6 +777,7 @@ export async function* streamSalesCsv(
   query: SalesReportQuery
 ): AsyncGenerator<string> {
   const businessId = requireBusiness(ctx);
+  await assertLocationBelongs(businessId, query.locationId);
   const where = buildSalesWhere(businessId, query);
 
   let batch = (await prisma.salesOrder.findMany({
@@ -758,10 +785,7 @@ export async function* streamSalesCsv(
     orderBy: SALES_ORDER_BY,
     skip: 0,
     take: CSV_BATCH_SIZE,
-    include: {
-      customer: { select: { name: true } },
-      _count: { select: { items: true } },
-    },
+    include: SALES_CSV_INCLUDE,
   })) as unknown as RawSalesRow[];
 
   const headerChunk = UTF8_BOM + toCsvRow(SALES_CSV_HEADERS);
@@ -789,6 +813,9 @@ export async function* streamSalesCsv(
         item.itemCount,
         item.total,
         item.createdAt,
+        raw.customer?.phone ?? '',
+        raw.location?.name ?? '',
+        raw.creator.name,
       ]);
     }
     yield chunk;
@@ -803,17 +830,18 @@ export async function* streamSalesCsv(
       orderBy: SALES_ORDER_BY,
       skip,
       take: CSV_BATCH_SIZE,
-      include: {
-        customer: { select: { name: true } },
-        _count: { select: { items: true } },
-      },
+      include: SALES_CSV_INCLUDE,
     })) as unknown as RawSalesRow[];
   }
 }
 
-export async function* streamStockCsv(ctx: RequestContext): AsyncGenerator<string> {
+export async function* streamStockCsv(
+  ctx: RequestContext,
+  query: { locationId?: string } = {}
+): AsyncGenerator<string> {
   const businessId = requireBusiness(ctx);
-  const where = buildStockWhere(businessId);
+  await assertLocationBelongs(businessId, query.locationId);
+  const where = buildStockWhere(businessId, query.locationId);
 
   let batch = (await prisma.stockLevel.findMany({
     where,
@@ -839,7 +867,7 @@ export async function* streamStockCsv(ctx: RequestContext): AsyncGenerator<strin
     }
 
     const productIds = Array.from(new Set(batch.map((row) => row.productId)));
-    const productTotals = await fetchProductTotals(businessId, productIds);
+    const productTotals = await fetchProductTotals(businessId, productIds, query.locationId);
     const items = mapStockCsvRows(batch, productTotals);
 
     let chunk = isFirst ? headerChunk : '';
@@ -874,5 +902,225 @@ export async function* streamStockCsv(ctx: RequestContext): AsyncGenerator<strin
       skip,
       take: CSV_BATCH_SIZE,
     })) as unknown as RawStockRow[];
+  }
+}
+
+const PURCHASE_REPORT_ROW_LIMIT = 100;
+
+export const PURCHASE_CSV_HEADERS = [
+  'poNumber',
+  'status',
+  'supplierName',
+  'branchName',
+  'orderedAt',
+  'expectedDate',
+  'receivedAt',
+  'unitsOrdered',
+  'unitsReceived',
+  'orderedValue',
+  'receivedValue',
+] as const;
+
+const PURCHASE_REPORT_SELECT = {
+  id: true,
+  poNumber: true,
+  status: true,
+  locationId: true,
+  supplierId: true,
+  expectedDate: true,
+  issuedAt: true,
+  receivedAt: true,
+  createdAt: true,
+  supplier: { select: { name: true } },
+  location: { select: { name: true } },
+  items: { select: { quantityOrdered: true, quantityReceived: true, unitCost: true } },
+} as const;
+
+type PurchaseReportOrder = Prisma.PurchaseOrderGetPayload<{
+  select: typeof PURCHASE_REPORT_SELECT;
+}>;
+
+/** Drafts and cancelled orders were never placed, so they only show when asked for. */
+function buildPurchaseWhere(
+  businessId: string,
+  query: PurchaseReportQuery
+): Prisma.PurchaseOrderWhereInput {
+  const range = buildDateRangeFilter(query.from, query.to);
+  return {
+    businessId,
+    status: query.status ?? { in: ['ISSUED', 'PARTIALLY_RECEIVED', 'RECEIVED'] },
+    ...(query.locationId ? { locationId: query.locationId } : {}),
+    ...(query.supplierId ? { supplierId: query.supplierId } : {}),
+    ...(range ? { OR: [{ issuedAt: range }, { issuedAt: null, createdAt: range }] } : {}),
+  };
+}
+
+function isOverdue(po: PurchaseReportOrder, now: Date): boolean {
+  return (
+    (po.status === 'ISSUED' || po.status === 'PARTIALLY_RECEIVED') &&
+    po.expectedDate !== null &&
+    po.expectedDate < now
+  );
+}
+
+function purchaseFigures(po: PurchaseReportOrder) {
+  let orderedValue = new Prisma.Decimal(0);
+  let receivedValue = new Prisma.Decimal(0);
+  let unitsOrdered = 0;
+  let unitsReceived = 0;
+  for (const item of po.items) {
+    orderedValue = orderedValue.add(item.unitCost.mul(item.quantityOrdered));
+    receivedValue = receivedValue.add(item.unitCost.mul(item.quantityReceived));
+    unitsOrdered += item.quantityOrdered;
+    unitsReceived += item.quantityReceived;
+  }
+  return { orderedValue, receivedValue, unitsOrdered, unitsReceived };
+}
+
+function mapPurchaseRow(po: PurchaseReportOrder, now: Date): PurchaseReportRow {
+  const figures = purchaseFigures(po);
+  return {
+    purchaseOrderId: po.id,
+    poNumber: po.poNumber,
+    status: po.status,
+    supplierName: po.supplier.name,
+    branchName: po.location?.name ?? null,
+    orderedAt: (po.issuedAt ?? po.createdAt).toISOString(),
+    expectedDate: po.expectedDate?.toISOString() ?? null,
+    receivedAt: po.receivedAt?.toISOString() ?? null,
+    overdue: isOverdue(po, now),
+    unitsOrdered: figures.unitsOrdered,
+    unitsReceived: figures.unitsReceived,
+    orderedValue: figures.orderedValue.toFixed(2),
+    receivedValue: figures.receivedValue.toFixed(2),
+  };
+}
+
+async function* purchaseBatches(
+  where: Prisma.PurchaseOrderWhereInput
+): AsyncGenerator<PurchaseReportOrder[]> {
+  let cursor: string | undefined;
+  while (true) {
+    const batch: PurchaseReportOrder[] = await prisma.purchaseOrder.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: CSV_BATCH_SIZE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: PURCHASE_REPORT_SELECT,
+    });
+    if (batch.length > 0) yield batch;
+    if (batch.length < CSV_BATCH_SIZE) return;
+    cursor = batch[batch.length - 1].id;
+  }
+}
+
+export async function purchaseReport(
+  ctx: RequestContext,
+  query: PurchaseReportQuery
+): Promise<PurchaseReportResponse> {
+  const businessId = requireBusiness(ctx);
+  await assertLocationBelongs(businessId, query.locationId);
+
+  interface Group {
+    id: string | null;
+    name: string;
+    orders: number;
+    ordered: Prisma.Decimal;
+    received: Prisma.Decimal;
+  }
+  const now = new Date();
+  const bySupplier = new Map<string, Group>();
+  const byBranch = new Map<string, Group>();
+  const orders: PurchaseReportRow[] = [];
+  let orderedValue = new Prisma.Decimal(0);
+  let receivedValue = new Prisma.Decimal(0);
+  let orderCount = 0;
+  let overdueCount = 0;
+
+  const addTo = (
+    groups: Map<string, Group>,
+    id: string | null,
+    name: string,
+    figures: ReturnType<typeof purchaseFigures>
+  ) => {
+    const group = groups.get(id ?? '') ?? {
+      id,
+      name,
+      orders: 0,
+      ordered: new Prisma.Decimal(0),
+      received: new Prisma.Decimal(0),
+    };
+    group.orders += 1;
+    group.ordered = group.ordered.add(figures.orderedValue);
+    group.received = group.received.add(figures.receivedValue);
+    groups.set(id ?? '', group);
+  };
+
+  for await (const batch of purchaseBatches(buildPurchaseWhere(businessId, query))) {
+    for (const po of batch) {
+      const figures = purchaseFigures(po);
+      orderCount += 1;
+      orderedValue = orderedValue.add(figures.orderedValue);
+      receivedValue = receivedValue.add(figures.receivedValue);
+      if (isOverdue(po, now)) overdueCount += 1;
+      addTo(bySupplier, po.supplierId, po.supplier.name, figures);
+      addTo(byBranch, po.locationId, po.location?.name ?? 'No branch recorded', figures);
+      if (orders.length < PURCHASE_REPORT_ROW_LIMIT) orders.push(mapPurchaseRow(po, now));
+    }
+  }
+
+  const toRows = (groups: Map<string, Group>) =>
+    [...groups.values()]
+      .sort((a, b) => b.ordered.comparedTo(a.ordered) || a.name.localeCompare(b.name))
+      .map((group) => ({
+        id: group.id,
+        name: group.name,
+        orders: group.orders,
+        orderedValue: group.ordered.toFixed(2),
+        receivedValue: group.received.toFixed(2),
+      }));
+
+  return {
+    summary: {
+      orderCount,
+      orderedValue: orderedValue.toFixed(2),
+      receivedValue: receivedValue.toFixed(2),
+      outstandingValue: orderedValue.sub(receivedValue).toFixed(2),
+      overdueCount,
+    },
+    bySupplier: toRows(bySupplier),
+    byBranch: toRows(byBranch),
+    orders,
+  };
+}
+
+export async function* streamPurchaseCsv(
+  ctx: RequestContext,
+  query: PurchaseReportQuery
+): AsyncGenerator<string> {
+  const businessId = requireBusiness(ctx);
+  await assertLocationBelongs(businessId, query.locationId);
+  const now = new Date();
+
+  yield UTF8_BOM + toCsvRow(PURCHASE_CSV_HEADERS);
+  for await (const batch of purchaseBatches(buildPurchaseWhere(businessId, query))) {
+    let chunk = '';
+    for (const po of batch) {
+      const row = mapPurchaseRow(po, now);
+      chunk += toCsvRow([
+        row.poNumber,
+        row.status,
+        row.supplierName,
+        row.branchName ?? '',
+        row.orderedAt,
+        row.expectedDate ?? '',
+        row.receivedAt ?? '',
+        row.unitsOrdered,
+        row.unitsReceived,
+        row.orderedValue,
+        row.receivedValue,
+      ]);
+    }
+    yield chunk;
   }
 }

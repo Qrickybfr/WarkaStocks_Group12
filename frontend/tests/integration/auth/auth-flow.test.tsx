@@ -6,7 +6,7 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { RoleSelection } from "@/components/auth/RoleSelection";
 import { StepOwnerInfo } from "@/components/auth/StepOwnerInfo";
 import { createFakeApiState, installFakeApi } from "../../helpers/fake-api";
-import { mockRouter, setMockSearchParams } from "../../setup";
+import { mockRouter } from "../../setup";
 import { renderWithProviders } from "../../helpers/render";
 
 describe("Auth integration flow", () => {
@@ -15,15 +15,28 @@ describe("Auth integration flow", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders role cards and Business Owner register link on role selection", () => {
-    renderWithProviders(<RoleSelection />);
-    expect(screen.getByText("Warka Stocks")).toBeInTheDocument();
-    expect(screen.getByText("Business Owner")).toBeInTheDocument();
-    expect(screen.getByText("Storekeeper")).toBeInTheDocument();
-    expect(screen.getByText("Sales Representative")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /register your business/i }),
-    ).toHaveAttribute("href", "/register-business");
+  it("offers only the roles on the account and opens the chosen one", async () => {
+    const state = createFakeApiState();
+    state.session!.user = {
+      ...state.session!.user,
+      role: "STOREKEEPER",
+      roles: ["STOREKEEPER", "SALES_REP"],
+    };
+    state.session!.role = "STOREKEEPER";
+    installFakeApi(state);
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <RoleSelection roles={["STOREKEEPER", "SALES_REP"]} userName="Beka" />,
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    await user.click(
+      screen.getByRole("button", { name: /sales representative/i }),
+    );
+    await waitFor(() =>
+      expect(mockRouter.push).toHaveBeenCalledWith("/orders/new"),
+    );
+    expect(state.session?.role).toBe("SALES_REP");
   });
 
   it("keeps a newly registered owner on under-review until Super Admin approves", async () => {
@@ -60,7 +73,6 @@ describe("Auth integration flow", () => {
     installFakeApi(state);
 
     const user = userEvent.setup();
-    setMockSearchParams({ role: "BUSINESS_ADMIN" });
     renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "lensa@midamobile.et");
     await user.type(screen.getByLabelText(/^password/i), "Password123!");
@@ -80,7 +92,7 @@ describe("Auth integration flow", () => {
     );
   });
 
-  it("allows staff to sign in only through their own role card, and rejects owner on staff cards", async () => {
+  it("signs every kind of account in from the same form", async () => {
     const state = createFakeApiState({ session: null });
     state.users.push({
       id: "u-dawit",
@@ -96,43 +108,37 @@ describe("Auth integration flow", () => {
       createdAt: "2026-12-01T00:00:00.000Z",
     });
     installFakeApi(state);
-
     const user = userEvent.setup();
 
-    setMockSearchParams({ role: "SALES_REP" });
+    for (const [email, home] of [
+      ["dawit@warka.test", "/stock"],
+      ["owner@warka.test", "/dashboard"],
+    ]) {
+      mockRouter.push.mockClear();
+      const { unmount } = renderWithProviders(<LoginForm />);
+      await user.type(screen.getByLabelText(/email address/i), email);
+      await user.type(screen.getByLabelText(/^password/i), "Password123!");
+      await user.click(screen.getByRole("button", { name: /sign in/i }));
+      await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith(home));
+      unmount();
+    }
+  });
+
+  it("remembers the email only when asked", async () => {
+    installFakeApi(createFakeApiState({ session: null }));
+    const user = userEvent.setup();
     const { unmount } = renderWithProviders(<LoginForm />);
-    await user.type(screen.getByLabelText(/email address/i), "dawit@warka.test");
-    await user.type(screen.getByLabelText(/^password/i), "Password123!");
-    await user.click(screen.getByRole("button", { name: /sign in/i }));
-
-    expect(await screen.findByText(/role mismatch/i)).toBeInTheDocument();
-    unmount();
-
-    setMockSearchParams({ role: "STOREKEEPER" });
-    const { unmount: unmount2 } = renderWithProviders(<LoginForm />);
-    await user.type(screen.getByLabelText(/email address/i), "dawit@warka.test");
-    await user.type(screen.getByLabelText(/^password/i), "Password123!");
-    await user.click(screen.getByRole("button", { name: /sign in/i }));
-    await waitFor(() =>
-      expect(mockRouter.push).toHaveBeenCalledWith("/stock"),
-    );
-    unmount2();
-
-    state.session = null;
-    mockRouter.push.mockClear();
-    setMockSearchParams({ role: "SALES_REP" });
-    renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "owner@warka.test");
     await user.type(screen.getByLabelText(/^password/i), "Password123!");
+    await user.click(screen.getByLabelText(/remember my email/i));
     await user.click(screen.getByRole("button", { name: /sign in/i }));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
+    unmount();
 
-    expect(
-      await screen.findByText(
-        /this is a business owner account\. sign in with the business owner card, then use work as to open the storekeeper or sales pages\./i,
-      ),
-    ).toBeInTheDocument();
-    expect(mockRouter.push).not.toHaveBeenCalled();
-    expect(state.session).toBeNull();
+    renderWithProviders(<LoginForm />);
+    expect(screen.getByLabelText(/email address/i)).toHaveValue("owner@warka.test");
+    expect(screen.getByLabelText(/^password/i)).toHaveValue("");
+    window.localStorage.clear();
   });
 
   it("redirects suspended business owner to suspended notice", async () => {
@@ -169,7 +175,6 @@ describe("Auth integration flow", () => {
     installFakeApi(state);
 
     const user = userEvent.setup();
-    setMockSearchParams({ role: "BUSINESS_ADMIN" });
     renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "sara@suspended.et");
     await user.type(screen.getByLabelText(/^password/i), "Password123!");

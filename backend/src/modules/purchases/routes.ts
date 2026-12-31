@@ -116,7 +116,8 @@ purchaseOrdersRouter.post(
         ctx,
         key,
         `POST /api/v1/purchase-orders/${req.params.id}/receive`,
-        (tx) => purchasesService.receivePurchaseOrder(ctx, req.params.id, req.body, tx)
+        (tx) => purchasesService.receivePurchaseOrder(ctx, req.params.id, req.body, tx),
+        { requestBody: req.body }
       );
       res.status(200).json(result);
     } catch (err) {

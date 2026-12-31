@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ApiStatusBannerAndToasts } from "@/components/feedback/ApiStatusBannerAndToasts";
+import { OnlineStatusProvider } from "@/components/feedback/OnlineStatusProvider";
 import { registerUnauthorizedHandler } from "@/lib/api/client";
 import { writeStoredBranch } from "@/lib/session-storage";
 
@@ -14,6 +15,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
           queries: {
             staleTime: 30_000,
             retry: 1,
+            // Ask even without a connection: the service worker answers with
+            // the last loaded data.
+            networkMode: "offlineFirst",
+          },
+          mutations: {
+            // Fail at once offline instead of sending the change later.
+            networkMode: "always",
           },
         },
       }),
@@ -31,7 +39,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={client}>
-      {children}
+      <OnlineStatusProvider>{children}</OnlineStatusProvider>
       <ApiStatusBannerAndToasts />
     </QueryClientProvider>
   );

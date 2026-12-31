@@ -7,6 +7,7 @@ import { OrderDetailView } from "@/components/orders/OrderDetailView";
 import { useCustomers } from "@/lib/hooks/commerce/use-customers";
 import {
   useCancelOrder,
+  useConfirmOrder,
   useMarkOrderComplete,
   useOrders,
 } from "@/lib/hooks/commerce/use-orders";
@@ -26,15 +27,20 @@ export function OrderDetailContainer({
   const { branches, mode } = useBranches();
   const markComplete = useMarkOrderComplete();
   const cancelOrder = useCancelOrder();
+  const confirmOrder = useConfirmOrder();
 
   const orders = ordersQuery.data ?? [];
   const order =
     orders.find((o) => o.id === orderId || o.orderNo === orderId) ?? null;
   const customer = order?.customerId
-    ? (customersQuery.data ?? []).find((c) => c.id === order.customerId) ?? null
+    ? (customersQuery.data ?? []).find((c) => c.id === order.customerId) ??
+      order.customer ??
+      null
     : null;
   const branchName = order
-    ? (branches.find((b) => b.id === order.locationId)?.name ?? null)
+    ? (order.branchName ??
+      branches.find((b) => b.id === order.locationId)?.name ??
+      null)
     : null;
 
   const isLoading =
@@ -67,11 +73,19 @@ export function OrderDetailContainer({
         readOnly={readOnly}
         isLoading={isLoading}
         loadError={loadError}
-        saving={markComplete.isPending || cancelOrder.isPending}
+        saving={
+          markComplete.isPending ||
+          cancelOrder.isPending ||
+          confirmOrder.isPending
+        }
         onRetry={() => {
           void ordersQuery.refetch();
           void customersQuery.refetch();
           void productsQuery.retry();
+        }}
+        onConfirmOrder={async () => {
+          if (!order) return;
+          await confirmOrder.mutateAsync(order.id);
         }}
         onMarkComplete={async () => {
           if (!order) return;

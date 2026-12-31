@@ -65,6 +65,7 @@ describe("permissions and ROLE_HOME", () => {
       "Customers",
       "Orders",
       "Purchasing",
+      "Import Stock",
       "Restock",
       "Reports",
       "Settings",
@@ -79,7 +80,7 @@ describe("permissions and ROLE_HOME", () => {
       "Stock",
       "Transfer",
       "Purchasing",
-      "Import from Photo",
+      "Import Stock",
       "Stock Report",
     ]);
     expect(
@@ -110,12 +111,12 @@ describe("proxy middleware", () => {
     expect(res.headers.get("location")).toBeNull();
   });
 
-  it("redirects signed-out users on protected paths to /select-role", () => {
+  it("redirects signed-out users on protected paths to /login", () => {
     const req = new NextRequest("http://localhost:3000/dashboard");
     const res = proxy(req);
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe(
-      "http://localhost:3000/select-role",
+      "http://localhost:3000/login",
     );
   });
 

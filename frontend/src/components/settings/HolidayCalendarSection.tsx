@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 function formatHolidayDate(dateStr: string) {
   const parsed = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return dateStr;
-  return parsed.toLocaleDateString("en-US", {
+  return parsed.toLocaleDateString("en-GB", {
     month: "short",
     day: "2-digit",
     year: "numeric",

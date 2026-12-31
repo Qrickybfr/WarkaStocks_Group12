@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   Area,
@@ -24,6 +25,7 @@ import {
 import { DataTable, type Column } from "@/components/tables/DataTable";
 import { getErrorMessage } from "@/lib/errors";
 import { formatDate, formatMoney, formatQuantity } from "@/lib/formatters";
+import type { Location } from "@/types/platform";
 
 export interface SalesReportDailyRow {
   date: string;
@@ -43,6 +45,9 @@ export interface SalesReportOrderRow {
   orderId: string;
   orderNo: string;
   customerName: string;
+  customerPhone?: string | null;
+  branchName?: string | null;
+  soldBy?: string;
   date: string;
   units: number;
   total: string;
@@ -58,16 +63,29 @@ export interface SalesReportData {
   daily: SalesReportDailyRow[];
   topProducts: SalesReportTopProduct[];
   orders?: SalesReportOrderRow[];
+  byBranch?: SalesReportBranchRow[];
+}
+
+export interface SalesReportBranchRow {
+  locationId: string | null;
+  branchName: string;
+  orders: number;
+  total: string;
 }
 
 export interface SalesReportProps {
   data?: SalesReportData | null;
   isMultiBranch?: boolean;
-  branchName?: string | null;
+  locations?: Location[];
+  defaultLocationId?: string;
   isLoading?: boolean;
   loadError?: unknown;
   onRetry?: () => void;
-  onFiltersChange?: (filters: { from: string; to: string }) => void;
+  onFiltersChange?: (filters: {
+    from?: string;
+    to?: string;
+    locationId?: string;
+  }) => void;
 }
 
 const emptySubscribe = () => () => {};
@@ -83,7 +101,8 @@ function useIsClient() {
 export function SalesReport({
   data = null,
   isMultiBranch = false,
-  branchName = null,
+  locations = [],
+  defaultLocationId = "",
   isLoading = false,
   loadError = null,
   onRetry,
@@ -93,6 +112,12 @@ export function SalesReport({
   const [dateRange, setDateRange] = useState<ReportDateRange>(() =>
     getPresetRange("30d"),
   );
+
+  const [locationOverride, setLocationOverride] = useState<string | null>(null);
+  const locationId = isMultiBranch ? (locationOverride ?? defaultLocationId) : "";
+  const branchName = locationId
+    ? locations.find((l) => l.id === locationId)?.name
+    : "All branches";
 
   const chartData = useMemo(
     () =>
@@ -152,6 +177,7 @@ export function SalesReport({
     const params = new URLSearchParams();
     if (dateRange.from) params.set("from", dateRange.from);
     if (dateRange.to) params.set("to", dateRange.to);
+    if (locationId) params.set("locationId", locationId);
     await downloadBackendCsv(
       `/reports/sales.csv?${params.toString()}`,
       `sales-report-${dateRange.from}-to-${dateRange.to}.csv`,
@@ -162,6 +188,62 @@ export function SalesReport({
     // Server-generated PDF can replace browser print later.
     window.print();
   }
+
+  const branchColumns: Column<SalesReportBranchRow>[] = [
+    {
+      key: "branchName",
+      header: "Branch",
+      render: (row) => <span className="font-medium">{row.branchName}</span>,
+    },
+    { key: "orders", header: "Orders", render: (row) => formatQuantity(row.orders) },
+    {
+      key: "total",
+      header: "Sales",
+      render: (row) => (
+        <span className="font-semibold">{formatMoney(row.total)}</span>
+      ),
+    },
+  ];
+
+  const orderColumns: Column<SalesReportOrderRow>[] = [
+    {
+      key: "orderNo",
+      header: "Order",
+      render: (row) => (
+        <Link
+          href={`/orders/${row.orderId}`}
+          className="font-medium text-primary hover:underline"
+        >
+          {row.orderNo}
+        </Link>
+      ),
+    },
+    { key: "date", header: "Date", render: (row) => formatDate(row.date) },
+    { key: "customerName", header: "Customer" },
+    {
+      key: "customerPhone",
+      header: "Phone",
+      render: (row) => row.customerPhone ?? "—",
+    },
+    ...(isMultiBranch
+      ? [
+          {
+            key: "branchName" as const,
+            header: "Branch",
+            render: (row: SalesReportOrderRow) => row.branchName ?? "—",
+          },
+        ]
+      : []),
+    { key: "soldBy", header: "Sold by", render: (row) => row.soldBy ?? "—" },
+    { key: "units", header: "Units", render: (row) => formatQuantity(row.units) },
+    {
+      key: "total",
+      header: "Total",
+      render: (row) => (
+        <span className="font-semibold">{formatMoney(row.total)}</span>
+      ),
+    },
+  ];
 
   const productColumns: Column<(typeof rankedProducts)[number]>[] = [
     {
@@ -223,6 +305,13 @@ export function SalesReport({
 
       <ReportToolbar
         showDateRange
+        showLocationFilter={isMultiBranch}
+        locations={locations}
+        locationId={locationId}
+        onLocationChange={(next) => {
+          setLocationOverride(next);
+          onFiltersChange?.({ locationId: next });
+        }}
         dateRange={dateRange}
         onDateRangeChange={handleDateRangeChange}
         isLoading={isLoading}
@@ -401,6 +490,19 @@ export function SalesReport({
             )}
           </section>
 
+          {isMultiBranch && !locationId && (data.byBranch?.length ?? 0) > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-foreground">
+                Sales by branch
+              </h2>
+              <DataTable
+                columns={branchColumns}
+                data={data.byBranch ?? []}
+                getRowId={(row) => row.locationId ?? row.branchName}
+              />
+            </section>
+          )}
+
           <section className="space-y-3">
             <h2 className="text-sm font-semibold text-foreground">
               Top products
@@ -441,6 +543,17 @@ export function SalesReport({
               ))}
             </ul>
           </section>
+
+          {data.orders && data.orders.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-foreground">Orders</h2>
+              <DataTable
+                columns={orderColumns}
+                data={data.orders}
+                getRowId={(row) => row.orderId}
+              />
+            </section>
+          )}
           </div>
 
           <div className="hidden space-y-5 text-sm print:block">
@@ -545,6 +658,9 @@ export function SalesReport({
                       <th className="py-2 pr-3 font-semibold">Order #</th>
                       <th className="py-2 pr-3 font-semibold">Date</th>
                       <th className="py-2 pr-3 font-semibold">Buyer / Customer</th>
+                      <th className="py-2 pr-3 font-semibold">Phone</th>
+                      <th className="py-2 pr-3 font-semibold">Branch</th>
+                      <th className="py-2 pr-3 font-semibold">Sold by</th>
                       <th className="py-2 pr-3 text-right font-semibold">Units</th>
                       <th className="py-2 text-right font-semibold">Total</th>
                     </tr>
@@ -561,6 +677,9 @@ export function SalesReport({
                         <td className="py-2 pr-3 font-medium">
                           {order.customerName}
                         </td>
+                        <td className="py-2 pr-3">{order.customerPhone ?? "—"}</td>
+                        <td className="py-2 pr-3">{order.branchName ?? "—"}</td>
+                        <td className="py-2 pr-3">{order.soldBy ?? "—"}</td>
                         <td className="py-2 pr-3 text-right tabular-nums">
                           {formatQuantity(order.units)}
                         </td>

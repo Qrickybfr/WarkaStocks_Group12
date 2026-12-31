@@ -133,7 +133,9 @@ export interface PurchaseOrderDTO {
   status: POStatus;
   expectedDate: string | null;
   expectedAt: string | null;
+  issuedAt: string | null;
   receivedAt: string | null;
+  createdByName: string | null;
   total: string;
   createdAt: string;
   updatedAt: string;

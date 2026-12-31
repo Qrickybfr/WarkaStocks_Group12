@@ -7,12 +7,12 @@ import {
   Building2,
   LogOut,
   Menu,
-  Search,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { logoutSession, switchActiveRole } from "@/components/auth/auth-api";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { Select } from "@/components/ui/select";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
 import { ROLE_HOME, ROLE_LABEL } from "@/lib/permissions";
@@ -54,7 +54,7 @@ export function Header({
     setAccountMenuOpen(false);
     await logoutSession();
     queryClient.clear();
-    router.push("/select-role");
+    router.push("/login");
     router.refresh();
   }
 
@@ -108,18 +108,6 @@ export function Header({
             <span className="hidden sm:inline">Back to Business Owner</span>
             <span className="sm:hidden">Owner</span>
           </button>
-        </div>
-      )}
-
-      {!isWorkingAsStaff && (
-        <div className="relative hidden min-w-0 max-w-sm flex-1 sm:block">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            placeholder="Search..."
-            aria-label="Search"
-            className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          />
         </div>
       )}
 
@@ -183,14 +171,8 @@ export function Header({
           >
             <Bell className="size-5" />
           </Link>
-        ) : (
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent sm:size-11"
-          >
-            <Bell className="size-5" />
-          </button>
+        ) : role === "SALES_REP" ? null : (
+          <NotificationBell />
         )}
 
         <div className="relative">

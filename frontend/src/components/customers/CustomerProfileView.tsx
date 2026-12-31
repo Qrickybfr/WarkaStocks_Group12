@@ -56,7 +56,12 @@ export function CustomerProfileView({
   }, [orders]);
 
   const totalSpent = useMemo(
-    () => sum(sortedOrders.map((order) => order.total)),
+    () =>
+      sum(
+        sortedOrders
+          .filter((o) => o.status === "CONFIRMED" || o.status === "COMPLETED")
+          .map((order) => order.total),
+      ),
     [sortedOrders],
   );
 
@@ -169,6 +174,24 @@ export function CustomerProfileView({
                   {customer.address || "-"}
                 </dd>
               </div>
+
+              {customer.notes && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-muted-foreground">Notes</dt>
+                  <dd className="mt-0.5 font-medium text-foreground">
+                    {customer.notes}
+                  </dd>
+                </div>
+              )}
+
+              {customer.capturedBy && (
+                <div>
+                  <dt className="text-xs text-muted-foreground">Recorded by</dt>
+                  <dd className="mt-0.5 font-medium text-foreground">
+                    {customer.capturedBy}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
 

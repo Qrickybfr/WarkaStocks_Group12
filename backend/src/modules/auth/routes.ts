@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  ACTIVITY_COOKIE_NAME,
   SESSION_COOKIE_NAME,
   createRequireAuth,
   getSessionCookieOptions,
@@ -35,6 +36,7 @@ authRouter.post('/login', validate({ body: loginSchema }), async (req, res, next
 
 authRouter.post('/logout', (_req, res) => {
   res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+  res.clearCookie(ACTIVITY_COOKIE_NAME, { path: '/' });
   res.status(200).json({ ok: true });
 });
 

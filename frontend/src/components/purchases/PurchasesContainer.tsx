@@ -10,6 +10,9 @@ import {
   useReceivePurchaseOrder,
   useSuppliers,
 } from "@/lib/hooks/commerce/use-purchases";
+import { downloadBackendCsv } from "@/components/reports/csv";
+import { pushApiErrorToast } from "@/lib/api/notifications";
+import { getErrorMessage } from "@/lib/errors";
 import { useProducts } from "@/lib/hooks/inventory/use-products";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
 import type { Role } from "@/types/platform";
@@ -71,6 +74,16 @@ export function PurchasesContainer({ role = "BUSINESS_ADMIN" }: { role?: Role })
       onCancelOrder={async (id) => {
         await cancelPo.mutateAsync(id);
       }}
+      onExportCsv={
+        isOwner
+          ? () => {
+              downloadBackendCsv(
+                "/reports/purchases.csv",
+                "purchases.csv",
+              ).catch((err: unknown) => pushApiErrorToast(getErrorMessage(err)));
+            }
+          : undefined
+      }
       onCreateSupplier={async (input) => {
         await createSupplier.mutateAsync(input);
       }}

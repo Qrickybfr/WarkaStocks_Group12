@@ -126,3 +126,13 @@ export const chatThreadLimiter = createChatThreadLimiter();
 export const chatPostMessageLimiter = createChatPostMessageLimiter();
 export const chatPollLimiter = createChatPollLimiter();
 
+/** Photo reading costs money per call, so it is limited per signed-in user. */
+export const aiImportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => `ai-import:${req.ctx?.userId ?? 'unknown'}`,
+  skip: () => env.NODE_ENV === 'test',
+  handler: rateLimitHandler,
+});

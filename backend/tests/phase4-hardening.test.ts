@@ -265,10 +265,11 @@ describe('Phase 4 hardening utilities', () => {
 
     it('CLI seed scripts refuse a non-local DATABASE_URL even when NODE_ENV=development', () => {
       const backendRoot = path.resolve(__dirname, '..');
-      const tsxBin = path.resolve(backendRoot, 'node_modules/.bin/tsx');
+      // Run tsx through node: the node_modules/.bin launcher cannot be spawned on Windows.
+      const tsxCli = path.resolve(backendRoot, 'node_modules/tsx/dist/cli.mjs');
       const fakeRemoteUrl = 'postgresql://user:pass@remote-db.invalid:5432/warka_stocks';
 
-      const devSeed = spawnSync(tsxBin, ['prisma/seed.ts'], {
+      const devSeed = spawnSync(process.execPath, [tsxCli, 'prisma/seed.ts'], {
         cwd: backendRoot,
         env: {
           ...process.env,
@@ -282,7 +283,7 @@ describe('Phase 4 hardening utilities', () => {
       expect(devSeed.status).not.toBe(0);
       expect(`${devSeed.stdout}\n${devSeed.stderr}`).toMatch(/non-local/i);
 
-      const demoSeed = spawnSync(tsxBin, ['src/scripts/seed-demo.ts'], {
+      const demoSeed = spawnSync(process.execPath, [tsxCli, 'src/scripts/seed-demo.ts'], {
         cwd: backendRoot,
         env: {
           ...process.env,

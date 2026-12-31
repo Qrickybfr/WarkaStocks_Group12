@@ -3,7 +3,16 @@ import type { NextFunction, Request, Response } from 'express';
 import '../context';
 import { prisma, withDbReadRetry } from '../db';
 import { AppError, ERROR_CODES } from '../errors';
-import { SESSION_COOKIE_NAME, verifySession } from './session';
+import {
+  ACTIVITY_COOKIE_NAME,
+  ACTIVITY_REFRESH_SECONDS,
+  INACTIVITY_LIMIT_SECONDS,
+  SESSION_COOKIE_NAME,
+  getSessionCookieOptions,
+  readActivity,
+  signActivity,
+  verifySession,
+} from './session';
 
 function isActiveRoleAllowed(
   primaryRole: Role,
@@ -32,7 +41,7 @@ export function createRequireAuth(options?: {
 }) {
   return async function requireAuthMiddleware(
     req: Request,
-    _res: Response,
+    res: Response,
     next: NextFunction
   ): Promise<void> {
     try {
@@ -52,6 +61,17 @@ export function createRequireAuth(options?: {
           throw new AppError(ERROR_CODES.SESSION_EXPIRED, 401, 'Session expired');
         }
         throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Invalid or expired session');
+      }
+
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      const seenAt = await readActivity(req.cookies?.[ACTIVITY_COOKIE_NAME], session.userId);
+      const lastActivity = Math.max(session.iat ?? 0, seenAt ?? 0);
+      if (nowSeconds - lastActivity > INACTIVITY_LIMIT_SECONDS) {
+        throw new AppError(
+          ERROR_CODES.SESSION_EXPIRED,
+          401,
+          'You were signed out after 30 minutes without activity'
+        );
       }
 
       const user = await withDbReadRetry(() =>
@@ -112,6 +132,10 @@ export function createRequireAuth(options?: {
         userId: user.id,
         role: session.role,
       };
+
+      if (nowSeconds - lastActivity >= ACTIVITY_REFRESH_SECONDS) {
+        res.cookie(ACTIVITY_COOKIE_NAME, await signActivity(user.id), getSessionCookieOptions());
+      }
 
       next();
     } catch (err) {

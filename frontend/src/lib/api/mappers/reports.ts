@@ -1,4 +1,5 @@
 import type { BusinessReportData } from "@/components/reports/buildBusinessReport";
+import type { PurchaseReportData } from "@/components/reports/PurchaseReport";
 import type { SalesReportData } from "@/components/reports/SalesReport";
 import type { StockReportData } from "@/components/reports/StockReport";
 import type { OwnerDashboardData } from "@/types/reports";
@@ -19,6 +20,25 @@ export function mapDashboardSummaryDto(
     categories: Array.isArray(dto.categories) ? dto.categories : [],
     recentOrders: Array.isArray(dto.recentOrders) ? dto.recentOrders : [],
     byBranch: Array.isArray(dto.byBranch) ? dto.byBranch : [],
+    purchasing: dto.purchasing ?? null,
+    restockForecast: dto.restockForecast ?? null,
+  };
+}
+
+export function mapPurchaseReportDto(
+  dto: Partial<PurchaseReportData>,
+): PurchaseReportData {
+  return {
+    summary: {
+      orderCount: Number(dto.summary?.orderCount ?? 0),
+      orderedValue: String(dto.summary?.orderedValue ?? "0.00"),
+      receivedValue: String(dto.summary?.receivedValue ?? "0.00"),
+      outstandingValue: String(dto.summary?.outstandingValue ?? "0.00"),
+      overdueCount: Number(dto.summary?.overdueCount ?? 0),
+    },
+    bySupplier: Array.isArray(dto.bySupplier) ? dto.bySupplier : [],
+    byBranch: Array.isArray(dto.byBranch) ? dto.byBranch : [],
+    orders: Array.isArray(dto.orders) ? dto.orders : [],
   };
 }
 
@@ -35,6 +55,7 @@ export function mapSalesReportDto(
     daily: Array.isArray(dto.daily) ? dto.daily : [],
     topProducts: Array.isArray(dto.topProducts) ? dto.topProducts : [],
     orders: Array.isArray(dto.orders) ? dto.orders : [],
+    byBranch: Array.isArray(dto.byBranch) ? dto.byBranch : [],
   };
 }
 

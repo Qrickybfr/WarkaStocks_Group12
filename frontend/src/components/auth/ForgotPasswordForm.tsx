@@ -82,7 +82,7 @@ export function ForgotPasswordForm() {
           </p>
 
           <Link
-            href="/login?role=BUSINESS_ADMIN"
+            href="/login"
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
           >
             <ArrowLeft className="size-4" />
@@ -145,7 +145,7 @@ export function ForgotPasswordForm() {
 
           <div className="pt-2 text-center">
             <Link
-              href="/login?role=BUSINESS_ADMIN"
+              href="/login"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
             >
               <ArrowLeft className="size-3.5" />

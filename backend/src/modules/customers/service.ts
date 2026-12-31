@@ -6,12 +6,28 @@ import { AppError, ERROR_CODES } from '../../shared/errors';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
 import type { CreateCustomerInput, CustomerDTO, UpdateCustomerInput } from './schema';
 
+const CUSTOMER_SELECT = {
+  id: true,
+  name: true,
+  phone: true,
+  email: true,
+  address: true,
+  notes: true,
+  createdBy: true,
+  creator: { select: { name: true } },
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
 function toDTO(c: {
   id: string;
   name: string;
   phone: string;
   email: string | null;
   address: string | null;
+  notes: string | null;
+  createdBy: string | null;
+  creator: { name: string } | null;
   createdAt: Date;
   updatedAt: Date;
 }): CustomerDTO {
@@ -21,6 +37,9 @@ function toDTO(c: {
     phone: c.phone,
     email: c.email,
     address: c.address,
+    notes: c.notes,
+    createdBy: c.createdBy,
+    createdByName: c.creator?.name ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
   };
@@ -32,7 +51,14 @@ export async function listCustomers(ctx: TenantCtx, query: Record<string, unknow
 
   const where: Prisma.CustomerWhereInput = {
     businessId: ctx.businessId,
-    ...(q ? { name: { contains: q, mode: 'insensitive' } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' as const } },
+            { phone: { contains: q } },
+          ],
+        }
+      : {}),
   };
 
   const [customers, total] = await withDbReadRetry(() =>
@@ -42,15 +68,7 @@ export async function listCustomers(ctx: TenantCtx, query: Record<string, unknow
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip,
         take,
-        select: {
-          id: true,
-          name: true,
-          phone: true,
-          email: true,
-          address: true,
-          createdAt: true,
-          updatedAt: true,
-        },
+        select: CUSTOMER_SELECT,
       }),
       prisma.customer.count({ where }),
     ])
@@ -63,15 +81,7 @@ export async function getCustomerById(ctx: TenantCtx, id: string): Promise<Custo
   const customer = await withDbReadRetry(() =>
     prisma.customer.findFirst({
       where: { id, businessId: ctx.businessId },
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        email: true,
-        address: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: CUSTOMER_SELECT,
     })
   );
 
@@ -94,16 +104,10 @@ export async function createCustomer(
         phone: input.phone,
         email: input.email ?? null,
         address: input.address ?? null,
+        notes: input.notes ?? null,
+        createdBy: ctx.userId,
       },
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        email: true,
-        address: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: CUSTOMER_SELECT,
     });
 
     await writeAudit(ctx, 'CREATE_CUSTOMER', 'Customer', created.id, tx);
@@ -135,19 +139,14 @@ export async function updateCustomer(
         ...(input.phone !== undefined ? { phone: input.phone } : {}),
         ...(input.email !== undefined ? { email: input.email } : {}),
         ...(input.address !== undefined ? { address: input.address } : {}),
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
       },
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        email: true,
-        address: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: CUSTOMER_SELECT,
     });
 
-    await writeAudit(ctx, 'UPDATE_CUSTOMER', 'Customer', id, tx);
+    await writeAudit(ctx, 'UPDATE_CUSTOMER', 'Customer', id, tx, {
+      changed: Object.keys(input),
+    });
     return toDTO(updated);
   });
 }

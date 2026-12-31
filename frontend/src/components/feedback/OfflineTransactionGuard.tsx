@@ -42,6 +42,14 @@ export function getOfflineRestrictionInfo(pathname: string): {
     };
   }
 
+  if (/^\/(stock\/(transfer|adjust)|ai|settings)(\/|$)/.test(pathname)) {
+    return {
+      kind: "receiving",
+      title: "This page needs a connection",
+      description: "Changes cannot be saved while offline. Reconnect to continue.",
+    };
+  }
+
   return { kind: null, title: "", description: "" };
 }
 

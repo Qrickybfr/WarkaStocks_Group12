@@ -9,24 +9,23 @@ import {
   EyeOff,
   Lock,
   Mail,
-  User,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { WarkaLogoMark } from "@/components/auth/AuthIcons";
 import {
   AuthApiError,
   fetchCurrentSession,
   loginWithCredentials,
-  logoutSession,
 } from "@/components/auth/auth-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
-import { ROLE_HOME, ROLE_LABEL, isRole } from "@/lib/permissions";
+import { ROLE_HOME, hasBothStaffRoles } from "@/lib/permissions";
+import { readRememberedEmail, writeRememberedEmail } from "@/lib/session-storage";
 import { loginSchema, type LoginFormValues } from "@/lib/validations/auth";
 import { cn } from "@/lib/utils";
 
@@ -35,9 +34,6 @@ export function LoginForm() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
-
-  const rawSelectedRole = searchParams.get("role");
-  const selectedRole = isRole(rawSelectedRole) ? rawSelectedRole : null;
 
   const initialBanner = (() => {
     const statusParam = searchParams.get("status");
@@ -63,6 +59,13 @@ export function LoginForm() {
           "Your session expired or approval status needs verification. Please sign in again.",
       };
     }
+    if (reasonParam === "idle") {
+      return {
+        tone: "warning" as const,
+        message:
+          "You were signed out after 30 minutes without activity. Please sign in again.",
+      };
+    }
     if (reasonParam === "password_changed") {
       return {
         tone: "success" as const,
@@ -81,15 +84,23 @@ export function LoginForm() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
       email: "",
       password: "",
-      rememberDevice: true,
+      rememberDevice: false,
     },
   });
+
+  useEffect(() => {
+    const remembered = readRememberedEmail();
+    if (!remembered) return;
+    setValue("email", remembered);
+    setValue("rememberDevice", true);
+  }, [setValue]);
 
   async function onSubmit(values: LoginFormValues) {
     setStatusNotice(null);
@@ -100,8 +111,8 @@ export function LoginForm() {
         email,
         password: values.password,
         rememberDevice: values.rememberDevice,
-        role: selectedRole,
       });
+      writeRememberedEmail(values.rememberDevice ? email : null);
       queryClient.clear();
 
       const session = await fetchCurrentSession();
@@ -109,15 +120,6 @@ export function LoginForm() {
         setStatusNotice({
           tone: "danger",
           message: getErrorMessage({ error: { code: "UNAUTHENTICATED" } }),
-        });
-        return;
-      }
-
-      if (selectedRole && session.role !== selectedRole) {
-        await logoutSession();
-        setStatusNotice({
-          tone: "danger",
-          message: `Role mismatch: this account is registered as ${ROLE_LABEL[session.role]}, not ${ROLE_LABEL[selectedRole]}. Please select the correct role to sign in.`,
         });
         return;
       }
@@ -136,7 +138,11 @@ export function LoginForm() {
 
       const businessStatus = session.business?.status;
       if (businessStatus === "ACTIVE") {
-        router.push(ROLE_HOME[session.role]);
+        router.push(
+          hasBothStaffRoles(session.realRole, session.realRoles)
+            ? "/select-role"
+            : ROLE_HOME[session.role],
+        );
         router.refresh();
         return;
       }
@@ -187,13 +193,6 @@ export function LoginForm() {
         <p className="mt-1 text-[13px] text-[#667085]">
           Sign in to your account
         </p>
-
-        {selectedRole && (
-          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-muted/80 px-3 py-1 text-xs font-medium text-foreground">
-            <User className="size-3.5 text-primary" aria-hidden="true" />
-            <span>{ROLE_LABEL[selectedRole]}</span>
-          </div>
-        )}
       </div>
 
       <form
@@ -248,28 +247,12 @@ export function LoginForm() {
         <div>
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="password">Password</Label>
-            {selectedRole === "STOREKEEPER" || selectedRole === "SALES_REP" ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setStatusNotice({
-                    tone: "info",
-                    message:
-                      "Staff members should ask their Business Owner to reset their password from Settings → Staff & Access.",
-                  })
-                }
-                className="cursor-pointer text-xs font-semibold text-primary hover:underline"
-              >
-                Forgot password?
-              </button>
-            ) : (
-              <Link
-                href="/forgot-password"
-                className="text-xs font-semibold text-primary hover:underline"
-              >
-                Forgot password?
-              </Link>
-            )}
+            <Link
+              href="/forgot-password"
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Forgot password?
+            </Link>
           </div>
           <div className="relative mt-1.5">
             <Lock
@@ -319,7 +302,7 @@ export function LoginForm() {
             >
               <Check className="size-3 stroke-[3]" />
             </span>
-            <span className="text-[13px] text-[#475467]">Remember me</span>
+            <span className="text-[13px] text-[#475467]">Remember my email</span>
           </label>
         </div>
 

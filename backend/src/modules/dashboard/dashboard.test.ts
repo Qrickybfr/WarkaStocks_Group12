@@ -1,3 +1,4 @@
+import { deleteHistory } from '../../shared/history';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -403,6 +404,7 @@ describe('GET /api/v1/dashboard/summary', () => {
         orderNumber,
         status: 'COMPLETED',
         total: '500.00',
+        locationId: loc1.id,
         createdBy: owner.id,
         createdAt: now,
         items: {
@@ -497,7 +499,7 @@ describe('GET /api/v1/dashboard/summary', () => {
     } finally {
       await prisma.salesOrderItem.deleteMany({ where: { businessId: biz.id } });
       await prisma.salesOrder.deleteMany({ where: { businessId: biz.id } });
-      await prisma.stockMovement.deleteMany({ where: { businessId: biz.id } });
+      await deleteHistory((tx) => tx.stockMovement.deleteMany({ where: { businessId: biz.id } }));
       await prisma.product.deleteMany({ where: { businessId: biz.id } });
       await prisma.location.deleteMany({ where: { businessId: biz.id } });
       await prisma.user.deleteMany({ where: { businessId: biz.id } });

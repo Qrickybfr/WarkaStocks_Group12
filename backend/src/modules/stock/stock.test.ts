@@ -85,6 +85,7 @@ describe('stock module (warka_test)', () => {
         fromLocationId: depot.id,
         toLocationId: depot.id,
         quantity: 2,
+        reason: 'Replenish showroom',
       });
     expect(sameRes.status).toBe(400);
     expect(sameRes.body.error.code).toBe('SAME_LOCATION');
@@ -99,6 +100,7 @@ describe('stock module (warka_test)', () => {
         fromLocationId: depot.id,
         toLocationId: showroom.id,
         quantity: 4,
+        reason: 'Replenish showroom',
       });
     expect(txRes.status).toBe(200);
     expect(txRes.body.fromQuantity).toBe(6);
@@ -114,6 +116,7 @@ describe('stock module (warka_test)', () => {
         fromLocationId: depot.id,
         toLocationId: showroom.id,
         quantity: 4,
+        reason: 'Replenish showroom',
       });
     expect(replayRes.status).toBe(200);
     expect(replayRes.body.fromQuantity).toBe(6);
@@ -130,6 +133,7 @@ describe('stock module (warka_test)', () => {
         fromLocationId: depot.id,
         toLocationId: showroom.id,
         quantity: 7,
+        reason: 'Replenish showroom',
       });
     expect(overRes.status).toBe(409);
     expect(overRes.body.error.code).toBe('INSUFFICIENT_STOCK');
@@ -183,6 +187,7 @@ describe('stock module (warka_test)', () => {
             fromLocationId: depot.id,
             toLocationId: showroom.id,
             quantity: 1,
+            reason: 'Replenish showroom',
           })
       )
     );

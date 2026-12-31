@@ -29,6 +29,6 @@ export interface CategoryMixItem {
 export interface RecentOrderRow {
   orderNo: string;
   customer: string;
-  status: "CONFIRMED" | "FULFILLED";
+  status: "PENDING" | "CONFIRMED" | "FULFILLED" | "CANCELLED";
   amount: string;
 }

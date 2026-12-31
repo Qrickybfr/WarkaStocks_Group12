@@ -75,6 +75,9 @@ describe('M8 CSV exports', () => {
         'itemCount',
         'total',
         'createdAt',
+        'customerPhone',
+        'branchName',
+        'soldBy',
       ]);
       expect(rows.length - 1).toBe(jsonRes.body.summary.orderCount);
       for (let i = 0; i < jsonRes.body.orders.length; i++) {
@@ -87,6 +90,10 @@ describe('M8 CSV exports', () => {
           expect.any(String),
           item.total,
           expect.any(String),
+          // Leading + is escaped so spreadsheets do not read it as a formula.
+          item.customerPhone?.replace(/^\+/, "'+") ?? '',
+          item.branchName ?? '',
+          item.soldBy,
         ]);
       }
     });

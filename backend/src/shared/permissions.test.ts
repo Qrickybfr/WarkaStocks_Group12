@@ -59,6 +59,7 @@ describe('requirePermission', () => {
       'stock:read',
       'stock:movements',
       'stock:adjust',
+      'stock:import',
       'orders:create',
       'orders:read',
       'customers:read',

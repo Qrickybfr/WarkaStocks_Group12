@@ -17,6 +17,9 @@ interface CustomerPickerProps {
   onCreateCustomer?: (input: {
     name: string;
     phone?: string;
+    email?: string;
+    address?: string;
+    notes?: string;
   }) => Promise<Customer> | Customer;
 }
 
@@ -30,6 +33,9 @@ export function CustomerPicker({
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newAddress, setNewAddress] = useState("");
+  const [newNotes, setNewNotes] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -76,10 +82,16 @@ export function CustomerPicker({
       const created = await onCreateCustomer({
         name: trimmedName,
         phone: trimmedPhone,
+        email: newEmail.trim() || undefined,
+        address: newAddress.trim() || undefined,
+        notes: newNotes.trim() || undefined,
       });
       onSelectCustomer(created.id);
       setNewName("");
       setNewPhone("");
+      setNewEmail("");
+      setNewAddress("");
+      setNewNotes("");
       setQuickAddOpen(false);
     } catch (error) {
       setCreateError(
@@ -139,6 +151,41 @@ export function CustomerPicker({
               placeholder="0911..."
               className="mt-1"
               required
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="quick-customer-email">Email (optional)</Label>
+              <Input
+                id="quick-customer-email"
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="name@company.com"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="quick-customer-address">Address (optional)</Label>
+              <Input
+                id="quick-customer-address"
+                value={newAddress}
+                onChange={(e) => setNewAddress(e.target.value)}
+                placeholder="Area or city"
+                maxLength={200}
+                className="mt-1"
+              />
+            </div>
+          </div>
+          <div>
+            <Label htmlFor="quick-customer-notes">Notes (optional)</Label>
+            <Input
+              id="quick-customer-notes"
+              value={newNotes}
+              onChange={(e) => setNewNotes(e.target.value)}
+              placeholder="Delivery or payment preferences"
+              maxLength={500}
+              className="mt-1"
             />
           </div>
           <div className="flex items-center gap-2">

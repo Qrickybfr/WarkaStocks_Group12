@@ -1,6 +1,13 @@
+import { AttentionNeededCard } from "@/components/dashboard/AttentionNeededCard";
+import {
+  PurchasingCard,
+  RestockForecastCard,
+} from "@/components/dashboard/PurchasingCards";
+import { RecentOrdersTable } from "@/components/dashboard/RecentOrdersTable";
 import { StatCards } from "@/components/dashboard/StatCards";
 import { WeeklyThroughputChart } from "@/components/dashboard/WeeklyThroughputChart";
 import { Select } from "@/components/ui/select";
+import { formatMoney } from "@/lib/formatters";
 import type { OwnerDashboardData } from "@/types/reports";
 import type { Location, Role } from "@/types/platform";
 
@@ -28,6 +35,8 @@ export function ExecutiveDashboard({
     categories: [],
     recentOrders: [],
     byBranch: [],
+    purchasing: null,
+    restockForecast: null,
   };
 
   return (
@@ -68,6 +77,20 @@ export function ExecutiveDashboard({
 
       <WeeklyThroughputChart data={summary.throughput} />
 
+      <div className="grid gap-5 lg:grid-cols-2">
+        {summary.purchasing && <PurchasingCard data={summary.purchasing} />}
+        <RestockForecastCard forecast={summary.restockForecast} />
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
+        <RecentOrdersTable orders={summary.recentOrders} />
+        <AttentionNeededCard
+          role="BUSINESS_ADMIN"
+          items={summary.attentionItems}
+          categories={summary.categories}
+        />
+      </div>
+
       {isMultiBranch && !branchFilter && summary.byBranch.length > 0 && (
         <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
           <div className="border-b border-border px-5 py-3.5">
@@ -91,10 +114,10 @@ export function ExecutiveDashboard({
                       {row.branchName}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      {row.salesToday}
+                      {formatMoney(row.salesToday)}
                     </td>
                     <td className="px-4 py-3 text-right font-medium tabular-nums">
-                      {row.salesPeriod}
+                      {formatMoney(row.salesPeriod)}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {row.unitsInStock}

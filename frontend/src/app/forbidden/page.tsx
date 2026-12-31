@@ -11,7 +11,7 @@ export default async function ForbiddenPage() {
   const role = session?.role ?? null;
   const realRole = session?.realRole ?? role;
   const realRoles = session?.realRoles;
-  const homeHref = role ? ROLE_HOME[role] : "/select-role";
+  const homeHref = role ? ROLE_HOME[role] : "/login";
   const showBackToOwner =
     realRole === "BUSINESS_ADMIN" && role !== "BUSINESS_ADMIN";
   const isDualStaff = hasBothStaffRoles(realRole, realRoles);

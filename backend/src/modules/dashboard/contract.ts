@@ -44,14 +44,50 @@ export interface OwnerDashboardSummary extends StockOnlyDashboardSummary {
     id: string;
     orderNo: string;
     customer: string;
-    status: 'CONFIRMED' | 'FULFILLED';
+    status: 'PENDING' | 'CONFIRMED' | 'FULFILLED' | 'CANCELLED';
     amount: string;
     createdAt: string;
   }>;
   byBranch: OwnerDashboardBranchRow[];
+  purchasing: {
+    /** Issued or partly received orders. */
+    openCount: number;
+    /** Value of goods ordered but not yet received. */
+    outstandingValue: string;
+    overdueCount: number;
+    /** Next five deliveries, soonest first; orders without a date come last. */
+    upcoming: Array<{
+      id: string;
+      poNumber: string;
+      supplierName: string;
+      branchName: string | null;
+      expectedDate: string | null;
+      overdue: boolean;
+    }>;
+  };
+  /** Latest saved restock forecast for the whole business, or null before the first run. */
+  restockForecast: {
+    ranAt: string;
+    recommendedCount: number;
+    productsEvaluated: number;
+  } | null;
 }
 
 export type DashboardSummary = OwnerDashboardSummary | StockOnlyDashboardSummary;
+
+export interface NotificationItem {
+  id: string;
+  type: 'OUT_OF_STOCK' | 'LOW_STOCK' | 'OVERDUE_DELIVERY';
+  title: string;
+  detail: string;
+  href: string;
+}
+
+export interface NotificationsResponse {
+  /** Most urgent first, at most 20. */
+  items: NotificationItem[];
+  total: number;
+}
 
 export interface DashboardQueryParams {
   /** `YYYY-MM-DD` (Addis Ababa UTC+3 day) or ISO 8601 datetime with offset. */

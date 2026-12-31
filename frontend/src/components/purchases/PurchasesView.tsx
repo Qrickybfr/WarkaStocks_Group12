@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
-import { formatDate, formatMoney, formatQuantity } from "@/lib/formatters";
+import { addisDateKey, formatDate, formatMoney, formatQuantity } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type {
   PurchaseOrder,
@@ -77,6 +77,7 @@ export interface PurchasesViewProps {
 
 const STATUS_TABS: { value: PurchaseOrderStatus | "ALL"; label: string }[] = [
   { value: "ALL", label: "All" },
+  { value: "DRAFT", label: "Draft" },
   { value: "PENDING", label: "Pending" },
   { value: "PARTIALLY_RECEIVED", label: "Partially received" },
   { value: "RECEIVED", label: "Received" },
@@ -84,7 +85,7 @@ const STATUS_TABS: { value: PurchaseOrderStatus | "ALL"; label: string }[] = [
 ];
 
 function isPendingGroupStatus(status: PurchaseOrderStatus): boolean {
-  return status === "DRAFT" || status === "ISSUED" || status === "PENDING";
+  return status === "ISSUED" || status === "PENDING";
 }
 
 function isPoReceivable(status: PurchaseOrderStatus): boolean {
@@ -96,21 +97,24 @@ function isPoReceivable(status: PurchaseOrderStatus): boolean {
 }
 
 function isPoCancellable(po: PurchaseOrder): boolean {
-  if (!isPendingGroupStatus(po.status)) return false;
+  if (po.status !== "DRAFT" && !isPendingGroupStatus(po.status)) return false;
   return po.items.every((item) => (item.quantityReceived ?? 0) === 0);
 }
 
 export function computeOrderTotals(po: PurchaseOrder) {
   let orderedUnits = 0;
+  let receivedUnits = 0;
   const lineTotals: string[] = [];
 
   for (const item of po.items) {
     orderedUnits += item.quantityOrdered;
+    receivedUnits += item.quantityReceived ?? 0;
     lineTotals.push(lineTotal(item.unitCost, item.quantityOrdered));
   }
 
   return {
     orderedUnits,
+    receivedUnits,
     amount: sum(lineTotals),
   };
 }
@@ -197,7 +201,7 @@ export function PurchasesView({
       if (filters.supplierId && po.supplierId !== filters.supplierId) {
         return false;
       }
-      const expectedDate = po.expectedAt ? po.expectedAt.slice(0, 10) : "";
+      const expectedDate = addisDateKey(po.expectedAt);
       if (
         filters.expectedFrom &&
         (!expectedDate || expectedDate < filters.expectedFrom)
@@ -334,10 +338,14 @@ export function PurchasesView({
     },
     {
       key: "items",
-      header: "Ordered",
+      header: "Received / ordered",
       render: (row) => {
-        const { orderedUnits } = computeOrderTotals(row);
-        return <span className="tabular-nums">{formatQuantity(orderedUnits)}</span>;
+        const { orderedUnits, receivedUnits } = computeOrderTotals(row);
+        return (
+          <span className="tabular-nums">
+            {formatQuantity(receivedUnits)} / {formatQuantity(orderedUnits)}
+          </span>
+        );
       },
     },
     {
@@ -533,16 +541,12 @@ export function PurchasesView({
                 </Button>
               )}
 
-              {/* TODO: connect Export CSV handler when backend endpoint is ready */}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!onExportCsv}
-                onClick={onExportCsv}
-              >
-                <Download className="size-4" aria-hidden="true" />
-                <span>Export CSV</span>
-              </Button>
+              {onExportCsv && (
+                <Button type="button" variant="outline" onClick={onExportCsv}>
+                  <Download className="size-4" aria-hidden="true" />
+                  <span>Export CSV</span>
+                </Button>
+              )}
             </div>
           </div>
 

@@ -25,6 +25,9 @@ const poSelect = {
   locationId: true,
   status: true,
   expectedDate: true,
+  issuedAt: true,
+  receivedAt: true,
+  creator: { select: { name: true } },
   createdAt: true,
   updatedAt: true,
   supplier: {
@@ -80,7 +83,9 @@ function toDTO(po: SelectedPO): PurchaseOrderDTO {
     status: po.status,
     expectedDate,
     expectedAt: expectedDate,
-    receivedAt: po.status === 'RECEIVED' ? po.updatedAt.toISOString() : null,
+    issuedAt: po.issuedAt?.toISOString() ?? null,
+    receivedAt: po.receivedAt?.toISOString() ?? null,
+    createdByName: po.creator?.name ?? null,
     total: total.toFixed(2),
     createdAt: po.createdAt.toISOString(),
     updatedAt: po.updatedAt.toISOString(),
@@ -193,6 +198,7 @@ export async function createPurchaseOrder(
         supplierId: input.supplierId,
         locationId,
         status: 'DRAFT',
+        createdBy: ctx.userId,
         expectedDate: input.expectedDate ? new Date(input.expectedDate) : null,
         items: {
           create: input.items.map((item) => ({
@@ -293,10 +299,12 @@ export async function updatePurchaseOrder(
   ]);
 
   const updated = await prisma.$transaction(async (tx) => {
-    const existing = await tx.purchaseOrder.findFirst({
-      where: { id, businessId: ctx.businessId },
-      select: { id: true, status: true },
-    });
+    const [existing] = await tx.$queryRaw<Array<{ status: POStatus }>>`
+      SELECT "status"::text AS "status"
+      FROM "PurchaseOrder"
+      WHERE "id" = ${id} AND "businessId" = ${ctx.businessId}
+      FOR UPDATE
+    `;
 
     if (!existing) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Purchase order not found');
@@ -315,6 +323,8 @@ export async function updatePurchaseOrder(
         where: { purchaseOrderId: id, businessId: ctx.businessId },
       });
     }
+
+    await writeAudit(ctx, 'UPDATE_PO', 'PurchaseOrder', id, tx, { changed: Object.keys(input) });
 
     return tx.purchaseOrder.update({
       where: { id },
@@ -526,10 +536,14 @@ export async function receivePurchaseOrder(
 
     await tx.purchaseOrder.update({
       where: { id },
-      data: { status: nextStatus },
+      data: { status: nextStatus, ...(allReceived ? { receivedAt: new Date() } : {}) },
     });
 
-    await writeAudit(ctx, 'RECEIVE_PO', 'PurchaseOrder', id, tx);
+    await writeAudit(ctx, 'RECEIVE_PO', 'PurchaseOrder', id, tx, {
+      from: po.status,
+      to: nextStatus,
+      items: sortedItems,
+    });
 
     return tx.purchaseOrder.findFirstOrThrow({
       where: { id, businessId: ctx.businessId },

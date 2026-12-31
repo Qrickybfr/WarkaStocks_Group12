@@ -9,7 +9,7 @@ import { getRole } from "@/lib/session";
 
 export default async function Page() {
   const role = await getRole();
-  if (!role) redirect("/select-role");
+  if (!role) redirect("/login");
   if (!canAccess(role, "/purchases")) redirect("/forbidden");
 
   const canCreate = canAccess(role, "/purchases/new");

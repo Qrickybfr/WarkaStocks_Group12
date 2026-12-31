@@ -6,6 +6,7 @@ import {
   ChartColumn,
   CirclePlus,
   ClipboardList,
+  KeyRound,
   LayoutDashboard,
   MessageSquare,
   Package,
@@ -34,6 +35,7 @@ export const navIcons: Record<NavIconName, LucideIcon> = {
   restock: TrendingUp,
   import: Camera,
   messages: MessageSquare,
+  resets: KeyRound,
   reports: ChartColumn,
   settings: Settings,
 };

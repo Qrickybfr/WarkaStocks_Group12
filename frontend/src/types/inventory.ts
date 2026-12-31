@@ -51,20 +51,6 @@ export type ImportJobStatus =
   | "REJECTED"
   | "FAILED";
 
-export interface ImportItem {
-  id: string;
-  rawName: string;
-  name: string;
-  quantity: number | null;
-  unit: string;
-  matchedProductId: string | null;
-  confidence: number; // 0 to 1, highlight rows under 0.7
-  action: "UPDATE" | "CREATE";
-  sku?: string;
-  price?: string;
-  costPrice?: string;
-}
-
 export type RecommendationStatus = "OPEN" | "APPROVED" | "DISMISSED";
 
 export interface RestockRecommendation {

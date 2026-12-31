@@ -190,4 +190,62 @@ describe("Orders integration flow", () => {
 
     expect(getStock("prod-can", "loc-main")).toBe(5);
   });
+
+  it("saves a pending order with a new customer, then confirms it from the order page", async () => {
+    const state = createFakeApiState();
+    state.products.push({
+      id: "prod-pend",
+      sku: "SKU-PEND",
+      name: "Tripod",
+      categoryId: null,
+      categoryName: null,
+      unit: "Piece",
+      price: "100.00",
+      costPrice: "60.00",
+      reorderPoint: 1,
+      leadTimeDays: 0,
+      isActive: true,
+      imageUrl: null,
+    });
+    state.stockLevels.push({
+      productId: "prod-pend",
+      locationId: "loc-main",
+      quantity: 5,
+    });
+    const { getStock } = installFakeApi(state);
+    const user = userEvent.setup();
+
+    const sale = renderWithProviders(<NewSaleContainer />, {
+      withStockProvider: true,
+    });
+    await user.type(
+      await screen.findByPlaceholderText(/search product by name or sku/i),
+      "Tripod",
+    );
+    await user.click(await screen.findByText("Tripod"));
+
+    await user.click(screen.getByRole("button", { name: /quick add/i }));
+    await user.type(screen.getByLabelText(/^name$/i), "Sara Tadesse");
+    await user.type(screen.getByLabelText(/^phone$/i), "0922333444");
+    await user.type(screen.getByLabelText(/address/i), "Piassa");
+    await user.click(screen.getByRole("button", { name: /save customer/i }));
+    await waitFor(() => expect(state.customers).toHaveLength(1));
+
+    await user.click(screen.getByRole("button", { name: /save as pending/i }));
+    expect(await screen.findByText(/order saved as pending/i)).toBeInTheDocument();
+    expect(state.orders[0].status).toBe("PENDING");
+    expect(state.orders[0].customerId).toBe(state.customers[0].id);
+    expect(getStock("prod-pend", "loc-main")).toBe(5);
+    sale.unmount();
+
+    renderWithProviders(<OrderDetailContainer orderId={state.orders[0].id} />);
+    expect(await screen.findByText(/0922333444 · Piassa/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /edit order/i })).toHaveAttribute(
+      "href",
+      `/orders/${state.orders[0].id}/edit`,
+    );
+    await user.click(screen.getByRole("button", { name: /confirm order/i }));
+    expect(await screen.findByText(/order confirmed/i)).toBeInTheDocument();
+    expect(getStock("prod-pend", "loc-main")).toBe(4);
+  });
 });

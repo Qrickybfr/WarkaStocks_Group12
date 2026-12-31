@@ -19,6 +19,9 @@ const envSchema = z
     PG_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
     PG_CONNECTION_TIMEOUT_MS: z.coerce.number().int().positive().default(5_000),
     PG_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+    /** Without a key, photo reading is reported as unavailable and manual entry still works. */
+    GEMINI_API_KEY: z.string().trim().optional(),
+    GEMINI_MODEL: z.string().trim().min(1).default('gemini-flash-latest'),
     RESTOCK_NIGHTLY_ENABLED: z
       .enum(['true', 'false'])
       .default('true')

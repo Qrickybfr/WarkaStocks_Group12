@@ -3,7 +3,7 @@ import { getSession } from "@/lib/session";
 
 export async function requireOwnerSettingsAccess() {
   const session = await getSession();
-  if (!session) redirect("/select-role");
+  if (!session) redirect("/login");
   if (session.role !== "BUSINESS_ADMIN") redirect("/forbidden");
 
   const status = session.business?.status;

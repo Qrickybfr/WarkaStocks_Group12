@@ -111,9 +111,9 @@ export function OnlineStatusProvider({
           <div className="mx-auto flex max-w-7xl items-start gap-2.5 text-xs leading-snug sm:items-center sm:text-[13px]">
             <WifiOff className="mt-0.5 size-4 shrink-0 sm:mt-0" />
             <p className="min-w-0 flex-1 font-medium">
-              You are offline. Cached pages remain viewable, but selling and
-              stock-receiving operations are disabled until internet access
-              returns.
+              You are offline. You can read the stock, orders and reports you
+              last opened. Selling, stock changes and purchases need a
+              connection.
             </p>
           </div>
         </div>

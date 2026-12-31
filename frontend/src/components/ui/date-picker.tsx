@@ -45,7 +45,7 @@ function formatDisplayDate(value?: string): string {
   const parsed = parseIsoDate(value);
   if (!parsed) return "";
   const date = new Date(parsed.year, parsed.month, parsed.day);
-  return date.toLocaleDateString("en-US", {
+  return date.toLocaleDateString("en-GB", {
     month: "short",
     day: "2-digit",
     year: "numeric",

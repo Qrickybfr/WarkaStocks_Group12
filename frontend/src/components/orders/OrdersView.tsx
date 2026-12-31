@@ -12,8 +12,10 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
 import {
+  addisDateKey,
   formatDateTime,
   formatMoney,
   formatQuantity,
@@ -63,6 +65,7 @@ export function OrdersView({
   const [search, setSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [branchFilter, setBranchFilter] = useState("");
 
   const customerNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -78,8 +81,11 @@ export function OrdersView({
       if (statusFilter !== "ALL" && order.status !== statusFilter) {
         return false;
       }
+      if (branchFilter && order.locationId !== branchFilter) return false;
       const customerName = order.customerId
-        ? (customerNameById.get(order.customerId) ?? "Customer")
+        ? (customerNameById.get(order.customerId) ??
+          order.customer?.name ??
+          "Customer")
         : "Walk-in customer";
       if (
         q &&
@@ -88,21 +94,22 @@ export function OrdersView({
       ) {
         return false;
       }
-      const orderDate = order.createdAt ? order.createdAt.slice(0, 10) : "";
+      const orderDate = addisDateKey(order.createdAt);
       if (dateFrom && (!orderDate || orderDate < dateFrom)) return false;
       if (dateTo && (!orderDate || orderDate > dateTo)) return false;
       return true;
     });
-  }, [orders, statusFilter, search, dateFrom, dateTo, customerNameById]);
+  }, [orders, statusFilter, search, dateFrom, dateTo, customerNameById, branchFilter]);
 
   const hasFilters =
-    statusFilter !== "ALL" || search !== "" || dateFrom !== "" || dateTo !== "";
+    statusFilter !== "ALL" || search !== "" || dateFrom !== "" || dateTo !== "" || branchFilter !== "";
 
   function clearFilters() {
     setStatusFilter("ALL");
     setSearch("");
     setDateFrom("");
     setDateTo("");
+    setBranchFilter("");
   }
 
   const effectiveTotal = totalCount ?? filteredOrders.length;
@@ -139,7 +146,9 @@ export function OrdersView({
         if (!row.customerId) {
           return <span className="text-muted-foreground">Walk-in</span>;
         }
-        const name = customerNameById.get(row.customerId) ?? row.customerId;
+        const name = customerNameById.get(row.customerId) ??
+          row.customer?.name ??
+          row.customerId;
         return (
           <Link
             href={`/customers/${row.customerId}`}
@@ -157,12 +166,19 @@ export function OrdersView({
             header: "Branch",
             render: (row: SalesOrder) => (
               <span className="text-muted-foreground">
-                {branchNameById.get(row.locationId) ?? row.locationId}
+                {row.branchName ?? branchNameById.get(row.locationId) ?? "-"}
               </span>
             ),
           },
         ]
       : []),
+    {
+      key: "soldBy",
+      header: "Sold by",
+      render: (row) => (
+        <span className="text-muted-foreground">{row.soldBy ?? "-"}</span>
+      ),
+    },
     {
       key: "createdAt",
       header: "Date",
@@ -218,7 +234,7 @@ export function OrdersView({
         )}
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_auto] lg:items-end">
+      <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
         <div>
           <Label htmlFor="orders-search">Search</Label>
           <div className="relative mt-1.5">
@@ -258,6 +274,25 @@ export function OrdersView({
             className="mt-1.5"
           />
         </div>
+
+        {isMultiBranch && (
+          <div>
+            <Label htmlFor="orders-branch">Branch</Label>
+            <Select
+              id="orders-branch"
+              value={branchFilter}
+              onValueChange={setBranchFilter}
+              className="mt-1.5"
+            >
+              <option value="">All branches</option>
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
 
         {hasFilters && (
           <Button type="button" variant="outline" onClick={clearFilters}>

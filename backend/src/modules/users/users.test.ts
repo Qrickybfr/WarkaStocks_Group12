@@ -210,6 +210,7 @@ describe('users module (warka_test)', () => {
     });
     expect(logs.map((l) => l.action).sort()).toEqual([
       'DEACTIVATE_USER',
+      'LOGIN_FAILED',
       'RESET_USER_PASSWORD',
       'UPDATE_USER_ROLE',
     ]);

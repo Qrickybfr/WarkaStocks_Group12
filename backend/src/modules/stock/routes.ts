@@ -62,7 +62,8 @@ stockRouter.post(
         ctx,
         idempotencyKey,
         'POST /api/v1/stock/transfer',
-        (tx) => stockService.transferStock(ctx, req.body, tx)
+        (tx) => stockService.transferStock(ctx, req.body, tx),
+        { requestBody: req.body }
       );
       res.status(200).json(result);
     } catch (err) {
@@ -83,7 +84,8 @@ stockRouter.post(
         ctx,
         idempotencyKey,
         'POST /api/v1/stock/adjust',
-        (tx) => stockService.adjustStock(ctx, req.body, tx)
+        (tx) => stockService.adjustStock(ctx, req.body, tx),
+        { requestBody: req.body }
       );
       res.status(200).json(result);
     } catch (err) {

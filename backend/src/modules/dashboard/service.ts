@@ -9,6 +9,8 @@ import {
 } from '../reports/schema';
 import type {
   DashboardSummary,
+  NotificationItem,
+  NotificationsResponse,
   OwnerDashboardSummary,
   StockOnlyDashboardSummary,
 } from './contract';
@@ -77,22 +79,7 @@ export async function getSummary(
   const createdAtFilter = buildDateRangeFilter(query.from, query.to);
   const dateWhere = createdAtFilter ? { createdAt: createdAtFilter } : {};
 
-  let locationOrderNumbers: string[] | undefined;
-  if (locationId) {
-    const movs = await prisma.stockMovement.findMany({
-      where: { businessId, locationId, type: 'SALE' },
-      distinct: ['reason'],
-      select: { reason: true },
-    });
-    const orderNumbers = new Set<string>();
-    for (const m of movs) {
-      if (typeof m.reason !== 'string' || m.reason.length === 0) continue;
-      orderNumbers.add(m.reason.startsWith('Order ') ? m.reason.slice('Order '.length) : m.reason);
-    }
-    locationOrderNumbers = Array.from(orderNumbers);
-  }
-  const locationWhere =
-    locationOrderNumbers !== undefined ? { orderNumber: { in: locationOrderNumbers } } : {};
+  const locationWhere = locationId ? { locationId } : {};
 
   const fromCondition = createdAtFilter?.gte
     ? Prisma.sql`AND so."createdAt" >= ${createdAtFilter.gte}`
@@ -113,6 +100,8 @@ export async function getSummary(
     throughputRows,
     categoryRows,
     branchRows,
+    openPurchases,
+    latestRun,
   ] = await Promise.all([
     prisma.business.findUnique({
       where: { id: businessId },
@@ -175,7 +164,7 @@ export async function getSummary(
     }),
     prisma.$queryRaw<Array<{ day: string; inbound: number; outbound: number }>>`
       SELECT
-        TO_CHAR(DATE_TRUNC('day', sm."createdAt" AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-MM-DD') AS "day",
+        TO_CHAR(DATE_TRUNC('day', sm."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-MM-DD') AS "day",
         COALESCE(SUM(sm.amount) FILTER (WHERE sm.amount > 0), 0)::int AS "inbound",
         COALESCE(SUM(ABS(sm.amount)) FILTER (WHERE sm.amount < 0), 0)::int AS "outbound"
       FROM "StockMovement" sm
@@ -240,42 +229,19 @@ export async function getSummary(
           AND (${!ACTIVE_PRODUCTS_ONLY}::boolean OR p.active = true)
         GROUP BY l.id
       ),
-      order_locations AS (
-        SELECT DISTINCT ON (
-          CASE
-            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
-            ELSE sm.reason
-          END
-        )
-          CASE
-            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
-            ELSE sm.reason
-          END AS "orderNumber",
-          sm."locationId"
-        FROM "StockMovement" sm
-        WHERE sm."businessId" = ${businessId}
-          AND sm.type = 'SALE'
-        ORDER BY
-          CASE
-            WHEN sm.reason LIKE 'Order %' THEN SUBSTRING(sm.reason FROM 7)
-            ELSE sm.reason
-          END,
-          sm."createdAt" ASC
-      ),
       branch_sales AS (
         SELECT
-          ol."locationId" AS "branchId",
+          so."locationId" AS "branchId",
           COALESCE(SUM(so.total) FILTER (
-            WHERE (so."createdAt" AT TIME ZONE 'Africa/Addis_Ababa')::date = (NOW() AT TIME ZONE 'Africa/Addis_Ababa')::date
+            WHERE (so."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Addis_Ababa')::date = (NOW() AT TIME ZONE 'Africa/Addis_Ababa')::date
           ), 0)::numeric(20, 2)::text AS "salesToday",
           COALESCE(SUM(so.total), 0)::numeric(20, 2)::text AS "salesPeriod"
         FROM "SalesOrder" so
-        INNER JOIN order_locations ol ON ol."orderNumber" = so."orderNumber"
         WHERE so."businessId" = ${businessId}
           AND so.status = 'COMPLETED'
           ${fromCondition}
           ${toCondition}
-        GROUP BY ol."locationId"
+        GROUP BY so."locationId"
       )
       SELECT
         bs."branchId",
@@ -289,10 +255,49 @@ export async function getSummary(
       LEFT JOIN branch_sales bsl ON bsl."branchId" = bs."branchId"
       ORDER BY bs."branchName" ASC
     `,
+    prisma.purchaseOrder.findMany({
+      where: {
+        businessId,
+        status: { in: ['ISSUED', 'PARTIALLY_RECEIVED'] },
+        ...locationWhere,
+      },
+      orderBy: [{ expectedDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
+      select: {
+        id: true,
+        poNumber: true,
+        expectedDate: true,
+        supplier: { select: { name: true } },
+        location: { select: { name: true } },
+        items: { select: { quantityOrdered: true, quantityReceived: true, unitCost: true } },
+      },
+    }),
+    prisma.restockRun.findFirst({
+      where: { businessId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { createdAt: true, recommendedCount: true, productsEvaluated: true },
+    }),
   ]);
 
   const totalSales = revenueAgg._sum.total ? revenueAgg._sum.total.toFixed(2) : '0.00';
   const completedOrders = revenueAgg._count._all;
+
+  const now = new Date();
+  let outstandingValue = new Prisma.Decimal(0);
+  for (const po of openPurchases) {
+    for (const item of po.items) {
+      outstandingValue = outstandingValue.add(
+        item.unitCost.mul(item.quantityOrdered - item.quantityReceived)
+      );
+    }
+  }
+  const deliveries = openPurchases.map((po) => ({
+    id: po.id,
+    poNumber: po.poNumber,
+    supplierName: po.supplier.name,
+    branchName: po.location?.name ?? null,
+    expectedDate: po.expectedDate?.toISOString() ?? null,
+    overdue: po.expectedDate !== null && po.expectedDate < now,
+  }));
 
   const stats: OwnerDashboardSummary['stats'] = [
     {
@@ -361,7 +366,7 @@ export async function getSummary(
       id: o.id,
       orderNo: o.orderNumber,
       customer: o.customer?.name ?? 'Walk-in customer',
-      status: o.status === 'COMPLETED' ? 'FULFILLED' : 'CONFIRMED',
+      status: o.status === 'COMPLETED' ? 'FULFILLED' : o.status,
       amount: o.total.toFixed(2),
       createdAt: o.createdAt.toISOString(),
     })),
@@ -373,7 +378,98 @@ export async function getSummary(
       unitsInStock: Number(b.unitsInStock),
       lowStockCount: Number(b.lowStockCount),
     })),
+    purchasing: {
+      openCount: deliveries.length,
+      outstandingValue: outstandingValue.toFixed(2),
+      overdueCount: deliveries.filter((d) => d.overdue).length,
+      upcoming: deliveries.slice(0, 5),
+    },
+    restockForecast: latestRun
+      ? {
+          ranAt: latestRun.createdAt.toISOString(),
+          recommendedCount: latestRun.recommendedCount,
+          productsEvaluated: latestRun.productsEvaluated,
+        }
+      : null,
   };
 
   return ownerSummary;
+}
+
+const MAX_NOTIFICATIONS = 20;
+
+/** Stock and delivery alerts for the bell, following the business's alert settings. */
+export async function getNotifications(ctx: RequestContext): Promise<NotificationsResponse> {
+  if (!ctx.businessId) {
+    throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Tenant business context is required');
+  }
+  const { businessId } = ctx;
+
+  const [setting, user] = await Promise.all([
+    prisma.businessSetting.findUnique({
+      where: { businessId },
+      select: { lowStockAlertsEnabled: true, restockSettings: true },
+    }),
+    prisma.user.findUnique({ where: { id: ctx.userId }, select: { locationId: true } }),
+  ]);
+  const restock = (setting?.restockSettings ?? {}) as Record<string, unknown>;
+  const alertsOn = setting?.lowStockAlertsEnabled ?? true;
+  const showLow = alertsOn && restock.notifyLowStock !== false;
+  const showOut = alertsOn && restock.notifyOutOfStock !== false;
+  const locationId = ctx.role === 'STOREKEEPER' ? (user?.locationId ?? null) : null;
+
+  const [stock, overdue] = await Promise.all([
+    prisma.$queryRaw<
+      Array<{ id: string; name: string; sku: string; left: number; reorderPoint: number }>
+    >`
+      SELECT p.id, p.name, p.sku, p."reorderPoint", COALESCE(SUM(sl.quantity), 0)::int AS "left"
+      FROM "Product" p
+      LEFT JOIN "StockLevel" sl
+        ON sl."productId" = p.id
+        ${locationId ? Prisma.sql`AND sl."locationId" = ${locationId}` : Prisma.empty}
+      WHERE p."businessId" = ${businessId} AND p.active = true
+      GROUP BY p.id
+      HAVING COALESCE(SUM(sl.quantity), 0) <= p."reorderPoint"
+      ORDER BY "left" ASC, p.name ASC
+    `,
+    prisma.purchaseOrder.findMany({
+      where: {
+        businessId,
+        status: { in: ['ISSUED', 'PARTIALLY_RECEIVED'] },
+        expectedDate: { lt: new Date() },
+        ...(locationId ? { locationId } : {}),
+      },
+      orderBy: { expectedDate: 'asc' },
+      select: { id: true, poNumber: true, supplier: { select: { name: true } } },
+    }),
+  ]);
+
+  const outOfStock: NotificationItem[] = stock
+    .filter((p) => showOut && p.left <= 0)
+    .map((p) => ({
+      id: `stock:${p.id}`,
+      type: 'OUT_OF_STOCK',
+      title: `${p.name} is out of stock`,
+      detail: p.sku,
+      href: `/products?q=${encodeURIComponent(p.sku)}`,
+    }));
+  const lowStock: NotificationItem[] = stock
+    .filter((p) => showLow && p.left > 0)
+    .map((p) => ({
+      id: `stock:${p.id}`,
+      type: 'LOW_STOCK',
+      title: `${p.name} is running low`,
+      detail: `${p.left} left, reorder point ${p.reorderPoint}`,
+      href: `/products?q=${encodeURIComponent(p.sku)}`,
+    }));
+  const deliveries: NotificationItem[] = overdue.map((po) => ({
+    id: `po:${po.id}`,
+    type: 'OVERDUE_DELIVERY',
+    title: `${po.poNumber} is overdue`,
+    detail: po.supplier.name,
+    href: `/purchases/${po.id}`,
+  }));
+
+  const items = [...outOfStock, ...deliveries, ...lowStock];
+  return { items: items.slice(0, MAX_NOTIFICATIONS), total: items.length };
 }

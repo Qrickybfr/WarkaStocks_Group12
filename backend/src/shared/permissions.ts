@@ -10,6 +10,7 @@ export const PERMISSIONS = {
   'stock:read': TENANT_ROLES,
   'stock:movements': ['BUSINESS_ADMIN', 'STOREKEEPER'],
   'stock:adjust': ['STOREKEEPER'],
+  'stock:import': ['BUSINESS_ADMIN', 'STOREKEEPER'],
   'orders:create': ['BUSINESS_ADMIN', 'SALES_REP'],
   'orders:read': ['BUSINESS_ADMIN', 'SALES_REP'],
   'customers:read': ['BUSINESS_ADMIN', 'SALES_REP'],

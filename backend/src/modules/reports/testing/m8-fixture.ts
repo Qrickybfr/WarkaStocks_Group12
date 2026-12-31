@@ -1,3 +1,4 @@
+import { deleteHistory } from '../../../shared/history';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../../../shared/db';
 
@@ -78,7 +79,7 @@ async function cleanupFixtureRows(
     await prisma.salesOrderItem.deleteMany({ where: { businessId: { in: businessIds } } });
     await prisma.salesOrder.deleteMany({ where: { businessId: { in: businessIds } } });
     await prisma.customer.deleteMany({ where: { businessId: { in: businessIds } } });
-    await prisma.stockMovement.deleteMany({ where: { businessId: { in: businessIds } } });
+    await deleteHistory((tx) => tx.stockMovement.deleteMany({ where: { businessId: { in: businessIds } } }));
     await prisma.stockLevel.deleteMany({ where: { businessId: { in: businessIds } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { businessId: { in: businessIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { businessId: { in: businessIds } } });
@@ -86,13 +87,13 @@ async function cleanupFixtureRows(
     await prisma.product.deleteMany({ where: { businessId: { in: businessIds } } });
     await prisma.category.deleteMany({ where: { businessId: { in: businessIds } } });
     await prisma.location.deleteMany({ where: { businessId: { in: businessIds } } });
-    await prisma.auditLog.deleteMany({ where: { businessId: { in: businessIds } } });
+    await deleteHistory((tx) => tx.auditLog.deleteMany({ where: { businessId: { in: businessIds } } }));
     await prisma.idempotencyKey.deleteMany({ where: { businessId: { in: businessIds } } });
     await prisma.user.deleteMany({ where: { businessId: { in: businessIds } } });
     await prisma.business.deleteMany({ where: { id: { in: businessIds } } });
   }
   if (standaloneUserIds.length > 0) {
-    await prisma.auditLog.deleteMany({ where: { userId: { in: standaloneUserIds } } });
+    await deleteHistory((tx) => tx.auditLog.deleteMany({ where: { userId: { in: standaloneUserIds } } }));
     await prisma.user.deleteMany({ where: { id: { in: standaloneUserIds } } });
   }
 }

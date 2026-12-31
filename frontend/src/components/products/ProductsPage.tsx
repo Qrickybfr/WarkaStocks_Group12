@@ -24,9 +24,11 @@ import type { Role } from "@/types/platform";
 
 interface ProductsPageProps {
   role: Role | null;
+  /** Text to search for when the page opens, such as from an alert. */
+  initialSearch?: string;
 }
 
-export function ProductsPage({ role }: ProductsPageProps) {
+export function ProductsPage({ role, initialSearch = "" }: ProductsPageProps) {
   const {
     products,
     categories,
@@ -46,7 +48,7 @@ export function ProductsPage({ role }: ProductsPageProps) {
   const lowStockAlertsEnabled =
     stockSettingsQuery.data?.lowStockAlertsEnabled ?? true;
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [categoryId, setCategoryId] = useState("");
   const [lowStockOnly, setLowStockOnly] = useState(false);
 

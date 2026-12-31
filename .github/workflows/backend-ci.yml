@@ -2,8 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [integration, backend_setup]
+    branches: [main, integration, backend_setup]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   backend-ci:
@@ -111,3 +114,84 @@ jobs:
           SESSION_COOKIE_NAME: ws_session
         run: npm run build
 
+  e2e:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: warka
+          POSTGRES_PASSWORD: warka_ci_password
+          POSTGRES_DB: warka_stocks
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U warka -d warka_stocks"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://warka:warka_ci_password@localhost:5433/warka_stocks?schema=public
+      JWT_SECRET: ci-throwaway-jwt-secret-at-least-32-chars
+      COOKIE_SECRET: ci-throwaway-cookie-secret-at-least-32-chars
+      FRONTEND_ORIGIN: http://localhost:3000
+      AUTH_RATE_LIMIT_MAX: 1000
+      RATE_LIMIT_MAX: 10000
+      TRUST_PROXY: 1
+      NEXT_PUBLIC_API_URL: /api/v1
+      BACKEND_URL: http://localhost:4000
+      SESSION_COOKIE_NAME: ws_session
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Build, migrate and seed the backend
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npm run build
+          npx prisma migrate deploy
+          npm run db:seed
+
+      - name: Build the frontend and install the browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+
+      - name: Start both apps
+        run: |
+          (cd backend && PORT=4000 node dist/server.js > ../backend.log 2>&1 &)
+          (cd frontend && npm run start > ../frontend.log 2>&1 &)
+          timeout 60 sh -c 'until curl -fsS http://localhost:3000/api/v1/health/ready; do sleep 1; done'
+
+      - name: Run end-to-end tests
+        working-directory: frontend
+        run: npx playwright test
+
+      - name: Show server logs
+        if: failure()
+        run: tail -n 200 backend.log frontend.log
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build both images
+        run: docker compose build

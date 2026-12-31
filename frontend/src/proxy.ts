@@ -1,7 +1,7 @@
 // Runs before every page and API request:
 // - Strips any client-supplied proxy secret header and injects the server-only
 //   PROXY_SECRET on /api/* requests forwarded by Next.js rewrites (never redirects /api/*).
-// - Sends signed-out users to /select-role on protected pages and forwards the
+// - Sends signed-out users to /login on protected pages and forwards the
 //   current pathname for server-side role authorization.
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -45,7 +45,7 @@ export function proxy(request: NextRequest) {
     : request.cookies.getAll().some((cookie) => Boolean(cookie.value));
 
   if (!hasSessionCookie) {
-    return NextResponse.redirect(new URL("/select-role", request.url));
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   requestHeaders.set("x-pathname", pathname);

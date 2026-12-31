@@ -359,7 +359,7 @@ export async function transferStock(
           locationId: input.fromLocationId,
           type: 'TRANSFER_OUT',
           amount: -input.quantity,
-          reason: input.reason ?? 'Stock transfer out',
+          reason: input.reason,
           userId: ctx.userId,
         },
         {
@@ -368,13 +368,18 @@ export async function transferStock(
           locationId: input.toLocationId,
           type: 'TRANSFER_IN',
           amount: input.quantity,
-          reason: input.reason ?? 'Stock transfer in',
+          reason: input.reason,
           userId: ctx.userId,
         },
       ],
     });
 
-    await writeAudit(ctx, 'STOCK_TRANSFER', 'Product', input.productId, tx);
+    await writeAudit(ctx, 'STOCK_TRANSFER', 'Product', input.productId, tx, {
+      fromLocationId: input.fromLocationId,
+      toLocationId: input.toLocationId,
+      quantity: input.quantity,
+      reason: input.reason,
+    });
 
     return {
       productId: input.productId,
@@ -482,7 +487,13 @@ export async function adjustStock(
       },
     });
 
-    await writeAudit(ctx, 'STOCK_ADJUST', 'Product', input.productId, tx);
+    await writeAudit(ctx, 'STOCK_ADJUST', 'Product', input.productId, tx, {
+      locationId: input.locationId,
+      type: input.type,
+      from: newQuantity - delta,
+      to: newQuantity,
+      reason: input.reason,
+    });
 
     return {
       productId: input.productId,

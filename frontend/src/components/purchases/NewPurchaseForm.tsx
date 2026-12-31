@@ -19,15 +19,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
-import { formatMoney } from "@/lib/formatters";
-import type { CreatePurchaseOrderInput } from "@/types/commerce";
-import type { Supplier } from "@/types/commerce";
+import { addisDateKey, formatMoney } from "@/lib/formatters";
+import type {
+  CreatePurchaseOrderInput,
+  PurchaseOrder,
+  Supplier,
+} from "@/types/commerce";
 import type { Category, Product } from "@/types/inventory";
 import type { Location } from "@/types/platform";
 
 export interface NewPurchasePayload extends CreatePurchaseOrderInput {
   supplierPhone?: string;
 }
+
+/** "draft" keeps the order private to edit; "issue" sends it to be delivered. */
+export type PurchaseSaveAction = "draft" | "issue";
 
 interface PurchaseItemDraft extends ProductFieldValues {
   key: string;
@@ -70,7 +76,32 @@ function createEmptyItem(): PurchaseItemDraft {
   };
 }
 
+function toItemDrafts(
+  draft: PurchaseOrder | null,
+  products: Product[],
+): PurchaseItemDraft[] {
+  if (!draft || draft.items.length === 0) return [createEmptyItem()];
+  return draft.items.map((item) => {
+    const product = products.find((p) => p.id === item.productId);
+    return {
+      key: crypto.randomUUID(),
+      matchedProductId: product?.id,
+      categoryId: product?.categoryId ?? "",
+      sku: item.sku,
+      name: item.name,
+      unit: product?.unit ?? item.unit,
+      price: product?.price ?? item.price,
+      costPrice: item.unitCost,
+      reorderPoint: product?.reorderPoint ?? 0,
+      imageUrl: product?.imageUrl ?? "",
+      quantityOrdered: String(item.quantityOrdered),
+    };
+  });
+}
+
 export interface NewPurchaseFormProps {
+  /** A saved draft to change. */
+  draft?: PurchaseOrder | null;
   suppliers?: Supplier[];
   products?: Product[];
   categories?: Category[];
@@ -80,10 +111,14 @@ export interface NewPurchaseFormProps {
   lockLocation?: boolean;
   saving?: boolean;
   onCreateCategory?: (name: string) => Promise<Category>;
-  onSaveOrder?: (payload: NewPurchasePayload) => Promise<void> | void;
+  onSaveOrder?: (
+    payload: NewPurchasePayload,
+    action: PurchaseSaveAction,
+  ) => Promise<void> | void;
 }
 
 export function NewPurchaseForm({
+  draft = null,
   suppliers = [],
   products = [],
   categories = [],
@@ -95,12 +130,20 @@ export function NewPurchaseForm({
   onCreateCategory,
   onSaveOrder,
 }: NewPurchaseFormProps) {
-  const [supplierName, setSupplierName] = useState<string>("");
-  const [supplierPhone, setSupplierPhone] = useState<string>("");
+  const [supplierName, setSupplierName] = useState<string>(
+    draft?.supplierName ?? "",
+  );
+  const [supplierPhone, setSupplierPhone] = useState<string>(
+    () => suppliers.find((s) => s.id === draft?.supplierId)?.phone ?? "",
+  );
   const [showSupplierDropdown, setShowSupplierDropdown] = useState(false);
-  const [expectedAt, setExpectedAt] = useState<string>("");
-  const [locationId, setLocationId] = useState<string>("");
-  const [items, setItems] = useState<PurchaseItemDraft[]>([createEmptyItem()]);
+  const [expectedAt, setExpectedAt] = useState<string>(
+    addisDateKey(draft?.expectedAt),
+  );
+  const [locationId, setLocationId] = useState<string>(draft?.locationId ?? "");
+  const [items, setItems] = useState<PurchaseItemDraft[]>(() =>
+    toItemDrafts(draft, products),
+  );
 
   const [supplierError, setSupplierError] = useState<string | undefined>();
   const [supplierPhoneError, setSupplierPhoneError] = useState<string | undefined>();
@@ -216,8 +259,7 @@ export function NewPurchaseForm({
     );
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save(action: PurchaseSaveAction) {
     if (submitLockRef.current || submitting || saving) return;
 
     setSubmitError(null);
@@ -313,7 +355,7 @@ export function NewPurchaseForm({
         locationId: isMultiBranch ? effectiveLocationId || null : null,
         expectedAt: expectedAt.trim() ? expectedAt.trim() : null,
         items: validatedItems,
-      });
+      }, action);
     } catch (err) {
       setSubmitError(
         err instanceof Error && err.message
@@ -329,7 +371,12 @@ export function NewPurchaseForm({
   const isBusy = saving || submitting;
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-6">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save("issue");
+      }}
+      noValidate className="space-y-6">
       <section className="grid gap-4 rounded-xl border border-border bg-card p-4 shadow-xs sm:grid-cols-2 sm:p-5">
         <div className="relative">
           <Label htmlFor="po-supplier" className="mb-1.5 block">
@@ -624,8 +671,17 @@ export function NewPurchaseForm({
         >
           Cancel
         </Link>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isBusy}
+          onClick={() => void save("draft")}
+          className="min-h-11"
+        >
+          Save draft
+        </Button>
         <Button type="submit" disabled={isBusy} className="min-h-11">
-          {isBusy ? "Saving..." : "Save order"}
+          {isBusy ? "Saving..." : "Issue order"}
         </Button>
       </div>
     </form>

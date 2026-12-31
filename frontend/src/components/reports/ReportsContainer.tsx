@@ -1,85 +1,92 @@
 "use client";
 
 import { useState } from "react";
+import { PurchaseReport } from "@/components/reports/PurchaseReport";
 import { getPresetRange } from "@/components/reports/ReportToolbar";
-import {
-  ReportsView,
-  type ReportViewType,
-} from "@/components/reports/ReportsView";
+import { SalesReport } from "@/components/reports/SalesReport";
+import { StockReport } from "@/components/reports/StockReport";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
 import {
+  usePurchaseReport,
   useSalesReport,
   useStockReport,
 } from "@/lib/hooks/platform/use-reports";
 
-function SalesReportContainer() {
-  const { mode, currentBranchId, currentBranch } = useBranches();
-  const [filters, setFilters] = useState<{ from: string; to: string }>(() =>
-    getPresetRange("30d"),
-  );
-  const salesQuery = useSalesReport({
-    from: filters.from,
-    to: filters.to,
-    locationId: mode === "multi" ? currentBranchId : undefined,
-  });
+export type ReportViewType = "sales" | "purchases" | "stock";
 
+/** The branch and dates a report is limited to. It opens on the branch in use. */
+function useReportFilters() {
+  const { branches, mode, currentBranchId, isLoading } = useBranches();
+  const isMultiBranch = mode === "multi";
+  const [range, setRange] = useState(() => getPresetRange("30d"));
+  const [branchOverride, setBranchOverride] = useState<string | null>(null);
+  const defaultLocationId = isMultiBranch ? (currentBranchId ?? "") : "";
+  const locationId = isMultiBranch ? (branchOverride ?? defaultLocationId) : "";
+
+  return {
+    range,
+    locationId: locationId || undefined,
+    branchesLoading: isLoading,
+    shared: {
+      locations: branches,
+      isMultiBranch,
+      defaultLocationId,
+      onFiltersChange: (next: {
+        from?: string;
+        to?: string;
+        locationId?: string;
+      }) => {
+        if (next.from && next.to) setRange({ from: next.from, to: next.to });
+        if (next.locationId !== undefined) setBranchOverride(next.locationId);
+      },
+    },
+  };
+}
+
+function SalesReportContainer() {
+  const { range, locationId, branchesLoading, shared } = useReportFilters();
+  const query = useSalesReport({ ...range, locationId, enabled: !branchesLoading });
   return (
-    <ReportsView
-      view="sales"
-      salesData={salesQuery.data ?? null}
-      isMultiBranch={mode === "multi"}
-      branchName={currentBranch?.name ?? null}
-      isLoading={salesQuery.isLoading}
-      loadError={salesQuery.error ?? null}
-      onRetry={() => void salesQuery.refetch()}
-      onFiltersChange={(next) => {
-        if (next.from && next.to) {
-          setFilters({ from: next.from, to: next.to });
-        }
-      }}
+    <SalesReport
+      {...shared}
+      data={query.data ?? null}
+      isLoading={query.isLoading || branchesLoading}
+      loadError={query.error}
+      onRetry={() => void query.refetch()}
+    />
+  );
+}
+
+function PurchaseReportContainer() {
+  const { range, locationId, branchesLoading, shared } = useReportFilters();
+  const query = usePurchaseReport({ ...range, locationId, enabled: !branchesLoading });
+  return (
+    <PurchaseReport
+      {...shared}
+      data={query.data ?? null}
+      isLoading={query.isLoading || branchesLoading}
+      loadError={query.error}
+      onRetry={() => void query.refetch()}
     />
   );
 }
 
 function StockReportContainer() {
-  const { branches, mode, currentBranchId, isLoading: branchesLoading } =
-    useBranches();
-  const [locationFilterOverride, setLocationFilterOverride] = useState<
-    string | null
-  >(null);
-  const defaultLoc = mode === "multi" ? (currentBranchId ?? "") : "";
-  const activeLocFilter =
-    mode === "multi" ? (locationFilterOverride ?? defaultLoc) : "";
-
-  const stockQuery = useStockReport({
-    locationId: activeLocFilter || undefined,
-  });
-
+  const { locationId, branchesLoading, shared } = useReportFilters();
+  const query = useStockReport({ locationId, enabled: !branchesLoading });
   return (
-    <ReportsView
-      view="stock"
-      stockData={stockQuery.data ?? null}
-      locations={branches}
-      isMultiBranch={mode === "multi"}
-      defaultLocationId={defaultLoc}
-      isLoading={stockQuery.isLoading || branchesLoading}
-      loadError={stockQuery.error ?? null}
-      onRetry={() => {
-        void stockQuery.refetch();
-      }}
-      onFiltersChange={(next) => {
-        if (next.locationId !== undefined) {
-          setLocationFilterOverride(next.locationId);
-        }
-      }}
+    <StockReport
+      {...shared}
+      data={query.data ?? null}
+      isLoading={query.isLoading || branchesLoading}
+      loadError={query.error}
+      onRetry={() => void query.refetch()}
     />
   );
 }
 
 export function ReportsContainer({ view }: { view: ReportViewType }) {
-  if (view === "stock") {
-    return <StockReportContainer />;
-  }
+  if (view === "stock") return <StockReportContainer />;
+  if (view === "purchases") return <PurchaseReportContainer />;
   return <SalesReportContainer />;
 }
-

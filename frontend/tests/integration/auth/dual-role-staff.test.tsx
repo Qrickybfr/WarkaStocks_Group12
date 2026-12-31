@@ -60,7 +60,7 @@ describe("Dual-role staff integration flow", () => {
     ).toBeInTheDocument();
   });
 
-  it("allows dual-role staff to sign in on either card, switch pages without re-login, and keeps branch in both roles", async () => {
+  it("sends dual-role staff to choose a role after sign-in, lets them switch pages without re-login, and keeps branch in both roles", async () => {
     const state = createFakeApiState({ session: null });
     state.locations.push({
       id: "loc-bole",
@@ -94,7 +94,7 @@ describe("Dual-role staff integration flow", () => {
     await user.type(screen.getByLabelText(/^password/i), "Password123!");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
     await waitFor(() =>
-      expect(mockRouter.push).toHaveBeenCalledWith("/stock"),
+      expect(mockRouter.push).toHaveBeenCalledWith("/select-role"),
     );
     expect(state.session?.role).toBe("STOREKEEPER");
     expect(state.session?.user.locationId).toBe("loc-bole");

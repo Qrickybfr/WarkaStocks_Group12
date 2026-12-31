@@ -194,7 +194,7 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
 
     const locListRes = await request(app).get('/api/v1/locations').set('Cookie', ownerCookie);
     expect(locListRes.status).toBe(200);
-    expect(locListRes.body.total).toBe(3);
+    expect(locListRes.body.total).toBe(4);
     record('GET /api/v1/locations', locListRes.status, locListRes.body);
 
     // Every product must have 0 stock at every location
@@ -203,7 +203,7 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
     expect(prodListRes.body.total).toBe(3);
     for (const item of prodListRes.body.items) {
       expect(item.totalQuantity).toBe(0);
-      expect(item.stockByLocation).toHaveLength(3);
+      expect(item.stockByLocation).toHaveLength(4);
       for (const sl of item.stockByLocation) {
         expect(sl.quantity).toBe(0);
       }
@@ -295,6 +295,7 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
         fromLocationId: depotId,
         toLocationId: showroomId,
         quantity: 4,
+        reason: 'Replenish showroom',
       });
     expect(txRes.status).toBe(200);
     expect(txRes.body.fromQuantity).toBe(6);
@@ -312,6 +313,7 @@ describe('smoke M1-M5 end-to-end (warka_test)', () => {
         fromLocationId: depotId,
         toLocationId: showroomId,
         quantity: 7,
+        reason: 'Replenish showroom',
       });
     expect(overTxRes.status).toBe(409);
     expect(overTxRes.body.error.code).toBe('INSUFFICIENT_STOCK');

@@ -25,9 +25,10 @@ export interface ReceivePurchaseOrderInput {
   items?: { itemId: string; quantity: number }[];
 }
 
-export function usePurchaseOrders() {
+export function usePurchaseOrders(options?: { enabled?: boolean }) {
   return useQuery<PurchaseOrder[]>({
     queryKey: queryKeys.purchases,
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const dtos = await fetchAllPages<BackendPurchaseOrderDTO>(
         (page, pageSize) =>
@@ -85,34 +86,52 @@ export function useCreateSupplier() {
   });
 }
 
-export function useCreatePurchaseOrder() {
+function toOrderBody(payload: CreatePurchaseOrderInput) {
+  if (!payload.supplierId) {
+    throw new Error("Supplier ID is required.");
+  }
+  return toCreatePurchaseOrderPayload({
+    supplierId: payload.supplierId,
+    locationId: payload.locationId,
+    expectedAt: payload.expectedAt,
+    items: payload.items.map((item) => {
+      if (!item.productId) {
+        throw new Error(`Product ID is missing for ${item.name}.`);
+      }
+      return {
+        productId: item.productId,
+        quantity: item.quantityOrdered,
+        unitCost: item.unitCost,
+      };
+    }),
+  });
+}
+
+/** Creates a draft, or replaces the contents of the draft given by `draftId`. */
+export function useSavePurchaseOrder() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (payload: CreatePurchaseOrderInput) => {
-      if (!payload.supplierId) {
-        throw new Error("Supplier ID is required.");
-      }
-      const items = payload.items.map((item) => {
-        if (!item.productId) {
-          throw new Error(`Product ID is missing for ${item.name}.`);
-        }
-        return {
-          productId: item.productId,
-          quantity: item.quantityOrdered,
-          unitCost: item.unitCost,
-        };
-      });
-      const dto = await apiClient.post<BackendPurchaseOrderDTO>(
-        "/purchase-orders",
-        toCreatePurchaseOrderPayload({
-          supplierId: payload.supplierId,
-          locationId: payload.locationId,
-          expectedAt: payload.expectedAt,
-          items,
-        }),
-        { suppressErrorToast: true },
-      );
+    mutationFn: async ({
+      draftId,
+      payload,
+    }: {
+      draftId: string | null;
+      payload: CreatePurchaseOrderInput;
+    }) => {
+      const body = toOrderBody(payload);
+      const options = { suppressErrorToast: true };
+      const dto = draftId
+        ? await apiClient.patch<BackendPurchaseOrderDTO>(
+            `/purchase-orders/${draftId}`,
+            { ...body, expectedDate: body.expectedDate ?? null },
+            options,
+          )
+        : await apiClient.post<BackendPurchaseOrderDTO>(
+            "/purchase-orders",
+            body,
+            options,
+          );
       return mapPurchaseOrderDto(dto);
     },
     onSuccess: async () => {

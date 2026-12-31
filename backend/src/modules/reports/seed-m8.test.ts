@@ -1,3 +1,4 @@
+import { deleteHistory } from '../../shared/history';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -57,7 +58,7 @@ describe('seedM8Demo', () => {
     await prisma.salesOrderItem.deleteMany({ where: { businessId } });
     await prisma.salesOrder.deleteMany({ where: { businessId } });
     await prisma.customer.deleteMany({ where: { businessId } });
-    await prisma.stockMovement.deleteMany({ where: { businessId } });
+    await deleteHistory((tx) => tx.stockMovement.deleteMany({ where: { businessId } }));
     await prisma.stockLevel.deleteMany({ where: { businessId } });
     await prisma.product.deleteMany({ where: { businessId } });
     await prisma.category.deleteMany({ where: { businessId } });

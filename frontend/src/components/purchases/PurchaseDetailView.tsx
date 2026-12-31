@@ -75,18 +75,21 @@ export function PurchaseDetailView({
 
   const totals = useMemo(() => {
     if (!purchaseOrder) {
-      return { ordered: 0, amount: "0.00" };
+      return { ordered: 0, received: 0, amount: "0.00" };
     }
     let ordered = 0;
+    let received = 0;
     const lineTotals: string[] = [];
 
     for (const item of purchaseOrder.items) {
       ordered += item.quantityOrdered;
+      received += item.quantityReceived ?? 0;
       lineTotals.push(lineTotal(item.unitCost, item.quantityOrdered));
     }
 
     return {
       ordered,
+      received,
       amount: sum(lineTotals),
     };
   }, [purchaseOrder]);
@@ -134,6 +137,7 @@ export function PurchaseDetailView({
     locations.find((l) => l.id === purchaseOrder.locationId)?.name ?? null;
   const currentActing = acting ?? localActing;
   const isBusy = currentActing !== null;
+  const branch = isMultiBranch ? branchName : null;
   const isPending =
     purchaseOrder.status === "DRAFT" ||
     purchaseOrder.status === "ISSUED" ||
@@ -246,8 +250,17 @@ export function PurchaseDetailView({
 
           <div className="space-y-1 text-sm text-muted-foreground sm:text-right">
             <p>Expected: {formatDate(purchaseOrder.expectedAt)}</p>
-            {isMultiBranch && branchName && <p>Branch: {branchName}</p>}
-            <p>Ordered: {formatQuantity(totals.ordered)} units</p>
+            {branch && <p>Branch: {branch}</p>}
+            <p>
+              Received: {formatQuantity(totals.received)} of{" "}
+              {formatQuantity(totals.ordered)} units
+            </p>
+            {purchaseOrder.issuedAt && (
+              <p>Issued: {formatDate(purchaseOrder.issuedAt)}</p>
+            )}
+            {purchaseOrder.createdBy && (
+              <p>Created by: {purchaseOrder.createdBy}</p>
+            )}
           </div>
         </div>
       </section>
@@ -262,7 +275,8 @@ export function PurchaseDetailView({
             <thead className="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>
-                <th className="px-4 py-3 text-right font-medium">Quantity</th>
+                <th className="px-4 py-3 text-right font-medium">Ordered</th>
+                <th className="px-4 py-3 text-right font-medium">Received</th>
                 <th className="px-4 py-3 text-right font-medium">Unit cost</th>
                 <th className="px-4 py-3 text-right font-medium">
                   Line total
@@ -321,6 +335,9 @@ export function PurchaseDetailView({
                       {formatQuantity(item.quantityOrdered)} {item.unit}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
+                      {formatQuantity(item.quantityReceived ?? 0)}
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums">
                       {formatMoney(item.unitCost)}
                     </td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">
@@ -333,7 +350,7 @@ export function PurchaseDetailView({
             <tfoot className="border-t border-border bg-muted/30">
               <tr>
                 <td
-                  colSpan={3}
+                  colSpan={4}
                   className="px-4 py-3 text-right text-sm font-medium text-muted-foreground"
                 >
                   Order total
@@ -349,6 +366,14 @@ export function PurchaseDetailView({
 
       {((canCancel && (isCancellable || isDraft)) || (canReceive && isReceivable)) && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card p-4 shadow-lg md:static md:border-t-0 md:bg-transparent md:p-0 md:shadow-none">
+          {canCancel && isDraft && (
+            <Link
+              href={`/purchases/${purchaseOrder.id}/edit`}
+              className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-accent"
+            >
+              Edit draft
+            </Link>
+          )}
           {canCancel && isDraft && onIssue && (
             <Button
               type="button"

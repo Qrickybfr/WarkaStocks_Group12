@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { DashboardStat } from "@/components/dashboard/dashboard-data";
+import { formatMoney } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 const STAT_ICONS = {
@@ -51,9 +52,9 @@ export function StatCards({ stats }: { stats: DashboardStat[] }) {
                   stat.tone === "warning" ? "text-[#d97706]" : "text-[#101828]",
                 )}
               >
-                {stat.value}
+                {stat.unit === "ETB" ? formatMoney(stat.value) : stat.value}
               </span>
-              {stat.unit && (
+              {stat.unit && stat.unit !== "ETB" && (
                 <span className="text-xs font-medium text-[#667085]">
                   {stat.unit}
                 </span>

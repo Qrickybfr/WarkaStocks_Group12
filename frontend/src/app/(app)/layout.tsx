@@ -14,7 +14,7 @@ export default async function Layout({
 }) {
   const { session, businessSuspended } = await getSessionOrStatus();
   if (businessSuspended) redirect("/pending-approval?status=suspended");
-  if (!session) redirect("/select-role");
+  if (!session) redirect("/login");
   if (session.mustChangePassword) redirect("/change-password");
   if (session.role === "SUPER_ADMIN") redirect("/forbidden");
 
@@ -26,7 +26,7 @@ export default async function Layout({
     redirect("/pending-approval?status=suspended");
   }
   if (businessStatus !== "ACTIVE") {
-    redirect("/select-role");
+    redirect("/login");
   }
 
   const pathname = (await headers()).get("x-pathname");

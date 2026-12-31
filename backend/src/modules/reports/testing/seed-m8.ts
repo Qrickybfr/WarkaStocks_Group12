@@ -210,6 +210,7 @@ export async function seedM8Demo(
           businessId: business.id,
           orderNumber: `DEMO-${tag}-${String(i + 1).padStart(3, '0')}`,
           customerId: spec.customerId,
+          locationId: depot.id,
           total: lineTotal,
           status: spec.status,
           createdBy: owner.id,

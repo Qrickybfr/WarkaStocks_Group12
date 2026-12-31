@@ -44,6 +44,10 @@ const customerSchema = z.object({
     .string()
     .trim()
     .max(200, "Address must be 200 characters or less"),
+  notes: z
+    .string()
+    .trim()
+    .max(500, "Notes must be 500 characters or less"),
 });
 
 export type CustomerFormValues = z.infer<typeof customerSchema>;
@@ -53,6 +57,7 @@ export interface CustomerFormSubmitInput {
   phone?: string;
   email?: string;
   address?: string;
+  notes?: string;
 }
 
 interface CustomerFormDialogProps {
@@ -85,6 +90,7 @@ export function CustomerFormDialog({
       phone: customer?.phone ?? "",
       email: customer?.email ?? "",
       address: customer?.address ?? "",
+      notes: customer?.notes ?? "",
     },
   });
 
@@ -96,6 +102,7 @@ export function CustomerFormDialog({
         phone: values.phone,
         email: customer ? values.email : values.email || undefined,
         address: customer ? values.address : values.address || undefined,
+        notes: customer ? values.notes : values.notes || undefined,
       });
       onClose();
     } catch (err) {
@@ -194,6 +201,22 @@ export function CustomerFormDialog({
           {errors.address && (
             <p className="mt-1 text-xs text-destructive" role="alert">
               {errors.address.message}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <Label htmlFor="customer-notes">Notes (optional)</Label>
+          <Input
+            id="customer-notes"
+            placeholder="Delivery or payment preferences"
+            aria-invalid={!!errors.notes}
+            className="mt-1.5"
+            {...register("notes")}
+          />
+          {errors.notes && (
+            <p className="mt-1 text-xs text-destructive" role="alert">
+              {errors.notes.message}
             </p>
           )}
         </div>

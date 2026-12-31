@@ -230,7 +230,7 @@ export async function approveRestockSuggestion(
       );
     }
 
-    const poNumber = await nextNumber(tx, ctx.businessId, 'PO', 'PO');
+    const poNumber = await nextNumber(tx, ctx.businessId, 'purchase_order', 'PO');
     const po = await tx.purchaseOrder.create({
       data: {
         businessId: ctx.businessId,
@@ -238,6 +238,7 @@ export async function approveRestockSuggestion(
         supplierId: supplier.id,
         locationId,
         status: POStatus.DRAFT,
+        createdBy: ctx.userId,
         items: {
           create: {
             businessId: ctx.businessId,

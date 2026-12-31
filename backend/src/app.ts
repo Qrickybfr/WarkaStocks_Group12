@@ -8,6 +8,7 @@ import {
   adminDashboardRouter,
   adminPasswordResetRouter,
 } from './modules/admin-businesses/routes';
+import { aiImportRouter } from './modules/ai-import/routes';
 import { authRouter } from './modules/auth/routes';
 import { businessRouter, settingsRouter } from './modules/business/routes';
 import { adminChatRouter, publicChatRouter } from './modules/chat/routes';
@@ -85,6 +86,7 @@ export function createApp(): Express {
   app.use('/api/v1/dashboard', dashboardRouter);
   app.use('/api/v1/reports', reportsRouter);
   app.use('/api/v1/restock', restockRouter);
+  app.use('/api/v1/ai/import', aiImportRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -73,6 +73,11 @@ enum RestockRunTrigger {
   ON_DEMAND
 }
 
+enum StockImportStatus {
+  DRAFT
+  CONFIRMED
+}
+
 enum ChatSender {
   OWNER
   ADMIN
@@ -107,6 +112,7 @@ model Business {
   settings              BusinessSetting?
   restockDismissals     RestockDismissal[]
   restockRuns           RestockRun[]
+  stockImports          StockImport[]
 }
 
 model BusinessApplication {
@@ -160,6 +166,9 @@ model User {
   location              Location?              @relation(fields: [locationId], references: [id])
   stockMovements        StockMovement[]
   salesOrders           SalesOrder[]
+  purchaseOrders        PurchaseOrder[]
+  customers             Customer[]
+  stockImports          StockImport[]
   auditLogs             AuditLog[]
   idempotencyKeys       IdempotencyKey[]
   passwordResetRequests PasswordResetRequest[]
@@ -232,6 +241,8 @@ model Location {
   stockLevels    StockLevel[]
   stockMovements StockMovement[]
   purchaseOrders PurchaseOrder[]
+  salesOrders    SalesOrder[]
+  stockImports   StockImport[]
 
   @@index([businessId])
 }
@@ -328,10 +339,14 @@ model Customer {
   phone      String
   email      String?
   address    String?
+  notes      String?
+  /// Staff member who first recorded the customer.
+  createdBy  String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
   business    Business     @relation(fields: [businessId], references: [id])
+  creator     User?        @relation(fields: [createdBy], references: [id])
   salesOrders SalesOrder[]
 
   @@index([businessId])
@@ -344,14 +359,20 @@ model SalesOrder {
   businessId  String
   orderNumber String
   customerId  String?
+  /// Branch the stock is sold from.
+  locationId  String?
   total       Decimal     @db.Decimal(12, 2)
   status      OrderStatus @default(PENDING)
   createdBy   String
+  confirmedAt DateTime?
+  completedAt DateTime?
+  cancelledAt DateTime?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
   business Business         @relation(fields: [businessId], references: [id])
   customer Customer?        @relation(fields: [customerId], references: [id])
+  location Location?        @relation(fields: [locationId], references: [id])
   creator  User             @relation(fields: [createdBy], references: [id])
   items    SalesOrderItem[]
 
@@ -360,6 +381,7 @@ model SalesOrder {
   @@index([businessId, status, createdAt(sort: Desc)])
   @@index([businessId, createdAt(sort: Desc)])
   @@index([businessId, customerId, createdAt(sort: Desc)])
+  @@index([businessId, locationId, createdAt(sort: Desc)])
   @@index([customerId])
   @@index([createdBy])
 }
@@ -408,12 +430,15 @@ model PurchaseOrder {
   status       POStatus  @default(DRAFT)
   expectedDate DateTime?
   issuedAt     DateTime?
+  receivedAt   DateTime?
+  createdBy    String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   business Business            @relation(fields: [businessId], references: [id])
   supplier Supplier            @relation(fields: [supplierId], references: [id])
   location Location?           @relation(fields: [locationId], references: [id])
+  creator  User?               @relation(fields: [createdBy], references: [id])
   items    PurchaseOrderItem[]
 
   @@unique([businessId, poNumber])
@@ -449,6 +474,7 @@ model AuditLog {
   action     String
   entity     String
   entityId   String
+  metadata   Json?
   createdAt  DateTime @default(now())
 
   business Business? @relation(fields: [businessId], references: [id])
@@ -465,6 +491,7 @@ model IdempotencyKey {
   businessId   String
   userId       String
   endpoint     String
+  requestHash  String?
   responseBody Json
   createdAt    DateTime @default(now())
 
@@ -537,5 +564,25 @@ model RestockRun {
   user     User?    @relation(fields: [createdBy], references: [id], onDelete: SetNull)
 
   @@unique([businessId, nightlyDate])
+  @@index([businessId, createdAt(sort: Desc)])
+}
+
+/// One opening-stock import: the rows read from a photo and, once a person has
+/// checked them, the rows that were actually saved.
+model StockImport {
+  id            String            @id @default(cuid())
+  businessId    String
+  status        StockImportStatus @default(DRAFT)
+  extractedRows Json
+  confirmedRows Json?
+  locationId    String?
+  createdBy     String
+  createdAt     DateTime          @default(now())
+  confirmedAt   DateTime?
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  location Location? @relation(fields: [locationId], references: [id])
+  user     User      @relation(fields: [createdBy], references: [id])
+
   @@index([businessId, createdAt(sort: Desc)])
 }

@@ -22,7 +22,7 @@ const POLL_INTERVAL_MS = 15_000;
 function formatDateTime(iso: string) {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleString("en-US", {
+  return dt.toLocaleString("en-GB", {
     month: "short",
     day: "numeric",
     hour: "2-digit",

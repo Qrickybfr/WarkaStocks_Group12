@@ -75,25 +75,9 @@ export async function loginWithCredentials(input: {
   email: string;
   password: string;
   rememberDevice?: boolean;
-  role?: Role | null;
 }): Promise<void> {
-  const body: {
-    email: string;
-    password: string;
-    rememberDevice?: boolean;
-    role?: "STOREKEEPER" | "SALES_REP";
-  } = {
-    email: input.email,
-    password: input.password,
-    rememberDevice: input.rememberDevice,
-  };
-
-  if (input.role === "STOREKEEPER" || input.role === "SALES_REP") {
-    body.role = input.role;
-  }
-
   try {
-    await apiClient.post("/auth/login", body, {
+    await apiClient.post("/auth/login", input, {
       skipAuthRedirect: true,
       suppressErrorToast: true,
     });

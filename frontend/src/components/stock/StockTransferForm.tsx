@@ -61,6 +61,11 @@ export function StockTransferForm({
       return;
     }
 
+    if (!reason.trim()) {
+      setError("Please provide a reason for this transfer.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -69,7 +74,7 @@ export function StockTransferForm({
         fromLocationId: effectiveFromLocationId,
         toLocationId,
         quantity: parsedQuantity,
-        reason,
+        reason: reason.trim(),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Transfer failed.");
@@ -147,9 +152,10 @@ export function StockTransferForm({
 
       <div>
         <label className="mb-1 block text-sm font-medium">
-          Reason (optional)
+          Reason
         </label>
         <textarea
+          aria-label="Reason"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           className="w-full rounded-md border bg-background p-3 text-sm"

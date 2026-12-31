@@ -808,6 +808,7 @@ describe('auth module (warka_test)', () => {
         fromLocationId: loc1.id,
         toLocationId: loc2.id,
         quantity: 5,
+        reason: 'Replenish showroom',
       });
     expect(transferRes.status).toBe(200);
 

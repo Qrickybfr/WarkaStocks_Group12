@@ -43,7 +43,7 @@
  *   `<a href={`${API_URL}/api/v1/reports/stock.csv`}>Download Stock CSV</a>`
  */
 
-import { Router } from 'express';
+import { Router, type NextFunction, type Response } from 'express';
 import { requireAuth } from '../../shared/auth';
 import { withDbReadRetry } from '../../shared/db';
 import { requirePermission } from '../../shared/permissions';
@@ -51,15 +51,20 @@ import { validate } from '../../shared/validate';
 import { formatCsvFilename } from './csv';
 import {
   businessReportQuerySchema,
+  purchaseReportQuerySchema,
   reportQuerySchema,
   salesReportQuerySchema,
   type BusinessReportQuery,
+  type PurchaseReportQuery,
+  type ReportQuery,
   type SalesReportQuery,
 } from './schema';
 import {
   businessReport,
+  purchaseReport,
   salesReport,
   stockReport,
+  streamPurchaseCsv,
   streamSalesCsv,
   streamStockCsv,
 } from './service';
@@ -122,63 +127,74 @@ reportsRouter.get(
   }
 );
 
+/**
+ * Streams a CSV download. The first chunk is read before any header is sent, so
+ * an error in the first query still reaches the client as a JSON error.
+ */
+async function sendCsv(
+  res: Response,
+  next: NextFunction,
+  name: string,
+  generator: AsyncGenerator<string>
+): Promise<void> {
+  try {
+    const first = await generator.next();
+    res
+      .status(200)
+      .set('Content-Type', 'text/csv; charset=utf-8')
+      .set('Content-Disposition', `attachment; filename="${formatCsvFilename(name)}"`);
+    if (!first.done) {
+      res.write(first.value);
+    }
+    for await (const chunk of generator) {
+      res.write(chunk);
+    }
+    res.end();
+  } catch (err) {
+    if (res.headersSent) {
+      res.destroy(err instanceof Error ? err : new Error(String(err)));
+      return;
+    }
+    next(err);
+  }
+}
+
 reportsRouter.get(
-  '/sales.csv',
+  '/purchases',
   requirePermission('reports:read'),
-  validate({ query: salesReportQuerySchema }),
+  validate({ query: purchaseReportQuerySchema }),
   async (req, res, next) => {
     try {
-      // FRONTEND: Option A works via <a href> / window.location on same-site cookies.
-      // Option B (fetch -> blob) needs CORS `exposedHeaders: ['Content-Disposition']` to read filename.
-      const generator = streamSalesCsv(req.ctx!, req.query as SalesReportQuery);
-      const first = await generator.next();
-      res
-        .status(200)
-        .set('Content-Type', 'text/csv; charset=utf-8')
-        .set('Content-Disposition', `attachment; filename="${formatCsvFilename('sales')}"`);
-      if (!first.done) {
-        res.write(first.value);
-      }
-      for await (const chunk of generator) {
-        res.write(chunk);
-      }
-      res.end();
+      const result = await withDbReadRetry(() =>
+        purchaseReport(req.ctx!, req.query as PurchaseReportQuery)
+      );
+      res.status(200).json(result);
     } catch (err) {
-      if (res.headersSent) {
-        res.destroy(err instanceof Error ? err : new Error(String(err)));
-        return;
-      }
       next(err);
     }
   }
 );
 
 reportsRouter.get(
+  '/sales.csv',
+  requirePermission('reports:read'),
+  validate({ query: salesReportQuerySchema }),
+  (req, res, next) =>
+    sendCsv(res, next, 'sales', streamSalesCsv(req.ctx!, req.query as SalesReportQuery))
+);
+
+reportsRouter.get(
   '/stock.csv',
   requirePermission('reports:stock'),
   validate({ query: reportQuerySchema }),
-  async (req, res, next) => {
-    try {
-      // FRONTEND: Keep the leading UTF-8 BOM (\uFEFF) when saving blobs so Excel renders Amharic text.
-      const generator = streamStockCsv(req.ctx!);
-      const first = await generator.next();
-      res
-        .status(200)
-        .set('Content-Type', 'text/csv; charset=utf-8')
-        .set('Content-Disposition', `attachment; filename="${formatCsvFilename('stock')}"`);
-      if (!first.done) {
-        res.write(first.value);
-      }
-      for await (const chunk of generator) {
-        res.write(chunk);
-      }
-      res.end();
-    } catch (err) {
-      if (res.headersSent) {
-        res.destroy(err instanceof Error ? err : new Error(String(err)));
-        return;
-      }
-      next(err);
-    }
-  }
+  (req, res, next) =>
+    sendCsv(res, next, 'stock', streamStockCsv(req.ctx!, req.query as ReportQuery))
+);
+
+reportsRouter.get(
+  '/purchases.csv',
+  requirePermission('reports:read'),
+  validate({ query: purchaseReportQuerySchema }),
+  (req, res, next) =>
+    sendCsv(res, next, 'purchases', streamPurchaseCsv(req.ctx!, req.query as PurchaseReportQuery))
 );

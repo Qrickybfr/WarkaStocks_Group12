@@ -11,7 +11,7 @@ import { SaleLines, type SaleLineItem } from "@/components/orders/SaleLines";
 import { SaleSummary } from "@/components/orders/SaleSummary";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage, isInsufficientStock } from "@/lib/errors";
-import type { Customer } from "@/types/commerce";
+import type { Customer, SalesOrder } from "@/types/commerce";
 import type { Product, StockLevel } from "@/types/inventory";
 import type { Location } from "@/types/platform";
 
@@ -19,6 +19,8 @@ export interface NewSalePayload {
   locationId: string;
   customerId: string | null;
   idempotencyKey: string;
+  /** PENDING keeps the order open for changes and takes no stock. */
+  status: "PENDING" | "CONFIRMED";
   items: { productId: string; quantity: number }[];
 }
 
@@ -32,11 +34,16 @@ export interface NewSaleFormProps {
   isLoading?: boolean;
   loadError?: unknown;
   saving?: boolean;
+  /** A pending order to change; saving it does not confirm it. */
+  editingOrder?: SalesOrder | null;
   onConfirm?: (payload: NewSalePayload) => Promise<void> | void;
   onSearch?: (text: string) => void;
   onCreateCustomer?: (input: {
     name: string;
     phone?: string;
+    email?: string;
+    address?: string;
+    notes?: string;
   }) => Promise<Customer> | Customer;
 }
 
@@ -50,6 +57,7 @@ export function NewSaleForm({
   isLoading = false,
   loadError = null,
   saving = false,
+  editingOrder = null,
   onConfirm,
   onSearch,
   onCreateCustomer,
@@ -57,15 +65,26 @@ export function NewSaleForm({
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     crypto.randomUUID(),
   );
-  const [selectedLocationId, setSelectedLocationId] = useState("");
-  const [customerId, setCustomerId] = useState<string | null>(null);
-  const [lines, setLines] = useState<SaleLineItem[]>([]);
+  const [selectedLocationId, setSelectedLocationId] = useState(
+    editingOrder?.locationId ?? "",
+  );
+  const [customerId, setCustomerId] = useState<string | null>(
+    editingOrder?.customerId ?? null,
+  );
+  const [lines, setLines] = useState<SaleLineItem[]>(() =>
+    (editingOrder?.items ?? []).flatMap((item) => {
+      const product = products.find((p) => p.id === item.productId);
+      return product ? [{ product, quantity: item.quantity }] : [];
+    }),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [stockOverrides, setStockOverrides] = useState<Record<string, number>>(
     {},
   );
-  const [saleCompleted, setSaleCompleted] = useState(false);
+  const [savedStatus, setSavedStatus] = useState<
+    NewSalePayload["status"] | null
+  >(null);
   const confirmLockRef = useRef(false);
 
   const effectiveLocationId =
@@ -106,7 +125,7 @@ export function NewSaleForm({
   );
 
   function handleAddProduct(product: Product) {
-    setSaleCompleted(false);
+    setSavedStatus(null);
     setSubmitError(null);
     setLines((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
@@ -141,14 +160,14 @@ export function NewSaleForm({
     setCustomerId(null);
     setSubmitError(null);
     setStockOverrides({});
-    setSaleCompleted(false);
+    setSavedStatus(null);
     setIdempotencyKey(crypto.randomUUID());
   }
 
-  async function handleConfirm() {
+  async function handleSave(status: NewSalePayload["status"]) {
     if (
       lines.length === 0 ||
-      hasOverStockLine ||
+      (status === "CONFIRMED" && hasOverStockLine) ||
       submitting ||
       saving ||
       confirmLockRef.current
@@ -164,15 +183,17 @@ export function NewSaleForm({
         locationId: effectiveLocationId,
         customerId,
         idempotencyKey,
+        status,
         items: lines.map((line) => ({
           productId: line.product.id,
           quantity: line.quantity,
         })),
       });
+      if (editingOrder) return;
       setLines([]);
       setCustomerId(null);
       setStockOverrides({});
-      setSaleCompleted(true);
+      setSavedStatus(status);
       setIdempotencyKey(crypto.randomUUID());
     } catch (error) {
       const stockDetails = isInsufficientStock(error);
@@ -221,9 +242,15 @@ export function NewSaleForm({
 
   return (
     <div className="space-y-4 pb-60 lg:pb-0">
-      {saleCompleted && (
+      {savedStatus && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
-          <SuccessMessage message="Sale confirmed successfully." />
+          <SuccessMessage
+            message={
+              savedStatus === "CONFIRMED"
+                ? "Sale confirmed successfully."
+                : "Order saved as pending. Stock is taken when you confirm it."
+            }
+          />
           <Button type="button" variant="outline" onClick={handleStartNewSale}>
             New sale
           </Button>
@@ -269,9 +296,12 @@ export function NewSaleForm({
             itemCount={itemCount}
             total={total}
             saving={saving || submitting}
-            disabled={lines.length === 0 || hasOverStockLine}
+            canSave={lines.length > 0}
+            canConfirm={lines.length > 0 && !hasOverStockLine}
+            isEditing={Boolean(editingOrder)}
             errorMessage={submitError}
-            onConfirm={() => void handleConfirm()}
+            onConfirm={() => void handleSave("CONFIRMED")}
+            onSavePending={() => void handleSave("PENDING")}
           />
         </div>
       </div>

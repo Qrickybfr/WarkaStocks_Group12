@@ -27,8 +27,31 @@ export interface OwnerDashboardData {
   recentOrders: {
     orderNo: string;
     customer: string;
-    status: "CONFIRMED" | "FULFILLED";
+    status: "PENDING" | "CONFIRMED" | "FULFILLED" | "CANCELLED";
     amount: string;
   }[];
   byBranch: OwnerDashboardBranchRow[];
+  purchasing: OwnerDashboardPurchasing | null;
+  restockForecast: OwnerDashboardForecast | null;
+}
+
+export interface OwnerDashboardPurchasing {
+  openCount: number;
+  outstandingValue: string;
+  overdueCount: number;
+  upcoming: {
+    id: string;
+    poNumber: string;
+    supplierName: string;
+    branchName: string | null;
+    expectedDate: string | null;
+    overdue: boolean;
+  }[];
+}
+
+/** The latest saved restock run. */
+export interface OwnerDashboardForecast {
+  ranAt: string;
+  recommendedCount: number;
+  productsEvaluated: number;
 }

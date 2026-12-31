@@ -26,7 +26,7 @@ import { withDbReadRetry } from '../../shared/db';
 import { requirePermission } from '../../shared/permissions';
 import { validate } from '../../shared/validate';
 import { dashboardQuerySchema, type DashboardQuery } from './schema';
-import { getSummary } from './service';
+import { getNotifications, getSummary } from './service';
 
 export const dashboardRouter = Router();
 
@@ -46,6 +46,18 @@ dashboardRouter.get(
     try {
       const result = await withDbReadRetry(() => getSummary(req.ctx!, req.query as DashboardQuery));
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+dashboardRouter.get(
+  '/notifications',
+  requirePermission('reports:stock'),
+  async (req, res, next) => {
+    try {
+      res.status(200).json(await withDbReadRetry(() => getNotifications(req.ctx!)));
     } catch (err) {
       next(err);
     }

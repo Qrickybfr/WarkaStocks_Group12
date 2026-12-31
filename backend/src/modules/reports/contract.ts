@@ -52,6 +52,10 @@ export interface SalesReportOrderRow {
   orderId: string;
   orderNo: string;
   customerName: string;
+  customerPhone: string | null;
+  branchName: string | null;
+  /** Staff member who made the sale. */
+  soldBy: string;
   date: string;
   units: number;
   total: string;
@@ -70,6 +74,60 @@ export interface SalesReportResponse {
   daily: SalesReportDailyRow[];
   topProducts: SalesReportTopProduct[];
   orders: SalesReportOrderRow[];
+  byBranch: SalesReportBranchRow[];
+}
+
+export interface SalesReportBranchRow {
+  locationId: string | null;
+  branchName: string;
+  orders: number;
+  total: string;
+}
+
+export type PurchaseOrderStatus =
+  | 'DRAFT'
+  | 'ISSUED'
+  | 'PARTIALLY_RECEIVED'
+  | 'RECEIVED'
+  | 'CANCELLED';
+
+export interface PurchaseReportRow {
+  purchaseOrderId: string;
+  poNumber: string;
+  status: PurchaseOrderStatus;
+  supplierName: string;
+  branchName: string | null;
+  orderedAt: string;
+  expectedDate: string | null;
+  receivedAt: string | null;
+  /** Past its expected date and not fully received. */
+  overdue: boolean;
+  unitsOrdered: number;
+  unitsReceived: number;
+  orderedValue: string;
+  receivedValue: string;
+}
+
+export interface PurchaseReportGroupRow {
+  id: string | null;
+  name: string;
+  orders: number;
+  orderedValue: string;
+  receivedValue: string;
+}
+
+export interface PurchaseReportResponse {
+  summary: {
+    orderCount: number;
+    orderedValue: string;
+    receivedValue: string;
+    outstandingValue: string;
+    overdueCount: number;
+  };
+  bySupplier: PurchaseReportGroupRow[];
+  byBranch: PurchaseReportGroupRow[];
+  /** Newest 100 orders; the CSV has all of them. */
+  orders: PurchaseReportRow[];
 }
 
 export interface StockReportLocationRow {
@@ -146,6 +204,11 @@ export interface StockReportQueryParams {
 
 export interface SalesReportQueryParams extends StockReportQueryParams {
   status?: OrderStatus;
+}
+
+export interface PurchaseReportQueryParams extends StockReportQueryParams {
+  status?: PurchaseOrderStatus;
+  supplierId?: string;
 }
 
 export interface BusinessReportQueryParams {

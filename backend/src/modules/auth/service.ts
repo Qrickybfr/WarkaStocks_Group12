@@ -5,6 +5,7 @@ import { hashPassword, signSession, verifyPassword } from '../../shared/auth';
 import type { Ctx } from '../../shared/context';
 import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
+import { logger } from '../../shared/http/logger';
 import { PERMISSIONS, type Permission } from '../../shared/permissions';
 import type {
   ChangePasswordInput,
@@ -68,11 +69,28 @@ export async function login(_ctx: Ctx | null, input: LoginInput) {
   const hashToVerify = user ? user.passwordHash : await getDummyHash();
   const valid = await verifyPassword(hashToVerify, input.password);
 
-  if (!user || !valid) {
+  if (!user) {
+    logger.warn('Sign-in failed for an unknown email');
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Wrong email or password');
+  }
+
+  const auditFailure = (reason: string) =>
+    writeAudit(
+      { businessId: user.businessId, userId: user.id, role: user.role },
+      'LOGIN_FAILED',
+      'User',
+      user.id,
+      undefined,
+      { reason }
+    );
+
+  if (!valid) {
+    await auditFailure('WRONG_PASSWORD');
     throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, 'Wrong email or password');
   }
 
   if (!user.active) {
+    await auditFailure('ACCOUNT_DEACTIVATED');
     throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Your account has been deactivated');
   }
 
@@ -81,6 +99,7 @@ export async function login(_ctx: Ctx | null, input: LoginInput) {
       where: { userId: user.id, status: 'APPROVED' },
       data: { status: 'EXPIRED' },
     });
+    await auditFailure('TEMPORARY_PASSWORD_EXPIRED');
     throw new AppError(
       ERROR_CODES.UNAUTHENTICATED,
       401,
@@ -91,6 +110,7 @@ export async function login(_ctx: Ctx | null, input: LoginInput) {
   if (user.role !== 'SUPER_ADMIN') {
     const status = user.business?.status;
     if (!status || status === 'SUSPENDED') {
+      await auditFailure('BUSINESS_SUSPENDED');
       throw new AppError(ERROR_CODES.BUSINESS_NOT_ACTIVE, 403, 'Your business has been suspended');
     }
   }
@@ -303,14 +323,16 @@ export async function registerBusiness(_ctx: Ctx | null, input: RegisterBusiness
         },
       });
 
-      await tx.location.create({
-        data: {
+      await tx.location.createMany({
+        data: [
+          { name: 'Main', type: 'SHOWROOM' as const },
+          { name: 'Main Depot', type: 'DEPOT' as const },
+        ].map((location) => ({
+          ...location,
           businessId: business.id,
-          name: 'Main',
-          type: 'SHOWROOM',
           address: input.registeredAddress.trim(),
           phone,
-        },
+        })),
       });
 
       const user = await tx.user.create({

@@ -1,4 +1,5 @@
 const ACTIVE_BRANCH_STORAGE_KEY = "warka-active-branch";
+const REMEMBERED_EMAIL_KEY = "warka_remembered_email";
 const PENDING_TEMP_EMAIL_KEY = "warka_pending_temp_email";
 
 export interface StoredBranchState {
@@ -60,5 +61,28 @@ export function getPendingTempEmail(): string {
     return window.sessionStorage.getItem(PENDING_TEMP_EMAIL_KEY) ?? "";
   } catch {
     return "";
+  }
+}
+
+/** The email kept on this device by "Remember my email". Passwords are never kept. */
+export function readRememberedEmail(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(REMEMBERED_EMAIL_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function writeRememberedEmail(email: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (email) {
+      window.localStorage.setItem(REMEMBERED_EMAIL_KEY, email);
+    } else {
+      window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+    }
+  } catch {
+    // ignore storage errors
   }
 }

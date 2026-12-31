@@ -803,7 +803,7 @@ export interface paths {
                         fromLocationId: string;
                         toLocationId: string;
                         quantity: number;
-                        reason?: string;
+                        reason: string;
                     };
                 };
             };
@@ -2115,6 +2115,7 @@ export interface paths {
                         /** Format: email */
                         email?: string;
                         address?: string;
+                        notes?: string;
                     };
                 };
             };
@@ -2241,6 +2242,7 @@ export interface paths {
                 query?: {
                     status?: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
                     customerId?: string;
+                    locationId?: string;
                     from?: string;
                     to?: string;
                     page?: number;
@@ -2270,7 +2272,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * Create a sales order (orders:create — BUSINESS_ADMIN or SALES_REP)
+         * Create a sales order, confirmed or saved as pending (orders:create)
          * @description Requires an Idempotency-Key header. A SALES_REP with an assigned locationId
          *     may only create orders in that branch (403 FORBIDDEN otherwise). A SALES_REP
          *     with locationId: null (no branch assigned) is allowed on any active branch
@@ -2290,6 +2292,12 @@ export interface paths {
                     "application/json": {
                         locationId: string;
                         customerId?: string;
+                        /**
+                         * @description PENDING saves an editable order without taking stock
+                         * @default CONFIRMED
+                         * @enum {string}
+                         */
+                        status?: "PENDING" | "CONFIRMED";
                         items: {
                             productId: string;
                             quantity: number;
@@ -2298,7 +2306,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Created CONFIRMED sales order */
+                /** @description Created sales order */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -2396,6 +2404,101 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit a PENDING order; a seller may edit only orders of their branch */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        locationId?: string;
+                        customerId?: string | null;
+                        items?: {
+                            productId: string;
+                            quantity: number;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated order, priced again from the current product prices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Order not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Order is no longer pending (INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/orders/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a PENDING order and take its stock */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Confirmed order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Order not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description INSUFFICIENT_STOCK or INVALID_STATE_TRANSITION */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2734,6 +2837,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         supplierId: string;
+                        locationId?: string;
                         /** Format: date-time */
                         expectedDate?: string;
                         items: {
@@ -3072,6 +3176,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current stock and late-delivery alerts (reports:stock)
+         * @description Which alerts are listed follows the business's inventory settings.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Alerts, most urgent first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            total?: number;
+                            items?: {
+                                id?: string;
+                                /** @enum {string} */
+                                type?: "OUT_OF_STOCK" | "LOW_STOCK" | "OVERDUE_DELIVERY";
+                                title?: string;
+                                detail?: string;
+                                href?: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/sales": {
         parameters: {
             query?: never;
@@ -3094,7 +3254,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description SalesReportData ({ summary, daily, topProducts, orders }) */
+                /** @description SalesReportData ({ summary, daily, topProducts, orders, byBranch }) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3171,7 +3331,11 @@ export interface paths {
         /** Stream sales report as UTF-8 BOM CSV (BUSINESS_ADMIN only) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    from?: string;
+                    to?: string;
+                    locationId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3205,7 +3369,96 @@ export interface paths {
         /** Stream stock report as UTF-8 BOM CSV (reports:stock) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    locationId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV attachment */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Purchase report by supplier and branch (reports:read — BUSINESS_ADMIN only) */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    locationId?: string;
+                    supplierId?: string;
+                    status?: "DRAFT" | "ISSUED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description PurchaseReportResponse ({ summary, bySupplier, byBranch, orders }) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/purchases.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream purchase report as UTF-8 BOM CSV (BUSINESS_ADMIN only) */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    locationId?: string;
+                    supplierId?: string;
+                    status?: "DRAFT" | "ISSUED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3542,7 +3795,26 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        defaultReorderPoint?: number;
+                        defaultUnit?: string;
+                        lowStockAlertsEnabled?: boolean;
+                        restockSettings?: {
+                            /** @description Lead time for products that have none */
+                            leadTimeBufferDays?: number;
+                            /** @description Calculate reorder points from sales */
+                            autoReorderPoints?: boolean;
+                            notifyLowStock?: boolean;
+                            notifyOutOfStock?: boolean;
+                            /** @description Draft purchase orders after the nightly forecast */
+                            autoGenerateDraftPO?: boolean;
+                        };
+                        holidays?: Record<string, never>[];
+                    };
+                };
+            };
             responses: {
                 /** @description Updated inventory settings */
                 200: {
@@ -3606,6 +3878,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/import/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a photo of a stock list (stock:import — BUSINESS_ADMIN or STOREKEEPER)
+         * @description The body is the image itself. Nothing is saved to stock.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            responses: {
+                /** @description Rows to review */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockImport"];
+                    };
+                };
+                /** @description Not a JPEG, PNG or WebP image, or over 5 MB */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No rows could be read (AI_UNREADABLE) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description More than 30 photos in an hour (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The AI service is off or unreachable (AI_UNAVAILABLE) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save reviewed rows, adding to the branch's stock, all or nothing */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Left out when the rows were typed by hand */
+                        importId?: string;
+                        locationId: string;
+                        rows: {
+                            /** @enum {string} */
+                            action: "UPDATE" | "CREATE";
+                            quantity: number;
+                            /** @description Required for UPDATE */
+                            productId?: string;
+                            /** @description Required for CREATE, as are sku, unit, price and costPrice */
+                            name?: string;
+                            sku?: string;
+                            unit?: string;
+                            price?: string;
+                            costPrice?: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Import saved ({ id, createdProducts, updatedProducts, unitsAdded }) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Import, branch or product not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description DUPLICATE_SKU, already confirmed, or the key was used for other rows */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/import/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an import draft */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Import draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StockImport"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/restock/suggestions": {
         parameters: {
             query?: never;
@@ -3639,6 +4107,113 @@ export interface paths {
                 };
                 /** @description Forbidden */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/restock/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the restock forecast now and store the result */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Stored run covering every active, non-dismissed product */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestockRun"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/restock/runs/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the most recent stored run (nightly or on-demand) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Most recent run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestockRun"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No run recorded yet */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3868,6 +4443,75 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        StockImport: {
+            id?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "CONFIRMED";
+            /** Format: date-time */
+            createdAt?: string;
+            rows?: {
+                rawName?: string;
+                sku?: string | null;
+                /** @description null when the number could not be read */
+                quantity?: number | null;
+                unit?: string;
+                confidence?: number;
+                matchedProductId?: string | null;
+                matchedProductName?: string | null;
+            }[];
+        };
+        RestockRun: {
+            id?: string;
+            /** @enum {string} */
+            trigger?: "NIGHTLY" | "ON_DEMAND";
+            /** Format: date-time */
+            createdAt?: string;
+            productsEvaluated?: number;
+            recommendedCount?: number;
+            insufficientHistoryCount?: number;
+            items?: components["schemas"]["RestockForecast"][];
+        };
+        /** @description Forecast for one product with the figures behind it. suggestedQty = max(0, ceil(avgDailySales * (leadTimeDays + reviewPeriodDays) - onHand - onOrder)) once onHand + onOrder is at or below reorderPoint, otherwise 0. */
+        RestockForecast: {
+            id?: string;
+            productId?: string;
+            sku?: string;
+            productName?: string;
+            unit?: string;
+            costPrice?: string;
+            /** @description The point in force, typed or calculated */
+            reorderPoint?: number;
+            /** @enum {string} */
+            reorderMode?: "MANUAL" | "AUTO";
+            /** @description ceil(1.65 * daily standard deviation * sqrt(leadTimeDays)) */
+            safetyStock?: number;
+            onHand?: number;
+            onOrder?: number;
+            leadTimeDays?: number;
+            reviewPeriodDays?: number;
+            /** Format: date-time */
+            firstSaleAt?: string | null;
+            /** @description Units sold inside the averaging window */
+            unitsSold?: number;
+            /** @description Days averaged over (daysOfHistory, capped at 56) */
+            windowDays?: number;
+            /** @description unitsSold / windowDays, or 0 when insufficientHistory */
+            avgDailySales?: number;
+            /** @description avgDailySales * (leadTimeDays + reviewPeriodDays) */
+            forecastDemand?: number;
+            /** @description Days since this product's first confirmed or completed sale */
+            daysOfHistory?: number;
+            /** @description True when daysOfHistory is under 28; no quantity is recommended */
+            insufficientHistory?: boolean;
+            suggestedQty?: number;
+            needsAttention?: boolean;
+            reason?: string;
+            existingDraftPo?: {
+                id?: string;
+                poNumber?: string;
+                poNo?: string;
+            } | null;
+        };
         AuthUser: {
             id?: string;
             /** Format: email */
@@ -3894,7 +4538,7 @@ export interface components {
         };
         ErrorResponse: {
             error?: {
-                /** @description Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, PASSWORD_CHANGE_REQUIRED, VALIDATION_FAILED, NOT_FOUND, BUSINESS_NOT_ACTIVE, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK, SAME_LOCATION, ORDER_NOT_CANCELLABLE, PO_NOT_RECEIVABLE, RECEIVED_EXCEEDS_ORDERED, PO_NOT_CANCELLABLE, INVALID_STATE_TRANSITION, IDEMPOTENCY_CONFLICT, REQUEST_TIMEOUT, RATE_LIMITED) */
+                /** @description Fixed error code (e.g. UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, PASSWORD_CHANGE_REQUIRED, VALIDATION_FAILED, NOT_FOUND, BUSINESS_NOT_ACTIVE, DUPLICATE_EMAIL, DUPLICATE_SKU, INSUFFICIENT_STOCK, SAME_LOCATION, ORDER_NOT_CANCELLABLE, PO_NOT_RECEIVABLE, RECEIVED_EXCEEDS_ORDERED, PO_NOT_CANCELLABLE, INVALID_STATE_TRANSITION, IDEMPOTENCY_CONFLICT, REQUEST_TIMEOUT, RATE_LIMITED, AI_UNAVAILABLE, AI_UNREADABLE) */
                 code?: string;
                 message?: string;
                 details?: unknown;

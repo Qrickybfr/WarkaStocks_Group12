@@ -24,7 +24,7 @@ export const transferStockSchema = z.object({
   fromLocationId: z.string().min(1, 'Source location is required'),
   toLocationId: z.string().min(1, 'Destination location is required'),
   quantity: z.coerce.number().int().positive('Quantity must be a positive integer'),
-  reason: z.string().trim().optional(),
+  reason: z.string().trim().min(1, 'Reason is required').max(300),
 });
 
 export const adjustStockSchema = z

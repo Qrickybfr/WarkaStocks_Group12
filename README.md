@@ -2,6 +2,22 @@
 
 Multi-tenant inventory, sales, purchasing, and restock management platform built with Express/Prisma/PostgreSQL (`backend/`) and Next.js (`frontend/`).
 
+One sign-in page serves every role. A person with several roles uses one email and switches between them after signing in.
+
+- [User guide](docs/user-guide.md) for owners, storekeepers and sales representatives
+- [Administrator guide](docs/admin-guide.md) for running, backing up and restoring the system
+- [Licences of the libraries used](docs/licences.md)
+- [API description](backend/docs/openapi.yaml)
+
+## Try it with Docker
+
+```bash
+docker compose up --build
+docker compose exec backend npm run create-super-admin
+```
+
+Then open http://localhost:3000. For development, use the setup below instead.
+
 ## Local Setup
 
 1. **Start PostgreSQL 16 (port `5433`)**
@@ -66,7 +82,7 @@ Browser -> Vercel (Next.js frontend + proxy.ts + /api rewrite)
 - **Start Command:** `npx prisma migrate deploy && node dist/server.js`
 - **Health Check Path:** `/api/v1/health/ready`
 - **Required env vars:** `NODE_ENV`, `PORT`, `DATABASE_URL`, `JWT_SECRET`, `COOKIE_SECRET`, `PROXY_SECRET` (must match Vercel), `FRONTEND_ORIGIN`, `TRUST_PROXY` (start with `2` for Vercel -> Render)
-- **Optional env vars:** `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `PG_POOL_MAX`, `PG_IDLE_TIMEOUT_MS`, `PG_CONNECTION_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS`, `RESTOCK_NIGHTLY_ENABLED`, `RESTOCK_NIGHTLY_HOUR`
+- **Optional env vars:** `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `PG_POOL_MAX`, `PG_IDLE_TIMEOUT_MS`, `PG_CONNECTION_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS`, `RESTOCK_NIGHTLY_ENABLED`, `RESTOCK_NIGHTLY_HOUR`, `GEMINI_API_KEY` (photo import; without it only typing rows works), `GEMINI_MODEL`
 - **Nightly restock forecast:** the API runs it in-process at `RESTOCK_NIGHTLY_HOUR` (Addis Ababa time, default 2) and catches up after downtime. If the service sleeps when idle, also schedule `node dist/scripts/restock-nightly.js` as a Render Cron Job; repeating a night is safe.
 - Bootstrap the first Super Admin from the Render shell (prompts interactively with hidden input):
   ```bash
@@ -85,4 +101,14 @@ Browser -> Vercel (Next.js frontend + proxy.ts + /api rewrite)
 - Confirm direct Render requests without or with the wrong `x-warka-proxy-secret` return `403`, while requests through Vercel succeed.
 - Verify `req.ip` and `TRUST_PROXY` in Render logs (both through Vercel and with a spoofed `X-Forwarded-For` directly against Render).
 - Verify browser sign-in/reload/sign-out across roles and confirm `PROXY_SECRET` / `BACKEND_URL` never leak to client bundles or responses.
-- Because this repository is public, configure encrypted backups to a **private** destination (never GitHub Actions artifacts here) using `BACKUP_DATABASE_URL`, `BACKUP_PASSPHRASE`, and write-only storage credentials, and test restoring into a fresh scratch database before going live.
+- Turn on the daily encrypted backup as described in [docs/admin-guide.md](docs/admin-guide.md#backups). This repository is public, so backups go to private storage and never to GitHub Actions artifacts.
+
+## Checks
+
+| What | Command |
+| --- | --- |
+| Backend tests (needs `warka_test`) | `cd backend && npm test` |
+| Frontend tests | `cd frontend && npm test` |
+| End-to-end tests (both apps running, seeded database) | `cd frontend && npx playwright test` |
+| Load test for 50 users | `node scripts/load-test.mjs` |
+| API types after editing `openapi.yaml` | `cd frontend && npm run gen:api` |

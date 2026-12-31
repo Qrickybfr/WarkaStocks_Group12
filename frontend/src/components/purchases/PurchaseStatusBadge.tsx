@@ -6,8 +6,8 @@ const STATUS_META: Record<
   { label: string; className: string }
 > = {
   DRAFT: {
-    label: "Pending",
-    className: "bg-warning-soft text-warning",
+    label: "Draft",
+    className: "bg-muted text-muted-foreground",
   },
   ISSUED: {
     label: "Pending",

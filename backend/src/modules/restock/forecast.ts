@@ -31,6 +31,32 @@ export function computeSuggestedQuantity(input: {
   return Math.max(0, Math.ceil(raw));
 }
 
+/** z-score for having stock in 95% of delivery periods. */
+const SERVICE_LEVEL_Z = 1.65;
+
+/** Extra units held because daily sales vary while a delivery is on its way. */
+export function computeSafetyStock(input: {
+  unitsSold: number;
+  /** Sum of each day's units squared; days without sales add nothing. */
+  sumOfSquares: number;
+  windowDays: number;
+  leadTimeDays: number;
+}): number {
+  if (input.windowDays <= 0) return 0;
+  const mean = input.unitsSold / input.windowDays;
+  const variance = Math.max(0, input.sumOfSquares / input.windowDays - mean * mean);
+  return Math.ceil(SERVICE_LEVEL_Z * Math.sqrt(variance * input.leadTimeDays));
+}
+
+/** Demand expected until a delivery arrives, plus the safety stock. */
+export function computeAutoReorderPoint(input: {
+  avgDailySales: number;
+  leadTimeDays: number;
+  safetyStock: number;
+}): number {
+  return Math.ceil(input.avgDailySales * input.leadTimeDays) + input.safetyStock;
+}
+
 /**
  * Simple average: units sold in the window divided by the days in the window.
  * The window is the product's own sales history, capped at MAX_WINDOW_DAYS.
@@ -55,6 +81,7 @@ export function computeDemand(input: { daysOfHistory: number; unitsSold: number 
 function readRestockSettings(raw: unknown): {
   reviewPeriodDays: number;
   leadTimeBufferDays: number;
+  autoReorderPoints: boolean;
 } {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const reviewPeriod = Number(obj.reviewPeriodDays);
@@ -66,6 +93,7 @@ function readRestockSettings(raw: unknown): {
         : DEFAULT_REVIEW_PERIOD_DAYS,
     leadTimeBufferDays:
       Number.isFinite(buffer) && buffer > 0 ? Math.floor(buffer) : DEFAULT_LEAD_TIME_DAYS,
+    autoReorderPoints: obj.autoReorderPoints === true,
   };
 }
 
@@ -77,6 +105,7 @@ interface SalesHistoryRow {
   productId: string;
   firstSaleAt: Date;
   unitsSold: number;
+  sumOfSquares: number;
 }
 
 function loadSalesHistory(businessId: string, now: Date): Promise<SalesHistoryRow[]> {
@@ -84,20 +113,29 @@ function loadSalesHistory(businessId: string, now: Date): Promise<SalesHistoryRo
   // createdAt is a UTC "timestamp without time zone", so bounds are converted to
   // UTC explicitly rather than relying on the database session time zone.
   return prisma.$queryRaw<SalesHistoryRow[]>`
-    SELECT soi."productId" AS "productId",
-           MIN(so."createdAt") AS "firstSaleAt",
-           COALESCE(
-             SUM(soi."quantity") FILTER (
-               WHERE so."createdAt" >= (${windowStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')
-             ), 0
-           )::int AS "unitsSold"
-    FROM "SalesOrderItem" soi
-    JOIN "SalesOrder" so ON so."id" = soi."salesOrderId"
-    WHERE soi."businessId" = ${businessId}
-      AND so."businessId" = ${businessId}
-      AND so."status" IN ('CONFIRMED', 'COMPLETED')
-      AND so."createdAt" <= (${now.toISOString()}::timestamptz AT TIME ZONE 'UTC')
-    GROUP BY soi."productId"
+    WITH daily AS (
+      SELECT soi."productId",
+             MIN(so."createdAt") AS "firstSaleAt",
+             COALESCE(
+               SUM(soi."quantity") FILTER (
+                 WHERE so."createdAt" >= (${windowStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+               ), 0
+             ) AS "units"
+      FROM "SalesOrderItem" soi
+      JOIN "SalesOrder" so ON so."id" = soi."salesOrderId"
+      WHERE soi."businessId" = ${businessId}
+        AND so."businessId" = ${businessId}
+        AND so."status" IN ('CONFIRMED', 'COMPLETED')
+        AND so."createdAt" <= (${now.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+      GROUP BY soi."productId",
+               (so."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Addis_Ababa')::date
+    )
+    SELECT "productId",
+           MIN("firstSaleAt") AS "firstSaleAt",
+           SUM("units")::int AS "unitsSold",
+           SUM("units" * "units")::float8 AS "sumOfSquares"
+    FROM daily
+    GROUP BY "productId"
   `;
 }
 
@@ -106,7 +144,7 @@ function buildReason(f: Omit<RestockForecastDTO, 'reason'>): string {
     return `Insufficient history (${f.daysOfHistory} of ${MIN_HISTORY_DAYS} days recorded). On hand: ${f.onHand} ${f.unit} (reorder point ${f.reorderPoint}).`;
   }
   const average = `Avg ${f.avgDailySales.toFixed(2)}/day over ${f.windowDays}d`;
-  if (f.onHand <= 0) {
+  if (f.onHand <= 0 && f.needsAttention) {
     return `Out of stock. ${average}, ${f.onOrder} on order.`;
   }
   return `${average} (lead ${f.leadTimeDays}d + review ${f.reviewPeriodDays}d) minus ${f.onHand} on hand and ${f.onOrder} on order.`;
@@ -163,7 +201,7 @@ export async function buildBusinessForecast(
     ])
   );
 
-  const { reviewPeriodDays, leadTimeBufferDays } = readRestockSettings(
+  const { reviewPeriodDays, leadTimeBufferDays, autoReorderPoints } = readRestockSettings(
     settings?.restockSettings
   );
   const dismissedIds = new Set(dismissals.map((d) => d.productId));
@@ -207,15 +245,34 @@ export async function buildBusinessForecast(
       const onOrder = onOrderMap.get(product.id) ?? 0;
       const leadTimeDays =
         product.deliveryTimeDays > 0 ? product.deliveryTimeDays : leadTimeBufferDays;
-      const suggestedQty = insufficientHistory
+      const safetyStock = insufficientHistory
         ? 0
-        : computeSuggestedQuantity({
-            avgDailySales,
+        : computeSafetyStock({
+            unitsSold,
+            sumOfSquares: history?.sumOfSquares ?? 0,
+            windowDays,
             leadTimeDays,
-            reviewPeriodDays,
-            onHand,
-            onOrder,
           });
+      // Too little history to calculate from, so the typed value stays in force.
+      const isAuto = autoReorderPoints && !insufficientHistory;
+      const reorderPoint = isAuto
+        ? computeAutoReorderPoint({ avgDailySales, leadTimeDays, safetyStock })
+        : product.reorderPoint;
+
+      // A product is raised once what is on hand and on its way reaches its
+      // reorder point. One that no longer sells is not raised at all.
+      const atReorderPoint = onHand + onOrder <= reorderPoint;
+      const needsAttention = atReorderPoint && (insufficientHistory || unitsSold > 0);
+      const suggestedQty =
+        needsAttention && !insufficientHistory
+          ? computeSuggestedQuantity({
+              avgDailySales,
+              leadTimeDays,
+              reviewPeriodDays,
+              onHand,
+              onOrder,
+            })
+          : 0;
 
       const figures = {
         id: product.id,
@@ -224,7 +281,9 @@ export async function buildBusinessForecast(
         productName: product.name,
         unit: product.unit,
         costPrice: product.costPrice.toFixed(2),
-        reorderPoint: product.reorderPoint,
+        reorderPoint,
+        safetyStock,
+        reorderMode: isAuto ? ('AUTO' as const) : ('MANUAL' as const),
         onHand,
         onOrder,
         leadTimeDays,
@@ -237,7 +296,7 @@ export async function buildBusinessForecast(
         daysOfHistory,
         insufficientHistory,
         suggestedQty,
-        needsAttention: suggestedQty > 0 || onHand <= product.reorderPoint,
+        needsAttention,
         existingDraftPo: draftPoMap.get(product.id)?.dto ?? null,
       };
       return { ...figures, reason: buildReason(figures) };

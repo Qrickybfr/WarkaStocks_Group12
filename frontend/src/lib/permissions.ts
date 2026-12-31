@@ -55,7 +55,7 @@ export const ROUTE_RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/stock/adjust", roles: ["STOREKEEPER"] },
   { prefix: "/purchases", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
   { prefix: "/purchases/new", roles: ["BUSINESS_ADMIN"] },
-  { prefix: "/ai/import", roles: ["STOREKEEPER"] },
+  { prefix: "/ai/import", roles: ["BUSINESS_ADMIN", "STOREKEEPER"] },
   { prefix: "/ai/restock", roles: ["BUSINESS_ADMIN"] },
   { prefix: "/orders", roles: ["BUSINESS_ADMIN", "SALES_REP"] },
   { prefix: "/orders/new", roles: ["SALES_REP"] },
@@ -105,6 +105,7 @@ export type NavIconName =
   | "restock"
   | "import"
   | "messages"
+  | "resets"
   | "reports"
   | "settings";
 
@@ -122,6 +123,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/admin/dashboard", icon: "dashboard", roles: ["SUPER_ADMIN"] },
   { label: "Businesses", href: "/admin/businesses", icon: "businesses", roles: ["SUPER_ADMIN"] },
   { label: "Approval Queue", href: "/admin/approvals", icon: "approvals", roles: ["SUPER_ADMIN"] },
+  { label: "Password Resets", href: "/admin/password-resets", icon: "resets", roles: ["SUPER_ADMIN"] },
   { label: "Messages", href: "/admin/messages", icon: "messages", roles: ["SUPER_ADMIN"] },
 
   // Business Owner
@@ -130,6 +132,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Customers", href: "/customers", icon: "customers", roles: ["BUSINESS_ADMIN"] },
   { label: "Orders", href: "/orders", icon: "orders", roles: ["BUSINESS_ADMIN"] },
   { label: "Purchasing", href: "/purchases", icon: "purchases", roles: ["BUSINESS_ADMIN"] },
+  { label: "Import Stock", href: "/ai/import", icon: "import", roles: ["BUSINESS_ADMIN"] },
   { label: "Restock", href: "/ai/restock", icon: "restock", roles: ["BUSINESS_ADMIN"] },
   { label: "Reports", href: "/reports/overview", icon: "reports", roles: ["BUSINESS_ADMIN"] },
   { label: "Settings", href: "/settings/business", match: "/settings", icon: "settings", roles: ["BUSINESS_ADMIN"], bottom: true },
@@ -139,7 +142,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Stock", href: "/stock", icon: "stock", roles: ["STOREKEEPER"] },
   { label: "Transfer", href: "/stock/transfer", icon: "transfer", roles: ["STOREKEEPER"] },
   { label: "Purchasing", href: "/purchases", icon: "purchases", roles: ["STOREKEEPER"] },
-  { label: "Import from Photo", href: "/ai/import", icon: "import", roles: ["STOREKEEPER"] },
+  { label: "Import Stock", href: "/ai/import", icon: "import", roles: ["STOREKEEPER"] },
   { label: "Stock Report", href: "/reports?view=stock", icon: "reports", roles: ["STOREKEEPER"] },
 
   // Sales Representative

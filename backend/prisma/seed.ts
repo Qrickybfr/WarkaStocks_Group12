@@ -8,6 +8,8 @@ const DEV_PASSWORD = 'Password123!';
 
 async function clearDevDatabase(): Promise<void> {
   await prisma.$transaction([
+    prisma.$executeRaw`SELECT set_config('warka.allow_history_change', 'on', true)`,
+    prisma.stockImport.deleteMany(),
     prisma.restockDismissal.deleteMany(),
     prisma.businessSetting.deleteMany(),
     prisma.chatMessage.deleteMany(),

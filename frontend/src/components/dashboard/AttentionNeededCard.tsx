@@ -33,6 +33,11 @@ export function AttentionNeededCard({
           )}
         </div>
 
+        {items.length === 0 && (
+          <p className="mt-4 text-xs text-[#667085]">
+            No products are low or out of stock.
+          </p>
+        )}
         <ul className="mt-4 divide-y divide-[#f2f4f7]">
           {items.map((item) => {
             const isOut = item.left === 0;
@@ -63,6 +68,7 @@ export function AttentionNeededCard({
         </ul>
       </div>
 
+      {categories.length > 0 && (
       <div className="mt-5 border-t border-[#f2f4f7] pt-4">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#667085]">
           Category Mix
@@ -87,6 +93,7 @@ export function AttentionNeededCard({
           ))}
         </div>
       </div>
+      )}
     </section>
   );
 }

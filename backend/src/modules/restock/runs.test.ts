@@ -108,7 +108,7 @@ describe('restock runs', () => {
 
   it('judges history per product and returns the figures behind each recommendation', async () => {
     const { biz, owner, auth, addProduct } = await setup();
-    const established = await addProduct('A established', 6);
+    const established = await addProduct('A established', 5);
     const recent = await addProduct('B recent', 50);
     await addProduct('C never sold', 50);
 
@@ -132,7 +132,7 @@ describe('restock runs', () => {
       insufficientHistoryCount: 2,
     });
     const [a, b, c] = res.body.items as RestockForecastDTO[];
-    // 112 / 56 = 2 per day; 2 * (3 + 7) - 6 on hand = 14
+    // 112 / 56 = 2 per day; 2 * (3 + 7) - 5 on hand = 15
     expect(a).toMatchObject({
       productId: established.id,
       daysOfHistory: 90,
@@ -142,9 +142,9 @@ describe('restock runs', () => {
       leadTimeDays: 3,
       reviewPeriodDays: 7,
       forecastDemand: 20,
-      onHand: 6,
+      onHand: 5,
       onOrder: 0,
-      suggestedQty: 14,
+      suggestedQty: 15,
       insufficientHistory: false,
       needsAttention: true,
     });
@@ -254,5 +254,28 @@ describe('restock runs', () => {
       date: '2027-01-01',
       hour: 0,
     });
+  });
+});
+
+describe('reorder rule', () => {
+  beforeEach(async () => {
+    await truncateAllTables();
+  });
+
+  it('recommends only at the reorder point and never for a product that stopped selling', async () => {
+    const { biz, owner, auth, addProduct } = await setup();
+    const above = await addProduct('Above point', 6);
+    const stale = await addProduct('Stopped selling', 0);
+    await sell(biz.id, owner.id, above.id, 112, daysAgo(40));
+    await sell(biz.id, owner.id, stale.id, 500, daysAgo(90));
+
+    const res = await request(app)
+      .post('/api/v1/restock/runs')
+      .set('Cookie', auth.cookieHeader)
+      .expect(201);
+    expect(res.body.recommendedCount).toBe(0);
+    for (const item of res.body.items as RestockForecastDTO[]) {
+      expect(item).toMatchObject({ suggestedQty: 0, needsAttention: false });
+    }
   });
 });

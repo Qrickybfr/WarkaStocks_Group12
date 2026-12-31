@@ -11,7 +11,7 @@ export default async function Layout({
 }) {
   const session = await getSession();
 
-  if (!session) redirect("/select-role");
+  if (!session) redirect("/login");
   if (session.mustChangePassword) redirect("/change-password");
   if (session.role !== "SUPER_ADMIN") redirect("/forbidden");
 

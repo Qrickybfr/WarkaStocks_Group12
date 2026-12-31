@@ -23,6 +23,7 @@ export const queryKeys = {
 
   // Platform & reporting (Ezbel)
   dashboard: ["dashboard"] as const,
+  notifications: ["dashboard", "notifications"] as const,
   dashboardSummary: (filters?: QueryFilters) => ["dashboard", "summary", filters ?? {}] as const,
 
   locations: ["locations"] as const,

@@ -138,14 +138,27 @@ export async function createUser(
         select: USER_SELECT,
       });
 
-      await writeAudit(ctx, 'CREATE_USER', 'User', created.id, tx);
+      await writeAudit(ctx, 'CREATE_USER', 'User', created.id, tx, {
+        roles: resolvedRoles.roles,
+        locationId,
+      });
       return created;
     });
 
     return { user: toDTO(user), temporaryPassword };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      throw new AppError(ERROR_CODES.DUPLICATE_EMAIL, 409, 'Email is already registered');
+      const colleague = await prisma.user.findFirst({
+        where: { email, businessId: ctx.businessId },
+        select: { id: true },
+      });
+      throw new AppError(
+        ERROR_CODES.DUPLICATE_EMAIL,
+        409,
+        colleague
+          ? 'This person already has an account. Edit it to add another role; they keep one login.'
+          : 'Email is already registered'
+      );
     }
     throw err;
   }
@@ -164,7 +177,7 @@ export async function updateUserRole(
   return prisma.$transaction(async (tx) => {
     const target = await tx.user.findFirst({
       where: { id, businessId: ctx.businessId },
-      select: { id: true, role: true },
+      select: { id: true, role: true, roles: true },
     });
 
     if (!target) {
@@ -207,7 +220,11 @@ export async function updateUserRole(
         : hasRoleChange
           ? 'UPDATE_USER_ROLE'
           : 'UPDATE_USER';
-    await writeAudit(ctx, auditAction, 'User', id, tx);
+    await writeAudit(ctx, auditAction, 'User', id, tx, {
+      ...(resolvedRoles ? { fromRoles: target.roles, toRoles: resolvedRoles.roles } : {}),
+      ...(input.isActive !== undefined ? { active: input.isActive } : {}),
+      ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
+    });
     return toDTO(updated);
   });
 }

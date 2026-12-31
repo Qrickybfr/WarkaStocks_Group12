@@ -19,13 +19,16 @@ import { LoadingState } from "@/components/feedback/LoadingState";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { getErrorMessage } from "@/lib/errors";
+import { formatDate, formatDateTime } from "@/lib/formatters";
 import { useSuppliers } from "@/lib/hooks/commerce/use-purchases";
 import {
   useApproveRestockSuggestion,
   useDismissRestockSuggestion,
   useDismissedRestockSuggestions,
+  useLatestRestockRun,
   useRestockSuggestions,
   useRestoreRestockSuggestion,
+  useRunRestock,
   type RestockDismissalItem,
   type RestockSuggestionItem,
 } from "@/lib/hooks/commerce/use-restock";
@@ -44,13 +47,17 @@ export function RestockPage({ role }: RestockPageProps) {
   const dismissMutation = useDismissRestockSuggestion();
   const restoreMutation = useRestoreRestockSuggestion();
   const suppliersQuery = useSuppliers();
-  const { defaultBranchId, currentBranchId } = useBranches();
+  const { branches, mode, defaultBranchId, currentBranchId } = useBranches();
 
   const suppliers = suppliersQuery.data ?? [];
   const openCards = suggestionsQuery.data?.items ?? [];
   const dismissedCards = dismissalsQuery.data?.items ?? [];
   const dismissedCount =
     suggestionsQuery.data?.dismissedCount ?? dismissedCards.length;
+
+  const latestRunQuery = useLatestRestockRun();
+  const runMutation = useRunRestock();
+  const [branchId, setBranchId] = useState("");
 
   const approvingRef = useRef(false);
   const [approvalId, setApprovalId] = useState("");
@@ -62,6 +69,18 @@ export function RestockPage({ role }: RestockPageProps) {
   const [actionError, setActionError] = useState("");
 
   const canApprove = role === "BUSINESS_ADMIN";
+
+  async function runNow() {
+    setActionError("");
+    try {
+      const run = await runMutation.mutateAsync();
+      setMessage(
+        `Forecast saved: ${run.productsEvaluated} products checked, ${run.recommendedCount} to reorder.`,
+      );
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    }
+  }
 
   async function approve(item: RestockSuggestionItem) {
     if (approvingRef.current || approveMutation.isPending) return;
@@ -89,7 +108,7 @@ export function RestockPage({ role }: RestockPageProps) {
       const po = await approveMutation.mutateAsync({
         productId: item.productId,
         supplierId: chosenSupplier.id,
-        locationId: currentBranchId ?? defaultBranchId ?? null,
+        locationId: branchId || currentBranchId || defaultBranchId || null,
         quantity: qtyToOrder,
       });
 
@@ -155,10 +174,29 @@ export function RestockPage({ role }: RestockPageProps) {
             <h1 className="text-2xl font-bold tracking-tight">Restock</h1>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Q = max(0, avgDailySales &times; (leadTime + reviewPeriod) &minus; onHand &minus; onOrder)
+            Products at their reorder point, with enough suggested to cover
+            delivery time plus 7 days of average sales.
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {latestRunQuery.data
+              ? `Last forecast: ${formatDateTime(latestRunQuery.data.createdAt)}, ${latestRunQuery.data.productsEvaluated} products checked, ${latestRunQuery.data.recommendedCount} to reorder.`
+              : "The forecast runs every night."}
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          {canApprove && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={runMutation.isPending}
+              onClick={() => void runNow()}
+            >
+              <RotateCcw className="size-4" />
+              {runMutation.isPending ? "Running..." : "Run forecast now"}
+            </Button>
+          )}
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Restock views">
           <Button
             type="button"
@@ -180,6 +218,7 @@ export function RestockPage({ role }: RestockPageProps) {
           >
             Dismissed ({dismissedCount})
           </Button>
+        </div>
         </div>
       </div>
 
@@ -241,7 +280,7 @@ export function RestockPage({ role }: RestockPageProps) {
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
                   Dismissed by {item.dismissedByName} on{" "}
-                  {new Date(item.dismissedAt).toLocaleDateString()}
+                  {formatDate(item.dismissedAt)}
                 </p>
 
                 {canApprove && (
@@ -320,6 +359,13 @@ export function RestockPage({ role }: RestockPageProps) {
                   {item.reason}
                 </p>
 
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Reorder point {item.reorderPoint}
+                  {item.reorderMode === "AUTO"
+                    ? ` (calculated, including ${item.safetyStock} safety stock)`
+                    : " (set by you)"}
+                </p>
+
                 {existingDraftPo && (
                   <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
                     <span className="flex items-center gap-1.5 font-medium">
@@ -376,6 +422,17 @@ export function RestockPage({ role }: RestockPageProps) {
                             </option>
                           ))}
                         </Select>
+                        {mode === "multi" && (
+                          <Select
+                            value={branchId || currentBranchId || defaultBranchId || ""}
+                            onValueChange={setBranchId}
+                            aria-label="Deliver to branch"
+                            options={branches.map((branch) => ({
+                              value: branch.id,
+                              label: `Deliver to ${branch.name}`,
+                            }))}
+                          />
+                        )}
                         {suppliers.length === 0 && (
                           <p className="text-xs text-muted-foreground">
                             No suppliers available yet. Add a supplier when creating a purchase order first.

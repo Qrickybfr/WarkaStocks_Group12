@@ -60,7 +60,7 @@ export default function LandingPage() {
 
             <div className="mt-7 flex flex-wrap items-center gap-3.5">
               <Link
-                href="/select-role"
+                href="/register-business"
                 className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
               >
                 <span>Get Started</span>

@@ -16,9 +16,12 @@ interface SaleSummaryProps {
   itemCount: number;
   total: string;
   saving: boolean;
-  disabled: boolean;
+  canSave: boolean;
+  canConfirm: boolean;
+  isEditing?: boolean;
   errorMessage: string | null;
   onConfirm: () => void;
+  onSavePending: () => void;
 }
 
 export function SaleSummary({
@@ -30,9 +33,12 @@ export function SaleSummary({
   itemCount,
   total,
   saving,
-  disabled,
+  canSave,
+  canConfirm,
+  isEditing = false,
   errorMessage,
   onConfirm,
+  onSavePending,
 }: SaleSummaryProps) {
   return (
     <section className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card p-4 shadow-lg lg:static lg:rounded-xl lg:border lg:p-5 lg:shadow-xs">
@@ -73,14 +79,35 @@ export function SaleSummary({
 
         {errorMessage && <ErrorMessage message={errorMessage} />}
 
-        <Button
-          type="button"
-          disabled={disabled || saving}
-          onClick={onConfirm}
-          className="w-full"
-        >
-          {saving ? "Saving..." : "Confirm sale"}
-        </Button>
+        {isEditing ? (
+          <Button
+            type="button"
+            disabled={!canSave || saving}
+            onClick={onSavePending}
+            className="w-full"
+          >
+            {saving ? "Saving..." : "Save changes"}
+          </Button>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!canSave || saving}
+              onClick={onSavePending}
+            >
+              Save as pending
+            </Button>
+            <Button
+              type="button"
+              disabled={!canConfirm || saving}
+              onClick={onConfirm}
+              className="order-first sm:order-last"
+            >
+              {saving ? "Saving..." : "Confirm sale"}
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );

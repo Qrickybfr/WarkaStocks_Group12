@@ -18,7 +18,7 @@ export function PendingApprovalView() {
   async function handleBackToRoleSelection() {
     setLeaving(true);
     await logoutSession();
-    router.push("/select-role");
+    router.push("/login");
     router.refresh();
   }
 

@@ -32,6 +32,7 @@ describe("computeOrderTotals", () => {
 
     expect(computeOrderTotals(po)).toEqual({
       orderedUnits: 7,
+      receivedUnits: 0,
       amount: "581.99",
     });
   });

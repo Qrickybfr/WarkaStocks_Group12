@@ -283,6 +283,39 @@ function generateAdminTempPassword(): string {
   return `Warka#${randomBytes(6).toString('hex')}!9A`;
 }
 
+const PASSWORD_RESET_SELECT = {
+  id: true,
+  requestCode: true,
+  status: true,
+  requestedAt: true,
+  reviewedAt: true,
+  expiresAt: true,
+  completedAt: true,
+  note: true,
+  business: { select: { name: true } },
+  user: { select: { name: true, email: true } },
+} as const;
+
+type SelectedPasswordReset = Prisma.PasswordResetRequestGetPayload<{
+  select: typeof PASSWORD_RESET_SELECT;
+}>;
+
+function toPasswordResetDTO(r: SelectedPasswordReset, now = new Date()): PasswordResetRequestDTO {
+  return {
+    id: r.id,
+    requestCode: r.requestCode,
+    businessName: r.business.name,
+    ownerName: r.user.name,
+    ownerEmail: r.user.email,
+    requestedAt: r.requestedAt.toISOString(),
+    status: r.status === 'APPROVED' && r.expiresAt && r.expiresAt < now ? 'EXPIRED' : r.status,
+    reviewedAt: r.reviewedAt?.toISOString() ?? null,
+    expiresAt: r.expiresAt?.toISOString() ?? null,
+    completedAt: r.completedAt?.toISOString() ?? null,
+    note: r.note,
+  };
+}
+
 export async function listPasswordResetRequests(_ctx: Ctx, query: Record<string, unknown>) {
   const { page, pageSize, skip, take } = parsePagination(query);
   const status =
@@ -299,41 +332,14 @@ export async function listPasswordResetRequests(_ctx: Ctx, query: Record<string,
         orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
         skip,
         take,
-        select: {
-          id: true,
-          requestCode: true,
-          status: true,
-          requestedAt: true,
-          reviewedAt: true,
-          expiresAt: true,
-          completedAt: true,
-          note: true,
-          business: { select: { name: true } },
-          user: { select: { name: true, email: true } },
-        },
+        select: PASSWORD_RESET_SELECT,
       }),
       prisma.passwordResetRequest.count({ where }),
     ])
   );
 
   const now = new Date();
-  const items: PasswordResetRequestDTO[] = rows.map((r) => {
-    const effectiveStatus =
-      r.status === 'APPROVED' && r.expiresAt && r.expiresAt < now ? 'EXPIRED' : r.status;
-    return {
-      id: r.id,
-      requestCode: r.requestCode,
-      businessName: r.business.name,
-      ownerName: r.user.name,
-      ownerEmail: r.user.email,
-      requestedAt: r.requestedAt.toISOString(),
-      status: effectiveStatus,
-      reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
-      expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null,
-      completedAt: r.completedAt ? r.completedAt.toISOString() : null,
-      note: r.note,
-    };
-  });
+  const items = rows.map((r) => toPasswordResetDTO(r, now));
 
   return paginatedResponse(items, page, pageSize, total);
 }
@@ -341,13 +347,13 @@ export async function listPasswordResetRequests(_ctx: Ctx, query: Record<string,
 export async function approvePasswordResetRequest(
   ctx: Ctx,
   requestId: string
-): Promise<{ temporaryPassword: string; expiresAt: string }> {
+): Promise<{ request: PasswordResetRequestDTO; temporaryPassword: string; expiresAt: string }> {
   const temporaryPassword = generateAdminTempPassword();
   const passwordHash = await hashPassword(temporaryPassword);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-  await prisma.$transaction(async (tx) => {
+  const request = await prisma.$transaction(async (tx) => {
     const updated = await tx.passwordResetRequest.updateMany({
       where: { id: requestId, status: 'PENDING' },
       data: {
@@ -375,7 +381,7 @@ export async function approvePasswordResetRequest(
 
     const reqRow = await tx.passwordResetRequest.findUniqueOrThrow({
       where: { id: requestId },
-      select: { userId: true, businessId: true },
+      select: { ...PASSWORD_RESET_SELECT, userId: true, businessId: true },
     });
 
     await tx.user.update({
@@ -395,9 +401,12 @@ export async function approvePasswordResetRequest(
       requestId,
       tx
     );
+
+    return toPasswordResetDTO(reqRow, now);
   });
 
   return {
+    request,
     temporaryPassword,
     expiresAt: expiresAt.toISOString(),
   };

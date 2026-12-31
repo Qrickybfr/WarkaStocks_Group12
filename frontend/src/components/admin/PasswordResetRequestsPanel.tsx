@@ -81,7 +81,7 @@ const STATUS_STYLE: Record<
 function formatDateTime(iso: string) {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleString("en-US", {
+  return dt.toLocaleString("en-GB", {
     month: "short",
     day: "numeric",
     year: "numeric",

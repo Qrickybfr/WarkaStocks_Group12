@@ -364,6 +364,7 @@ describe('idempotency concurrency and retry (warka_stocks_test)', () => {
         fromLocationId: depot.id,
         toLocationId: showroom.id,
         quantity: 5,
+        reason: 'Replenish showroom',
       })
       .expect(409);
 
@@ -391,6 +392,7 @@ describe('idempotency concurrency and retry (warka_stocks_test)', () => {
         fromLocationId: depot.id,
         toLocationId: showroom.id,
         quantity: 5,
+        reason: 'Replenish showroom',
       })
       .expect(200);
 

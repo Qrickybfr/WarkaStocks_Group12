@@ -7,7 +7,9 @@ export async function writeAudit(
   action: string,
   entity: string,
   entityId: string,
-  tx?: Prisma.TransactionClient
+  tx?: Prisma.TransactionClient,
+  /** What changed, e.g. old and new values. Never put passwords or tokens here. */
+  metadata?: Prisma.InputJsonObject
 ): Promise<void> {
   const client = tx ?? prisma;
 
@@ -18,6 +20,7 @@ export async function writeAudit(
       action,
       entity,
       entityId,
+      ...(metadata ? { metadata } : {}),
     },
   });
 }

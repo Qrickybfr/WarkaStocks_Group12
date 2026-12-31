@@ -17,6 +17,7 @@ export interface CustomerFormInput {
   phone?: string;
   email?: string;
   address?: string;
+  notes?: string;
 }
 
 export function useCustomers(options?: { enabled?: boolean; q?: string }) {

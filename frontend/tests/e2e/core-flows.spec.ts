@@ -136,7 +136,7 @@ test.describe.serial("Warka Stocks core end-to-end flows", () => {
         await suggestion.click();
       }
       await page.locator('input[id="po-item-0-quantityOrdered"], input[type="number"]').last().fill(qty);
-      await page.getByRole("button", { name: /^save order$/i }).click();
+      await page.getByRole("button", { name: /^issue order$/i }).click();
       await expect(page).toHaveURL(/\/purchases$/, { timeout: 15_000 });
       await page.locator('a[href^="/purchases/"]:not([href="/purchases/new"])').first().click();
       await expect(page).toHaveURL(/\/purchases\/(?!new$)[^/]+$/, { timeout: 15_000 });
@@ -200,7 +200,7 @@ test.describe.serial("Warka Stocks core end-to-end flows", () => {
     });
   });
 
-  test("6. Public pages make no /auth/me 401 request; Photo Import shows Coming soon; Restock loads", async ({
+  test("6. Public pages make no /auth/me 401 request; Photo Import opens; Restock loads", async ({
     page,
   }) => {
     const authMe401s: string[] = [];
@@ -219,9 +219,10 @@ test.describe.serial("Warka Stocks core end-to-end flows", () => {
 
     await loginAs(page, "store@mida.et", /\/stock/);
     await page.goto("/ai/import");
-    await expect(page.getByText(/coming soon/i).first()).toBeVisible({
-      timeout: 15_000,
-    });
+    await page.getByRole("button", { name: /enter manually/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /enter stock rows/i }),
+    ).toBeVisible({ timeout: 15_000 });
 
     await loginAs(page, "owner@mida.et", /\/dashboard/);
     await page.goto("/ai/restock");
@@ -296,5 +297,39 @@ test.describe.serial("Warka Stocks core end-to-end flows", () => {
     await expect(
       page.locator("article", { hasText: restockProductName }),
     ).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("8. Sales Rep saves a pending order, edits it and confirms it", async ({
+    page,
+  }) => {
+    await loginAs(page, "sales@mida.et", /\/orders/);
+    await page.goto("/orders/new");
+    await page.getByRole("button", { name: /Mida Mobile Product 1\b/i }).first().click();
+    await page.getByRole("button", { name: /^save as pending$/i }).click();
+    await expect(page.getByText(/pending/i).first()).toBeVisible({ timeout: 15_000 });
+
+    await page.goto("/orders");
+    await page.locator('a[href^="/orders/"]:not([href="/orders/new"])').first().click();
+    await page.getByRole("link", { name: /^edit/i }).first().click();
+    await expect(page).toHaveURL(/\/orders\/[^/]+\/edit$/, { timeout: 15_000 });
+    await page.goBack();
+    await page.getByRole("button", { name: /^confirm/i }).first().click();
+    await expect(page.getByRole("button", { name: /mark complete/i }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test("9. Owner compares branches in the sales and purchase reports", async ({
+    page,
+  }) => {
+    await loginAs(page, "owner@mida.et", /\/dashboard/);
+    await page.goto("/reports?view=sales");
+    await selectOption(page, /^branch$/i, /all branches/i);
+    await expect(page.getByText("Sales by branch")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("link", { name: "Purchases" }).click();
+    await expect(
+      page.getByRole("heading", { name: /purchase report/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(supplierName).first()).toBeVisible({ timeout: 15_000 });
   });
 });

@@ -13,7 +13,7 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const role = await getRole();
-  if (!role) redirect("/select-role");
+  if (!role) redirect("/login");
   if (!canAccess(role, "/purchases")) redirect("/forbidden");
 
   const { id } = await params;

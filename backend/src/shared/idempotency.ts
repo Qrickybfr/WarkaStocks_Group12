@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type { RequestContext } from './context';
 import { prisma } from './db';
@@ -34,6 +35,26 @@ function isTimeoutError(err: unknown): boolean {
 export interface RunIdempotentOptions {
   maxWait?: number;
   timeout?: number;
+  /**
+   * The request body. When given, reusing a key with a different body is
+   * rejected instead of returning the earlier, unrelated result.
+   */
+  requestBody?: unknown;
+}
+
+function hashRequest(body: unknown): string | null {
+  if (body === undefined) return null;
+  return createHash('sha256').update(JSON.stringify(body)).digest('hex');
+}
+
+function assertSameRequest(storedHash: string | null | undefined, hash: string | null): void {
+  if (storedHash && hash && storedHash !== hash) {
+    throw new AppError(
+      ERROR_CODES.IDEMPOTENCY_CONFLICT,
+      409,
+      'This Idempotency-Key was already used for a different request'
+    );
+  }
 }
 
 export async function runIdempotent<T>(
@@ -52,7 +73,8 @@ export async function runIdempotent<T>(
   }
 
   const businessId = ctx.businessId;
-  const flightKey = `${businessId}\0${endpoint}\0${key}`;
+  const requestHash = hashRequest(txOptions?.requestBody);
+  const flightKey = `${businessId}\0${endpoint}\0${key}\0${requestHash ?? ''}`;
 
   const existingFlight = inFlightRequests.get(flightKey);
   if (existingFlight) {
@@ -71,10 +93,11 @@ export async function runIdempotent<T>(
                 endpoint,
               },
             },
-            select: { responseBody: true },
+            select: { responseBody: true, requestHash: true },
           });
 
           if (existing) {
+            assertSameRequest(existing.requestHash, requestHash);
             if (isPendingSentinel(existing.responseBody)) {
               throw new AppError(
                 ERROR_CODES.IDEMPOTENCY_CONFLICT,
@@ -86,8 +109,8 @@ export async function runIdempotent<T>(
           }
 
           const reserved = await tx.$queryRaw<Array<{ id: string }>>`
-            INSERT INTO "IdempotencyKey" ("id", "key", "businessId", "userId", "endpoint", "responseBody", "createdAt")
-            VALUES (gen_random_uuid()::text, ${key}, ${businessId}, ${ctx.userId}, ${endpoint}, ${JSON.stringify(PENDING_SENTINEL)}::jsonb, NOW())
+            INSERT INTO "IdempotencyKey" ("id", "key", "businessId", "userId", "endpoint", "requestHash", "responseBody", "createdAt")
+            VALUES (gen_random_uuid()::text, ${key}, ${businessId}, ${ctx.userId}, ${endpoint}, ${requestHash}, ${JSON.stringify(PENDING_SENTINEL)}::jsonb, NOW())
             ON CONFLICT ("businessId", "key", "endpoint") DO NOTHING
             RETURNING "id"
           `;
@@ -101,9 +124,10 @@ export async function runIdempotent<T>(
                   endpoint,
                 },
               },
-              select: { responseBody: true },
+              select: { responseBody: true, requestHash: true },
             });
 
+            assertSameRequest(winner?.requestHash, requestHash);
             if (!winner || isPendingSentinel(winner.responseBody)) {
               throw new AppError(
                 ERROR_CODES.IDEMPOTENCY_CONFLICT,

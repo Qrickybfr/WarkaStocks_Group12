@@ -1,3 +1,4 @@
+import { deleteHistory } from '../../shared/history';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -364,6 +365,7 @@ describe('M8 JSON reports', () => {
           orderNumber,
           status: 'COMPLETED',
           total: '1000.00',
+          locationId: loc.id,
           createdBy: owner.id,
           createdAt: now,
         },
@@ -381,20 +383,34 @@ describe('M8 JSON reports', () => {
         },
       });
 
-      // PO ISSUED (counted: 4 * 250 = 1000.00)
+      const receivedPoNumber = `PO-OVR-RCV-${Date.now()}`;
+      await prisma.stockMovement.create({
+        data: {
+          businessId: biz.id,
+          productId: prod.id,
+          locationId: loc.id,
+          type: 'RECEIPT',
+          amount: 3,
+          reason: `PO ${receivedPoNumber}`,
+          userId: owner.id,
+          createdAt: now,
+        },
+      });
+      // PO partly received: 4 ordered, 3 booked in (counted: 3 * 250 = 750.00)
       await prisma.purchaseOrder.create({
         data: {
           businessId: biz.id,
-          poNumber: `PO-OVR-ISS-${Date.now()}`,
+          poNumber: receivedPoNumber,
           supplierId: sup.id,
           locationId: loc.id,
-          status: 'ISSUED',
+          status: 'PARTIALLY_RECEIVED',
           issuedAt: now,
           items: {
             create: {
               businessId: biz.id,
               productId: prod.id,
               quantityOrdered: 4,
+              quantityReceived: 3,
               unitCost: '250.00',
             },
           },
@@ -455,7 +471,7 @@ describe('M8 JSON reports', () => {
       expect(res.body.summary).toEqual({
         totalSales: '1000.00',
         orderCount: 1,
-        purchasesReceived: '1000.00',
+        purchasesReceived: '750.00',
         stockValueAtCost: '1500.00',
         unitsInStock: 5,
         lowOrOutCount: 0,
@@ -481,7 +497,7 @@ describe('M8 JSON reports', () => {
       await prisma.purchaseOrder.deleteMany({ where: { businessId: biz.id } });
       await prisma.supplier.deleteMany({ where: { businessId: biz.id } });
       await prisma.salesOrder.deleteMany({ where: { businessId: biz.id } });
-      await prisma.stockMovement.deleteMany({ where: { businessId: biz.id } });
+      await deleteHistory((tx) => tx.stockMovement.deleteMany({ where: { businessId: biz.id } }));
       await prisma.stockLevel.deleteMany({ where: { businessId: biz.id } });
       await prisma.product.deleteMany({ where: { businessId: biz.id } });
       await prisma.category.deleteMany({ where: { businessId: biz.id } });
@@ -490,7 +506,7 @@ describe('M8 JSON reports', () => {
       await prisma.business.delete({ where: { id: biz.id } });
     });
 
-    it('matches "Order <orderNumber>" movements once per multi-item order across branch rows and locationId filter', async () => {
+    it('counts a multi-item order once, in its own branch, across branch rows and the locationId filter', async () => {
       const biz = await prisma.business.create({
         data: { name: 'Reports Branch Match Biz', status: 'ACTIVE' },
       });
@@ -538,6 +554,7 @@ describe('M8 JSON reports', () => {
           orderNumber,
           status: 'COMPLETED',
           total: '800.00',
+          locationId: loc1.id,
           createdBy: owner.id,
           createdAt: now,
           items: {
@@ -628,7 +645,7 @@ describe('M8 JSON reports', () => {
       } finally {
         await prisma.salesOrderItem.deleteMany({ where: { businessId: biz.id } });
         await prisma.salesOrder.deleteMany({ where: { businessId: biz.id } });
-        await prisma.stockMovement.deleteMany({ where: { businessId: biz.id } });
+        await deleteHistory((tx) => tx.stockMovement.deleteMany({ where: { businessId: biz.id } }));
         await prisma.product.deleteMany({ where: { businessId: biz.id } });
         await prisma.location.deleteMany({ where: { businessId: biz.id } });
         await prisma.user.deleteMany({ where: { businessId: biz.id } });

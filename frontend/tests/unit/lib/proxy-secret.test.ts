@@ -47,14 +47,14 @@ describe("proxy.ts PROXY_SECRET handling", () => {
     expect(res.headers.get("x-middleware-request-x-warka-proxy-secret")).toBeNull();
   });
 
-  it("still redirects unauthenticated page requests to /select-role and strips spoofed secret on public pages", () => {
+  it("still redirects unauthenticated page requests to /login and strips spoofed secret on public pages", () => {
     process.env.PROXY_SECRET = "server-only-secret-at-least-32-chars-ok";
     process.env.SESSION_COOKIE_NAME = "ws_session";
 
     const protectedReq = new NextRequest("http://localhost:3000/dashboard");
     const protectedRes = proxy(protectedReq);
     expect(protectedRes.status).toBe(307);
-    expect(protectedRes.headers.get("location")).toContain("/select-role");
+    expect(protectedRes.headers.get("location")).toContain("/login");
 
     const publicReq = new NextRequest("http://localhost:3000/select-role", {
       headers: { "x-warka-proxy-secret": "attacker-fake-secret" },
