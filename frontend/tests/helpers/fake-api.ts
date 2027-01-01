@@ -1055,6 +1055,9 @@ export function installFakeApi(state: FakeApiState) {
     }
     if (pathname === "/ai/import/confirm" && method === "POST") {
       const rows = body.rows as { action: string; quantity: number }[];
+      if (state.stockImport) {
+        state.stockImport = { ...state.stockImport, status: "CONFIRMED" };
+      }
       return json(
         {
           id: "imp-1",

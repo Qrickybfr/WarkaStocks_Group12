@@ -43,7 +43,7 @@ If your account is assigned to a branch, you sell from and see only that branch.
 - **Receive goods:** open the order under Purchasing and enter what arrived. Stock rises only by that amount, and the rest stays open.
 - **Transfer:** move stock between branches. A reason is required.
 - **Adjust:** correct a count or record damage, with a reason.
-- **Import Stock:** photograph a stock list, or type the rows. Check every row, especially those marked "Hard to read". Quantities are **added** to what the branch has. Nothing is saved until you confirm.
+- **Import Stock:** photograph a stock list, or type the rows. Check every row, especially those marked "Hard to read". Cost and selling prices written on the list are filled in for new products. Lines about sales are left out unless you choose to add them. Quantities are **added** to what the branch has. Nothing is saved until you confirm.
 
 ## Alerts
 

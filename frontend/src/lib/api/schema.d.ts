@@ -4455,6 +4455,12 @@ export interface components {
                 /** @description null when the number could not be read */
                 quantity?: number | null;
                 unit?: string;
+                /** @description Cost of one item, null when none was read */
+                costPrice?: string | null;
+                /** @description Selling price of one item, null when none was read */
+                sellingPrice?: string | null;
+                /** @description The line records a sale, so it is not stock to add */
+                sold?: boolean;
                 confidence?: number;
                 matchedProductId?: string | null;
                 matchedProductName?: string | null;

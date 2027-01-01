@@ -14,6 +14,11 @@ export interface ExtractedRow {
   /** null when the number could not be read. */
   quantity: number | null;
   unit: string;
+  /** Prices of one item. Missing in drafts made before prices were read. */
+  costPrice?: string | null;
+  sellingPrice?: string | null;
+  /** The line records a sale, so it is not stock to add. */
+  sold?: boolean;
   /** 0 to 1. */
   confidence: number;
   matchedProductId: string | null;
@@ -77,7 +82,7 @@ export function useStockImport(id: string | null) {
   });
 }
 
-export function useConfirmImport() {
+export function useConfirmImport(onSaved: () => void) {
   const queryClient = useQueryClient();
   // Sending the same rows again reuses the key, so a retry never adds stock twice.
   const lastSent = useRef<{ body: string; key: string } | null>(null);
@@ -93,11 +98,13 @@ export function useConfirmImport() {
         suppressErrorToast: true,
       });
     },
-    onSuccess: () =>
-      Promise.all(
+    onSuccess: () => {
+      onSaved();
+      return Promise.all(
         [queryKeys.products, queryKeys.stock, queryKeys.dashboard, queryKeys.reports, queryKeys.import].map(
           (queryKey) => queryClient.invalidateQueries({ queryKey }),
         ),
-      ),
+      );
+    },
   });
 }

@@ -20,7 +20,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   AI_EXTRACTION_FAILED: "We could not read the uploaded file. Please try another file.",
   AI_OUTPUT_INVALID: "The extracted data was invalid. Please review and try again.",
   RATE_LIMITED: "Too many requests. Please wait a moment and try again.",
-  AI_UNAVAILABLE: "The AI service is temporarily unavailable. Please try again shortly.",
+  AI_UNAVAILABLE: "Photo reading is busy right now. Try again in a minute, or enter the rows by hand.",
+  AI_UNREADABLE: "No stock rows could be read from this photo. Try a clearer photo or enter the rows by hand.",
 };
 
 export interface ApiErrorBody {

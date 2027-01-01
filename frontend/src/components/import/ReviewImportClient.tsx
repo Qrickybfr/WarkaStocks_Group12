@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
+import { formatMoney } from "@/lib/formatters";
 import {
   IMPORT_UNITS,
   useConfirmImport,
@@ -40,6 +41,8 @@ interface ReviewRow {
   price: string;
   costPrice: string;
   quantity: string;
+  /** A sale written on the list. It is not saved unless the user adds it. */
+  leftOut: boolean;
 }
 
 function toReviewRow(row: ExtractedRow): ReviewRow {
@@ -52,9 +55,10 @@ function toReviewRow(row: ExtractedRow): ReviewRow {
     name: row.rawName,
     sku: row.sku ?? "",
     unit: row.unit,
-    price: "",
-    costPrice: "",
+    price: row.sellingPrice ?? "",
+    costPrice: row.costPrice ?? "",
     quantity: row.quantity === null ? "" : String(row.quantity),
+    leftOut: row.sold ?? false,
   };
 }
 
@@ -71,6 +75,7 @@ function blankRow(): ReviewRow {
     price: "",
     costPrice: "",
     quantity: "",
+    leftOut: false,
   };
 }
 
@@ -137,6 +142,8 @@ export function ReviewImportClient({
   doneHref: string;
 }) {
   const draftQuery = useStockImport(importId);
+  // Once saved here, the form stays open to show the result.
+  const [savedHere, setSavedHere] = useState(false);
 
   if (importId && draftQuery.isLoading) {
     return <LoadingState message="Loading imported rows..." />;
@@ -150,7 +157,7 @@ export function ReviewImportClient({
       />
     );
   }
-  if (draftQuery.data?.status === "CONFIRMED") {
+  if (draftQuery.data?.status === "CONFIRMED" && !savedHere) {
     return (
       <EmptyState
         title="Already imported"
@@ -169,6 +176,7 @@ export function ReviewImportClient({
       key={importId ?? "manual"}
       importId={importId}
       doneHref={doneHref}
+      onSaved={() => setSavedHere(true)}
       initialRows={
         draftQuery.data ? draftQuery.data.rows.map(toReviewRow) : [blankRow()]
       }
@@ -179,17 +187,19 @@ export function ReviewImportClient({
 function ReviewForm({
   importId,
   doneHref,
+  onSaved,
   initialRows,
 }: {
   importId: string | null;
   doneHref: string;
+  onSaved: () => void;
   initialRows: ReviewRow[];
 }) {
   const router = useRouter();
   const { products } = useProducts();
   const { branches, currentBranchId, currentBranch, defaultBranchId, canChooseBranch } =
     useBranches();
-  const confirmImport = useConfirmImport();
+  const confirmImport = useConfirmImport(onSaved);
 
   const [rows, setRows] = useState(initialRows);
   const [branchOverride, setBranchOverride] = useState("");
@@ -198,7 +208,10 @@ function ReviewForm({
   const locationId = branchOverride || currentBranchId || defaultBranchId || "";
 
   const activeProducts = products.filter((p) => p.isActive !== false);
-  const problems = new Map(rows.map((row) => [row.id, findProblem(row, rows)]));
+  const rowsToSave = rows.filter((row) => !row.leftOut);
+  const problems = new Map(
+    rowsToSave.map((row) => [row.id, findProblem(row, rowsToSave)]),
+  );
 
   function updateRow(id: string, patch: Partial<ReviewRow>) {
     setRows((current) =>
@@ -212,7 +225,7 @@ function ReviewForm({
       setError("Choose the branch that holds this stock.");
       return;
     }
-    if (rows.some((row) => problems.get(row.id))) {
+    if (rowsToSave.some((row) => problems.get(row.id))) {
       setShowProblems(true);
       setError("Some rows need fixing. Nothing has been saved.");
       return;
@@ -221,7 +234,7 @@ function ReviewForm({
       await confirmImport.mutateAsync({
         ...(importId ? { importId } : {}),
         locationId,
-        rows: rows.map(toPayloadRow),
+        rows: rowsToSave.map(toPayloadRow),
       });
     } catch (err) {
       setError(getErrorMessage(err));
@@ -299,19 +312,28 @@ function ReviewForm({
         <EmptyState title="No rows" description="Add a row to continue." />
       ) : (
         <ul className="space-y-3">
-          {rows.map((row, index) => (
-            <ReviewRowCard
-              key={row.id}
-              row={row}
-              number={index + 1}
-              products={activeProducts}
-              problem={showProblems ? (problems.get(row.id) ?? null) : null}
-              onChange={(patch) => updateRow(row.id, patch)}
-              onRemove={() =>
-                setRows((current) => current.filter((r) => r.id !== row.id))
-              }
-            />
-          ))}
+          {rows.map((row, index) =>
+            row.leftOut ? (
+              <LeftOutRow
+                key={row.id}
+                row={row}
+                number={index + 1}
+                onAdd={() => updateRow(row.id, { leftOut: false })}
+              />
+            ) : (
+              <ReviewRowCard
+                key={row.id}
+                row={row}
+                number={index + 1}
+                products={activeProducts}
+                problem={showProblems ? (problems.get(row.id) ?? null) : null}
+                onChange={(patch) => updateRow(row.id, patch)}
+                onRemove={() =>
+                  setRows((current) => current.filter((r) => r.id !== row.id))
+                }
+              />
+            ),
+          )}
         </ul>
       )}
 
@@ -336,16 +358,49 @@ function ReviewForm({
           </Button>
           <Button
             type="button"
-            disabled={rows.length === 0 || confirmImport.isPending}
+            disabled={rowsToSave.length === 0 || confirmImport.isPending}
             onClick={() => void confirmRows()}
           >
             {confirmImport.isPending
               ? "Saving..."
-              : `Confirm ${rows.length} ${rows.length === 1 ? "row" : "rows"}`}
+              : `Confirm ${rowsToSave.length} ${rowsToSave.length === 1 ? "row" : "rows"}`}
           </Button>
         </div>
       </div>
     </div>
+  );
+}
+
+function LeftOutRow({
+  row,
+  number,
+  onAdd,
+}: {
+  row: ReviewRow;
+  number: number;
+  onAdd: () => void;
+}) {
+  return (
+    <li
+      aria-label={`Row ${number}`}
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed bg-muted/40 p-4 text-sm"
+    >
+      <div>
+        <p>
+          <span className="font-semibold">Row {number}</span>{" "}
+          <span className="text-muted-foreground">
+            Read as “{row.rawName}”{row.quantity && `, ${row.quantity} ${row.unit}`}
+            {row.price && `, sold for ${formatMoney(row.price)} each`}
+          </span>
+        </p>
+        <p className="mt-1 text-warning">
+          This line looks like a sale, so it will not be added to stock.
+        </p>
+      </div>
+      <Button type="button" variant="outline" onClick={onAdd}>
+        Add to stock anyway
+      </Button>
+    </li>
   );
 }
 
@@ -448,6 +503,18 @@ function ReviewRowCard({
                 })),
               ]}
             />
+            {(row.costPrice || row.price) && (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                On the list:{" "}
+                {[
+                  row.costPrice && `cost ${formatMoney(row.costPrice)}`,
+                  row.price && `selling price ${formatMoney(row.price)}`,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                . Importing does not change this product&apos;s saved prices.
+              </p>
+            )}
           </div>
         ) : (
           <>

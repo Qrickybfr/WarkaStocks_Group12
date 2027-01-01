@@ -2609,6 +2609,17 @@ components:
                 description: null when the number could not be read
               unit:
                 type: string
+              costPrice:
+                type: string
+                nullable: true
+                description: Cost of one item, null when none was read
+              sellingPrice:
+                type: string
+                nullable: true
+                description: Selling price of one item, null when none was read
+              sold:
+                type: boolean
+                description: The line records a sale, so it is not stock to add
               confidence:
                 type: number
               matchedProductId:

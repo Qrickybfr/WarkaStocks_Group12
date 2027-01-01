@@ -22,6 +22,7 @@ const envSchema = z
     /** Without a key, photo reading is reported as unavailable and manual entry still works. */
     GEMINI_API_KEY: z.string().trim().optional(),
     GEMINI_MODEL: z.string().trim().min(1).default('gemini-flash-latest'),
+    GEMINI_FALLBACK_MODEL: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
     RESTOCK_NIGHTLY_ENABLED: z
       .enum(['true', 'false'])
       .default('true')

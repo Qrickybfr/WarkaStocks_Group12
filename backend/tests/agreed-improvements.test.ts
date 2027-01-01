@@ -454,6 +454,44 @@ describe('stock import', () => {
     expect((await extract(t.repCookie)).status).toBe(403);
   });
 
+  it('reads prices, and treats the price on a line about a sale as the selling price', () => {
+    const line = { name: 'Samsung Ultra', unit: 'pcs', confidence: 0.9 };
+    const rows = parseExtraction(
+      geminiAnswer([
+        { ...line, quantity: 10, costPrice: 9500, sellingPrice: null, sold: false },
+        { ...line, quantity: 2, costPrice: 10500, sellingPrice: null, sold: true },
+        { ...line, quantity: 1, costPrice: -5, sellingPrice: 'x' },
+      ])
+    );
+    expect(rows).toMatchObject([
+      { costPrice: '9500.00', sellingPrice: null, sold: false },
+      { costPrice: null, sellingPrice: '10500.00', sold: true },
+      { costPrice: null, sellingPrice: null, sold: false },
+    ]);
+  });
+
+  it('tries the second model when the first is busy, and reports it when both are', async () => {
+    const t = await setup();
+    env.GEMINI_API_KEY = 'fake-key-for-tests';
+    const busy = () => new Response('{}', { status: 503 });
+    const fetchMock = vi
+      .fn(async (_url: string) => busy())
+      .mockImplementationOnce(async () => busy())
+      .mockImplementationOnce(async () =>
+        Response.json(geminiAnswer([{ name: 'phone', quantity: 1, unit: 'pcs', confidence: 0.9 }]))
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect((await extract(t.keeperCookie)).status).toBe(201);
+    expect(fetchMock.mock.calls[0][0]).toContain(env.GEMINI_MODEL);
+    expect(fetchMock.mock.calls[1][0]).toContain(env.GEMINI_FALLBACK_MODEL);
+
+    const bothBusy = await extract(t.keeperCookie);
+    expect(bothBusy.status).toBe(503);
+    expect(bothBusy.body.error.code).toBe('AI_UNAVAILABLE');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it('matches rows to products, saves nothing until confirmed, then adds stock once', async () => {
     const t = await setup();
     env.GEMINI_API_KEY = 'fake-key-for-tests';

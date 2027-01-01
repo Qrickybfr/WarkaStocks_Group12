@@ -61,6 +61,10 @@ export interface ImportRowDTO {
   /** null when the number could not be read. */
   quantity: number | null;
   unit: (typeof IMPORT_UNITS)[number];
+  costPrice: string | null;
+  sellingPrice: string | null;
+  /** The line records a sale, so it is not stock to add. */
+  sold: boolean;
   confidence: number;
   matchedProductId: string | null;
   matchedProductName: string | null;
