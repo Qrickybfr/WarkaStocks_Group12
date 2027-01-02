@@ -89,6 +89,9 @@ model Business {
   status    BusinessStatus @default(PENDING)
   phone     String?
   address   String?
+  /// Set when the Super Admin closes the account; see jobs/purgeClosedBusinesses.ts.
+  closedAt  DateTime?
+  closedBy  String?
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 

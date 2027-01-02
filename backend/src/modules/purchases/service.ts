@@ -5,8 +5,10 @@ import { prisma, withDbReadRetry } from '../../shared/db';
 import { AppError, ERROR_CODES } from '../../shared/errors';
 import { nextNumber } from '../../shared/numbering';
 import { paginatedResponse, parsePagination } from '../../shared/pagination';
+import { deliveryRecordSchema } from './schema';
 import type {
   CreatePurchaseOrderInput,
+  PurchaseDeliveryDTO,
   PurchaseOrderDTO,
   ReceivePurchaseOrderInput,
   UpdatePurchaseOrderInput,
@@ -284,6 +286,47 @@ export async function getPurchaseOrderById(
   return toDTO(po);
 }
 
+/**
+ * Every delivery of an order, oldest first. Read from the audit log, which
+ * cannot be edited and already holds who received what and when.
+ */
+export async function listDeliveries(
+  ctx: TenantCtx,
+  id: string
+): Promise<{ items: PurchaseDeliveryDTO[] }> {
+  const po = await getPurchaseOrderById(ctx, id);
+  const productNames = new Map(po.items.map((item) => [item.id, item.productName]));
+
+  const entries = await withDbReadRetry(() =>
+    prisma.auditLog.findMany({
+      where: {
+        businessId: ctx.businessId,
+        entity: 'PurchaseOrder',
+        entityId: id,
+        action: 'RECEIVE_PO',
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, createdAt: true, metadata: true, user: { select: { name: true } } },
+    })
+  );
+
+  return {
+    items: entries.map((entry) => {
+      const record = deliveryRecordSchema.safeParse(entry.metadata ?? {});
+      return {
+        id: entry.id,
+        receivedAt: entry.createdAt.toISOString(),
+        receivedByName: entry.user.name,
+        note: (record.success && record.data.note) || null,
+        items: (record.success ? record.data.items : []).map((item) => ({
+          ...item,
+          productName: productNames.get(item.itemId) ?? 'Unknown product',
+        })),
+      };
+    }),
+  };
+}
+
 export async function updatePurchaseOrder(
   ctx: TenantCtx,
   id: string,
@@ -481,6 +524,7 @@ export async function receivePurchaseOrder(
     const stockIncrements = new Map<string, number>();
 
     for (const item of sortedItems) {
+      if (item.quantity === 0) continue; // only damaged or extra units arrived
       const updated = await tx.$queryRaw<Array<{ productId: string }>>`
         UPDATE "PurchaseOrderItem"
         SET "quantityReceived" = "quantityReceived" + ${item.quantity}
@@ -532,7 +576,12 @@ export async function receivePurchaseOrder(
     });
 
     const allReceived = allItems.every((i) => i.quantityReceived >= i.quantityOrdered);
-    const nextStatus: POStatus = allReceived ? 'RECEIVED' : 'PARTIALLY_RECEIVED';
+    const anyReceived = allItems.some((i) => i.quantityReceived > 0);
+    const nextStatus: POStatus = allReceived
+      ? 'RECEIVED'
+      : anyReceived
+        ? 'PARTIALLY_RECEIVED'
+        : po.status;
 
     await tx.purchaseOrder.update({
       where: { id },
@@ -543,6 +592,7 @@ export async function receivePurchaseOrder(
       from: po.status,
       to: nextStatus,
       items: sortedItems,
+      ...(input.note ? { note: input.note } : {}),
     });
 
     return tx.purchaseOrder.findFirstOrThrow({

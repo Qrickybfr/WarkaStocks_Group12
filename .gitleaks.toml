@@ -1,0 +1,22 @@
+# Secret scan in CI. Real secrets never belong in this repository, so only
+# values that are made for tests and local use are allowed here.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Values that only work in tests, CI and on one's own computer"
+regexes = [
+  '''ci-throwaway-''',
+  '''local-only-''',
+  '''replace-with-a-long-random''',
+  '''warka_(dev|ci)_password''',
+  '''test-(jwt|cookie)-secret''',
+]
+
+[[allowlists]]
+description = "Tests and their made-up data"
+paths = [
+  '''(^|/)tests/''',
+  '''\.test\.tsx?$''',
+  '''backend/docs/api-samples\.json$''',
+]

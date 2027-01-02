@@ -2,10 +2,11 @@
 
 Multi-tenant inventory, sales, purchasing, and restock management platform built with Express/Prisma/PostgreSQL (`backend/`) and Next.js (`frontend/`).
 
-One sign-in page serves every role. A person with several roles uses one email and switches between them after signing in.
+One sign-in serves every role; the role page before it makes sure an account is used only for a role it has. A person with several roles uses one email and switches between them after signing in.
 
 - [User guide](docs/user-guide.md) for owners, storekeepers and sales representatives
 - [Administrator guide](docs/admin-guide.md) for running, backing up and restoring the system
+- [Runbook](docs/runbook.md) for deploying, releasing, rolling back and monitoring
 - [Licences of the libraries used](docs/licences.md)
 - [API description](backend/docs/openapi.yaml)
 
@@ -62,6 +63,8 @@ Then open http://localhost:3000. For development, use the setup below instead.
 
 ## Deployment (Neon + Render + Vercel)
 
+GitHub Actions deploys: every commit on `main` that passes CI goes to staging, and a tag such as `v1.0.0` goes to production after two approvals. [docs/runbook.md](docs/runbook.md) explains the one-time setup, releases, rollback and what to do when something breaks. The settings of each service are below.
+
 ```text
 Browser -> Vercel (Next.js frontend + proxy.ts + /api rewrite)
                -> injects server-only x-warka-proxy-secret header
@@ -80,10 +83,11 @@ Browser -> Vercel (Next.js frontend + proxy.ts + /api rewrite)
 - **Root Directory:** `backend` | **Runtime:** Node 22
 - **Build Command:** `npm ci && npx prisma generate && npm run build`
 - **Start Command:** `npx prisma migrate deploy && node dist/server.js`
+- [render.yaml](render.yaml) holds these settings for staging and production: in Render choose New > Blueprint.
 - **Health Check Path:** `/api/v1/health/ready`
 - **Required env vars:** `NODE_ENV`, `PORT`, `DATABASE_URL`, `JWT_SECRET`, `COOKIE_SECRET`, `PROXY_SECRET` (must match Vercel), `FRONTEND_ORIGIN`, `TRUST_PROXY` (start with `2` for Vercel -> Render)
-- **Optional env vars:** `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `PG_POOL_MAX`, `PG_IDLE_TIMEOUT_MS`, `PG_CONNECTION_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS`, `RESTOCK_NIGHTLY_ENABLED`, `RESTOCK_NIGHTLY_HOUR`, `GEMINI_API_KEY` (photo import; without it only typing rows works), `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` (used when the first model is busy)
-- **Nightly restock forecast:** the API runs it in-process at `RESTOCK_NIGHTLY_HOUR` (Addis Ababa time, default 2) and catches up after downtime. If the service sleeps when idle, also schedule `node dist/scripts/restock-nightly.js` as a Render Cron Job; repeating a night is safe.
+- **Optional env vars:** `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `PG_POOL_MAX`, `PG_IDLE_TIMEOUT_MS`, `PG_CONNECTION_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS`, `RESTOCK_NIGHTLY_ENABLED`, `RESTOCK_NIGHTLY_HOUR`, `GEMINI_API_KEY` (photo import; without it only typing rows works), `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` (used when the first model is busy), `CLOSED_BUSINESS_RETENTION_DAYS`, `APP_ENV`, `SENTRY_DSN`
+- **Nightly restock forecast:** the API runs it in-process at `RESTOCK_NIGHTLY_HOUR` (Addis Ababa time, default 2) and catches up after downtime. At the same hour it compares stock with its movements and deletes the data of accounts closed long enough ago. If the service sleeps when idle, also schedule `node dist/scripts/nightly.js`; repeating a night is safe.
 - Bootstrap the first Super Admin from the Render shell (prompts interactively with hidden input):
   ```bash
   cd backend
@@ -110,5 +114,8 @@ Browser -> Vercel (Next.js frontend + proxy.ts + /api rewrite)
 | Backend tests (needs `warka_test`) | `cd backend && npm test` |
 | Frontend tests | `cd frontend && npm test` |
 | End-to-end tests (both apps running, seeded database) | `cd frontend && npx playwright test` |
+| API description | `cd backend && npx @stoplight/spectral-cli lint docs/openapi.yaml` |
+| Photo import accuracy (real Gemini calls, needs photos) | `cd backend && npm run eval:ai` |
+| All nightly jobs, now | `cd backend && npm run nightly` |
 | Load test for 50 users | `node scripts/load-test.mjs` |
 | API types after editing `openapi.yaml` | `cd frontend && npm run gen:api` |

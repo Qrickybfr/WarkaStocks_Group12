@@ -75,6 +75,16 @@ export async function transitionAdminBusiness(
   await apiClient.post(`/admin/businesses/${encodeURIComponent(id)}/${action}`);
 }
 
+/** Ends an account. The business name must be typed again to confirm. */
+export async function closeAdminBusiness(
+  id: string,
+  confirmName: string,
+): Promise<void> {
+  await apiClient.post(`/admin/businesses/${encodeURIComponent(id)}/close`, {
+    confirmName,
+  });
+}
+
 export async function fetchAllPasswordResetRequests(
   status?: "PENDING" | "APPROVED" | "REJECTED" | "COMPLETED",
 ): Promise<AdminPasswordResetRecord[]> {

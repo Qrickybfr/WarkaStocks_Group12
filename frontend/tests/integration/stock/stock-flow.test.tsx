@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdjustmentPageClient } from "@/components/stock/AdjustmentPageClient";
@@ -84,6 +84,15 @@ describe("Stock integration flow", () => {
     expect(
       screen.queryByRole("button", { name: /add stock/i }),
     ).not.toBeInTheDocument();
+
+    // Depot and showroom quantities side by side, then the total.
+    const row = screen.getByRole("row", { name: /in stock phone/i });
+    expect(
+      within(row).getAllByRole("cell").slice(1, 4).map((cell) => cell.textContent),
+    ).toEqual(["0", "12", "12 Piece"]);
+    expect(
+      screen.getByRole("columnheader", { name: /bole depot\s*depot/i }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^history$/i }));
     expect(await screen.findByText("Stock over time")).toBeInTheDocument();

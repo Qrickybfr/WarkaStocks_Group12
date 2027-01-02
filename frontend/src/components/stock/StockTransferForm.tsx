@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 type StockTransferFormProps = {
   products: Product[];
   locations: Location[];
+  defaultFromLocationId?: string | null;
   lockedFromLocationId?: string | null;
   onSubmit: (data: {
     productId: string;
@@ -23,6 +24,7 @@ type StockTransferFormProps = {
 export function StockTransferForm({
   products,
   locations,
+  defaultFromLocationId = null,
   lockedFromLocationId = null,
   onSubmit,
 }: StockTransferFormProps) {
@@ -38,7 +40,9 @@ export function StockTransferForm({
     lockedFromLocationId ??
     (fromLocationId && locations.some((l) => l.id === fromLocationId)
       ? fromLocationId
-      : (locations[0]?.id ?? ""));
+      : (locations.find((l) => l.id === defaultFromLocationId)?.id ??
+        locations[0]?.id ??
+        ""));
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

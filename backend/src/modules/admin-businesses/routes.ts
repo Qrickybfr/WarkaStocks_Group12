@@ -4,6 +4,7 @@ import { requirePermission } from '../../shared/permissions';
 import { validate } from '../../shared/validate';
 import {
   businessIdParamsSchema,
+  closeBusinessSchema,
   listBusinessesQuerySchema,
   listPasswordResetQuerySchema,
   rejectPasswordResetSchema,
@@ -87,6 +88,19 @@ adminBusinessesRouter.get(
         req.ctx!,
         req.query as Record<string, unknown>
       );
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminBusinessesRouter.post(
+  '/:id/close',
+  validate({ params: businessIdParamsSchema, body: closeBusinessSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await adminBusinessesService.closeBusiness(req.ctx!, req.params.id, req.body);
       res.status(200).json(result);
     } catch (err) {
       next(err);

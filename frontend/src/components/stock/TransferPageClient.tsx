@@ -14,7 +14,9 @@ export function TransferPageClient() {
   const router = useRouter();
   const { products } = useProducts();
   const { transferStock } = useStock();
-  const { branches, mode, currentBranchId, defaultBranchId } = useBranches();
+  const { branches, mode, currentBranchId, defaultBranchId, canChooseBranch } =
+    useBranches();
+  const preferredBranchId = currentBranchId ?? defaultBranchId;
   const attemptRef = useRef<{ signature: string; key: string } | null>(null);
 
   async function handleTransfer(data: {
@@ -62,7 +64,8 @@ export function TransferPageClient() {
           <StockTransferForm
             products={products}
             locations={branches}
-            lockedFromLocationId={currentBranchId ?? defaultBranchId}
+            defaultFromLocationId={preferredBranchId}
+            lockedFromLocationId={canChooseBranch ? null : preferredBranchId}
             onSubmit={handleTransfer}
           />
         </div>

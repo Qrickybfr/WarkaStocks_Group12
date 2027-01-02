@@ -1,8 +1,12 @@
 import { app } from './app';
 import { env } from './config/env';
+import { startNightlyMaintenance } from './jobs/nightly';
 import { startRestockNightlyScheduler } from './jobs/restockNightly';
 import { pool, prisma } from './shared/db';
 import { logger } from './shared/http/logger';
+import { flushMonitoring, reportError, startMonitoring } from './shared/monitoring';
+
+startMonitoring(env);
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'Warka Stocks API listening');
@@ -16,6 +20,7 @@ server.headersTimeout = 66_000;
 const restockScheduler = env.RESTOCK_NIGHTLY_ENABLED
   ? startRestockNightlyScheduler(env.RESTOCK_NIGHTLY_HOUR)
   : null;
+const maintenance = startNightlyMaintenance(env.RESTOCK_NIGHTLY_HOUR);
 
 let shuttingDown = false;
 
@@ -39,6 +44,7 @@ function shutdown(signal: string): void {
 
     try {
       await restockScheduler?.stop();
+      await maintenance.stop();
       await prisma.$disconnect();
       await pool.end();
       clearTimeout(forceTimer);
@@ -55,10 +61,12 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 
 process.on('unhandledRejection', (reason) => {
   logger.error({ err: reason }, 'Unhandled rejection');
-  process.exit(1);
+  reportError(reason);
+  void flushMonitoring().finally(() => process.exit(1));
 });
 
 process.on('uncaughtException', (err) => {
   logger.error({ err }, 'Uncaught exception');
-  process.exit(1);
+  reportError(err);
+  void flushMonitoring().finally(() => process.exit(1));
 });

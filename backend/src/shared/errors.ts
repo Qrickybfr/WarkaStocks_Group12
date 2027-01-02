@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { reportError } from './monitoring';
 
 export const ERROR_CODES = {
   UNAUTHENTICATED: 'UNAUTHENTICATED',
@@ -70,6 +71,7 @@ export function createErrorHandler(isProduction = process.env.NODE_ENV === 'prod
       },
       'Unhandled error'
     );
+    reportError(err, requestId);
 
     res.status(500).json({
       error: {

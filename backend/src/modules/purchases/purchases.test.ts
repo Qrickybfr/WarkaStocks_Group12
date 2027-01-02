@@ -294,6 +294,88 @@ describe('purchases module (warka_test)', () => {
     expect(crossProd.body.error.code).toBe('NOT_FOUND');
   });
 
+  it('keeps damaged and extra units out of stock and lists each delivery with the person and note', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    const other = await createTestBusiness({ status: 'ACTIVE' });
+    const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
+    const sk = await createTestUser({ businessId: biz.id, role: 'STOREKEEPER', name: 'Sara Keeper' });
+    const rep = await createTestUser({ businessId: biz.id, role: 'SALES_REP' });
+    const outsider = await createTestUser({ businessId: other.id, role: 'BUSINESS_ADMIN' });
+    const depot = await createTestLocation(biz.id, { type: 'DEPOT' });
+    const cat = await createTestCategory(biz.id);
+    const prod = await createTestProduct(biz.id, cat.id, { name: 'Sugar 5kg' });
+    const sup = await createTestSupplier(biz.id);
+    const cookies = async (role: 'BUSINESS_ADMIN' | 'STOREKEEPER' | 'SALES_REP', businessId: string, userId: string) =>
+      (await loginAs(role, { businessId, userId })).cookieHeader;
+    const ownerCookie = await cookies('BUSINESS_ADMIN', biz.id, owner.id);
+    const skCookie = await cookies('STOREKEEPER', biz.id, sk.id);
+
+    const po = (
+      await request(app)
+        .post('/api/v1/purchase-orders')
+        .set('Cookie', ownerCookie)
+        .send({ supplierId: sup.id, items: [{ productId: prod.id, quantity: 10, unitCost: '10.00' }] })
+    ).body;
+    const itemId = po.items[0].id;
+    await request(app).post(`/api/v1/purchase-orders/${po.id}/issue`).set('Cookie', ownerCookie);
+    const receive = (key: string, body: object) =>
+      request(app)
+        .post(`/api/v1/purchase-orders/${po.id}/receive`)
+        .set('Cookie', skCookie)
+        .set('Idempotency-Key', key)
+        .send(body);
+
+    expect((await receive('d-0', { items: [{ itemId, quantity: 0 }] })).status).toBe(400);
+
+    // Everything arrived broken: recorded, but the order stays issued and stock empty.
+    const broken = await receive('d-1', {
+      items: [{ itemId, quantity: 0, damagedQuantity: 2 }],
+      note: 'Bags torn',
+    });
+    expect(broken.status).toBe(200);
+    expect(broken.body.status).toBe('ISSUED');
+    expect(await prisma.stockMovement.count({ where: { businessId: biz.id } })).toBe(0);
+
+    const second = await receive('d-2', { items: [{ itemId, quantity: 7, extraQuantity: 1 }] });
+    expect(second.body.status).toBe('PARTIALLY_RECEIVED');
+    const level = await prisma.stockLevel.findFirstOrThrow({ where: { productId: prod.id } });
+    expect(level.quantity).toBe(7);
+    await assertMovementsEqualStock(biz.id, prod.id, depot.id);
+
+    const path = `/api/v1/purchase-orders/${po.id}/deliveries`;
+    const list = await request(app).get(path).set('Cookie', ownerCookie);
+    expect(list.status).toBe(200);
+    expect(list.body.items).toMatchObject([
+      {
+        receivedByName: 'Sara Keeper',
+        note: 'Bags torn',
+        items: [{ productName: 'Sugar 5kg', quantity: 0, damagedQuantity: 2, extraQuantity: 0 }],
+      },
+      {
+        receivedByName: 'Sara Keeper',
+        note: null,
+        items: [{ productName: 'Sugar 5kg', quantity: 7, damagedQuantity: 0, extraQuantity: 1 }],
+      },
+    ]);
+
+    const repCookie = await cookies('SALES_REP', biz.id, rep.id);
+    const outsiderCookie = await cookies('BUSINESS_ADMIN', other.id, outsider.id);
+    expect((await request(app).get(path).set('Cookie', repCookie)).status).toBe(403);
+    expect((await request(app).get(path).set('Cookie', outsiderCookie)).status).toBe(404);
+
+    // The stock movement names the person, and can be found by that name.
+    const found = await request(app)
+      .get('/api/v1/stock/movements?search=sara')
+      .set('Cookie', ownerCookie);
+    expect(found.body.items).toMatchObject([
+      { userName: 'Sara Keeper', productName: 'Sugar 5kg', type: 'RECEIPT', quantity: 7 },
+    ]);
+    const none = await request(app)
+      .get('/api/v1/stock/movements?search=nobody')
+      .set('Cookie', ownerCookie);
+    expect(none.body.total).toBe(0);
+  });
+
   it('rolls back entire receive transaction when one item exceeds ordered quantity', async () => {
     const biz = await createTestBusiness({ status: 'ACTIVE' });
     const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });

@@ -4,7 +4,8 @@ export const loginSchema = z.object({
   email: z.string().trim().email('Valid email is required'),
   password: z.string().min(1, 'Password is required'),
   rememberDevice: z.boolean().optional(),
-  role: z.enum(['STOREKEEPER', 'SALES_REP']).optional(),
+  /** The box chosen on the role page; accounts without this role are refused. */
+  role: z.enum(['SUPER_ADMIN', 'BUSINESS_ADMIN', 'STOREKEEPER', 'SALES_REP']).optional(),
 });
 
 export const tradeLicenseFileSchema = z.object({

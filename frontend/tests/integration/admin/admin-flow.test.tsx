@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApprovalQueue } from "@/components/admin/ApprovalQueue";
@@ -58,5 +58,16 @@ describe("Super Admin integration flow", () => {
     await user.click(screen.getByRole("button", { name: /suspend business/i }));
     expect(await screen.findByText("Suspended")).toBeInTheDocument();
     expect(state.businesses[0]?.status).toBe("SUSPENDED");
+
+    // Closing needs the business name typed exactly, and shows the deletion date.
+    await user.click(screen.getByRole("button", { name: /^close account$/i }));
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", {
+      name: /^close account$/i,
+    });
+    expect(confirm).toBeDisabled();
+    await user.type(screen.getByLabelText(/type ethio traders/i), "Ethio Traders");
+    await user.click(confirm);
+    expect(await screen.findByText(/data deleted from/i)).toBeInTheDocument();
+    expect(screen.getByText("Closed")).toBeInTheDocument();
   });
 });

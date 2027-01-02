@@ -11,6 +11,13 @@ export const businessIdParamsSchema = z.object({
   id: z.string().min(1),
 });
 
+export const closeBusinessSchema = z.object({
+  /** The business name, typed again, so that the wrong account is not closed. */
+  confirmName: z.string().trim().min(1),
+});
+
+export type CloseBusinessInput = z.infer<typeof closeBusinessSchema>;
+
 export interface BusinessApplicationDTO {
   id: string;
   businessId: string;
@@ -42,6 +49,8 @@ export interface AdminBusinessListItemDTO {
   phone: string | null;
   address: string | null;
   createdAt: string;
+  /** When a closed account's data will be deleted; null while it is not closed. */
+  deletionDate: string | null;
   ownerName: string | null;
   ownerEmail: string | null;
   application: BusinessApplicationDTO | null;
@@ -54,6 +63,7 @@ export interface AdminBusinessDTO {
   phone: string | null;
   address: string | null;
   createdAt: string;
+  deletionDate: string | null;
 }
 
 export interface AdminDashboardDTO {

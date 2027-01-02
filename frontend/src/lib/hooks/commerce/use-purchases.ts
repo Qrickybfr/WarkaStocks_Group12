@@ -22,7 +22,13 @@ export interface ReceivePurchaseOrderInput {
   id: string;
   idempotencyKey: string;
   locationId?: string;
-  items?: { itemId: string; quantity: number }[];
+  items?: {
+    itemId: string;
+    quantity: number;
+    damagedQuantity: number;
+    extraQuantity: number;
+  }[];
+  note?: string;
 }
 
 export function usePurchaseOrders(options?: { enabled?: boolean }) {
@@ -38,6 +44,33 @@ export function usePurchaseOrders(options?: { enabled?: boolean }) {
     },
     staleTime: 0,
     refetchOnMount: "always",
+  });
+}
+
+export interface PurchaseDelivery {
+  id: string;
+  receivedAt: string;
+  receivedByName: string;
+  note: string | null;
+  items: {
+    itemId: string;
+    productName: string;
+    quantity: number;
+    damagedQuantity: number;
+    extraQuantity: number;
+  }[];
+}
+
+/** Refreshed with the orders: the key starts with `queryKeys.purchases`. */
+export function usePurchaseDeliveries(orderId: string) {
+  return useQuery<PurchaseDelivery[]>({
+    queryKey: [...queryKeys.purchases, orderId, "deliveries"],
+    queryFn: async () => {
+      const res = await apiClient.get<{ items: PurchaseDelivery[] }>(
+        `/purchase-orders/${orderId}/deliveries`,
+      );
+      return res.items;
+    },
   });
 }
 
@@ -197,6 +230,7 @@ export function useReceivePurchaseOrder() {
         {
           ...(input.locationId ? { locationId: input.locationId } : {}),
           items: input.items ?? [],
+          ...(input.note ? { note: input.note } : {}),
         },
         {
           headers: {

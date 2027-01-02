@@ -147,6 +147,8 @@ export async function listMovements(ctx: TenantCtx, query: Record<string, unknow
   const locationId =
     typeof query.locationId === 'string' && query.locationId.trim() ? query.locationId.trim() : undefined;
   const type = typeof query.type === 'string' && query.type ? (query.type as MovementType) : undefined;
+  const search = typeof query.search === 'string' ? query.search.trim() : '';
+  const contains = { contains: search, mode: 'insensitive' as const };
   const from = typeof query.from === 'string' && query.from ? new Date(query.from) : undefined;
   const to = typeof query.to === 'string' && query.to ? new Date(query.to) : undefined;
 
@@ -155,6 +157,15 @@ export async function listMovements(ctx: TenantCtx, query: Record<string, unknow
     ...(productId ? { productId } : {}),
     ...(locationId ? { locationId } : {}),
     ...(type ? { type } : {}),
+    ...(search
+      ? {
+          OR: [
+            { product: { name: contains } },
+            { product: { sku: contains } },
+            { user: { name: contains } },
+          ],
+        }
+      : {}),
     ...(from || to
       ? {
           createdAt: {

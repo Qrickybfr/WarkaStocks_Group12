@@ -8,6 +8,7 @@ Made by `node scripts/list-licences.mjs`. Run it again after changing a dependen
 | --- | --- | --- |
 | @prisma/adapter-pg | 7.10.1 | Apache-2.0 |
 | @prisma/client | 7.10.1 | Apache-2.0 |
+| @sentry/node | 11.30.0 | MIT |
 | @types/cookie-parser | 1.4.10 | MIT |
 | @types/cors | 2.8.19 | MIT |
 | @types/express | 5.0.6 | MIT |
@@ -35,16 +36,17 @@ Made by `node scripts/list-licences.mjs`. Run it again after changing a dependen
 
 All packages, including indirect ones:
 
-- MIT: 345
-- Apache-2.0: 56
+- MIT: 372
+- Apache-2.0: 57
 - ISC: 31
 - MPL-2.0: 12
+- BlueOak-1.0.0: 7
 - BSD-2-Clause: 7
 - BSD-3-Clause: 5
-- BlueOak-1.0.0: 3
 - Unlicense: 2
 - MIT and ISC: 1
 - EPL-2.0: 1
+- FSL-1.1-Apache-2.0: 1
 
 ## Frontend
 
@@ -53,6 +55,7 @@ All packages, including indirect ones:
 | @base-ui/react | 1.9.0 | MIT |
 | @hookform/resolvers | 7.0.16 | MIT |
 | @playwright/test | 1.66.0 | Apache-2.0 |
+| @sentry/browser | 11.30.0 | MIT |
 | @tailwindcss/postcss | 4.3.5 | MIT |
 | @tailwindcss/turbopack | 4.3.3 | MIT |
 | @tanstack/react-query | 5.108.7 | MIT |
@@ -86,8 +89,8 @@ All packages, including indirect ones:
 
 All packages, including indirect ones:
 
-- MIT: 657
-- Apache-2.0: 46
+- MIT: 664
+- Apache-2.0: 47
 - ISC: 40
 - MPL-2.0: 37
 - BSD-3-Clause: 12

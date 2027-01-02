@@ -4,8 +4,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ApiStatusBannerAndToasts } from "@/components/feedback/ApiStatusBannerAndToasts";
 import { OnlineStatusProvider } from "@/components/feedback/OnlineStatusProvider";
+import { UpdatePrompt } from "@/components/feedback/UpdatePrompt";
 import { registerUnauthorizedHandler } from "@/lib/api/client";
+import { startMonitoring } from "@/lib/monitoring";
 import { writeStoredBranch } from "@/lib/session-storage";
+
+if (typeof window !== "undefined") startMonitoring();
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -41,6 +45,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={client}>
       <OnlineStatusProvider>{children}</OnlineStatusProvider>
       <ApiStatusBannerAndToasts />
+      {process.env.NODE_ENV === "production" && <UpdatePrompt />}
     </QueryClientProvider>
   );
 }

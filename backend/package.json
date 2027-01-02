@@ -11,7 +11,8 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "seed:demo": "tsx src/scripts/seed-demo.ts",
-    "restock:nightly": "tsx src/scripts/restock-nightly.ts",
+    "nightly": "tsx src/scripts/nightly.ts",
+    "eval:ai": "tsx src/scripts/eval-ai.ts",
     "create-super-admin": "tsx src/scripts/create-super-admin.ts"
   },
   "keywords": [],
@@ -21,6 +22,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@sentry/node": "^11.30.0",
     "argon2": "^0.45.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -47,5 +49,9 @@
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "mysql2": "^3.27.0"
   }
 }

@@ -5,6 +5,7 @@ import type {
   PasswordResetStatus,
   Prisma,
 } from '@prisma/client';
+import { deletionDate } from '../../jobs/purgeClosedBusinesses';
 import { writeAudit } from '../../shared/audit';
 import { hashPassword } from '../../shared/auth';
 import type { Ctx } from '../../shared/context';
@@ -16,6 +17,7 @@ import type {
   AdminBusinessListItemDTO,
   AdminDashboardDTO,
   BusinessApplicationDTO,
+  CloseBusinessInput,
   PasswordResetRequestDTO,
   RejectPasswordResetInput,
 } from './schema';
@@ -131,6 +133,7 @@ export async function listBusinesses(
           phone: true,
           address: true,
           createdAt: true,
+          closedAt: true,
           users: {
             where: { role: 'BUSINESS_ADMIN' },
             orderBy: { createdAt: 'asc' },
@@ -154,6 +157,7 @@ export async function listBusinesses(
     phone: b.phone,
     address: b.address,
     createdAt: b.createdAt.toISOString(),
+    deletionDate: b.closedAt ? deletionDate(b.closedAt).toISOString() : null,
     ownerName: b.users[0]?.name ?? null,
     ownerEmail: b.users[0]?.email ?? null,
     application: b.application ? toApplicationDTO(b.application) : null,
@@ -175,9 +179,8 @@ export async function transitionBusinessStatus(
         id: businessId,
         status: rule.from,
       },
-      data: {
-        status: rule.to,
-      },
+      // Reactivating also cancels a planned deletion.
+      data: { status: rule.to, closedAt: null, closedBy: null },
     });
 
     if (updated.count === 0) {
@@ -202,27 +205,72 @@ export async function transitionBusinessStatus(
       data: { status: rule.appStatus },
     });
 
-    const business = await tx.business.findUniqueOrThrow({
+    await writeAudit({ ...ctx, businessId }, rule.auditAction, 'Business', businessId, tx);
+    return readBusiness(tx, businessId);
+  });
+}
+
+async function readBusiness(
+  tx: Prisma.TransactionClient,
+  id: string
+): Promise<AdminBusinessDTO> {
+  const { closedAt, createdAt, ...business } = await tx.business.findUniqueOrThrow({
+    where: { id },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      phone: true,
+      address: true,
+      createdAt: true,
+      closedAt: true,
+    },
+  });
+  return {
+    ...business,
+    createdAt: createdAt.toISOString(),
+    deletionDate: closedAt ? deletionDate(closedAt).toISOString() : null,
+  };
+}
+
+/** Ends the account: nobody can sign in, and its data is deleted after the waiting time. */
+export async function closeBusiness(
+  ctx: Ctx,
+  businessId: string,
+  input: CloseBusinessInput
+): Promise<AdminBusinessDTO> {
+  return prisma.$transaction(async (tx) => {
+    const business = await tx.business.findUnique({
       where: { id: businessId },
-      select: { id: true, name: true, status: true, phone: true, address: true, createdAt: true },
+      select: { name: true },
     });
-
-    await writeAudit(
-      { ...ctx, businessId },
-      rule.auditAction,
-      'Business',
-      businessId,
-      tx
-    );
-
-    return {
-      id: business.id,
-      name: business.name,
-      status: business.status,
-      phone: business.phone,
-      address: business.address,
-      createdAt: business.createdAt.toISOString(),
-    };
+    if (!business) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Business not found');
+    }
+    if (business.name.trim() !== input.confirmName) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_FAILED,
+        400,
+        'The name does not match. Type the business name exactly as shown.'
+      );
+    }
+    const closed = await tx.business.updateMany({
+      where: { id: businessId, status: { in: ['ACTIVE', 'SUSPENDED'] }, closedAt: null },
+      data: { status: 'SUSPENDED', closedAt: new Date(), closedBy: ctx.userId },
+    });
+    if (closed.count === 0) {
+      throw new AppError(
+        ERROR_CODES.INVALID_STATE_TRANSITION,
+        409,
+        'Only an active or suspended business can be closed'
+      );
+    }
+    await tx.businessApplication.updateMany({
+      where: { businessId },
+      data: { status: 'SUSPENDED' },
+    });
+    await writeAudit({ ...ctx, businessId }, 'CLOSE_BUSINESS', 'Business', businessId, tx);
+    return readBusiness(tx, businessId);
   });
 }
 

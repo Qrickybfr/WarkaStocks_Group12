@@ -1,9 +1,11 @@
-import { Ban, RotateCcw, X } from "lucide-react";
+import { Ban, RotateCcw, Trash2, X } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { BusinessApplicationRecord } from "@/types/admin";
 import { cn } from "@/lib/utils";
 
-export type BusinessActionType = "suspend" | "reactivate";
+export type BusinessActionType = "suspend" | "reactivate" | "close";
 
 const ACTION_COPY: Record<
   BusinessActionType,
@@ -22,6 +24,14 @@ const ACTION_COPY: Record<
     confirmLabel: "Suspend Business",
     tone: "danger",
     Icon: Ban,
+  },
+  close: {
+    title: "Close Account and Delete Its Data?",
+    description: (name) =>
+      `Nobody from ${name} can sign in from now on. After the waiting time, all its products, stock, sales, customers and staff accounts are deleted for good. Until then, Reactivate undoes this. If the business wants to keep its records, have the owner export the reports first.`,
+    confirmLabel: "Close Account",
+    tone: "danger",
+    Icon: Trash2,
   },
   reactivate: {
     title: "Reactivate Business Account?",
@@ -44,8 +54,12 @@ export function BusinessActionModal({
   action: BusinessActionType;
   isPending?: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (confirmName: string) => void;
 }) {
+  const [typedName, setTypedName] = useState("");
+  const businessName = business.businessName ?? business.legalCompanyName;
+  const nameMissing =
+    action === "close" && typedName.trim() !== businessName.trim();
   const meta = ACTION_COPY[action];
   const Icon = meta.Icon;
 
@@ -104,6 +118,18 @@ export function BusinessActionModal({
           </div>
         </div>
 
+        {action === "close" && (
+          <label className="mt-4 block text-xs text-[#344054]">
+            Type <strong>{businessName}</strong> to confirm
+            <Input
+              value={typedName}
+              onChange={(event) => setTypedName(event.target.value)}
+              autoComplete="off"
+              className="mt-1.5"
+            />
+          </label>
+        )}
+
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-[#f2f4f7] pt-4">
           <Button
             type="button"
@@ -116,8 +142,8 @@ export function BusinessActionModal({
 
           <Button
             type="button"
-            disabled={isPending}
-            onClick={onConfirm}
+            disabled={isPending || nameMissing}
+            onClick={() => onConfirm(typedName.trim())}
             className={cn(
               meta.tone === "danger"
                 ? "bg-destructive text-white hover:bg-destructive/90"

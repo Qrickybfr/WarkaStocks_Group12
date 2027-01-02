@@ -17,9 +17,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getErrorMessage } from "@/lib/errors";
+import { formatDate } from "@/lib/formatters";
 import type { BusinessApplicationRecord } from "@/types/admin";
 import {
   useAdminApplications,
+  useCloseBusiness,
   useUpdateBusinessApproval,
 } from "@/lib/hooks/platform/use-admin";
 import { cn } from "@/lib/utils";
@@ -27,6 +29,8 @@ import { cn } from "@/lib/utils";
 export function BusinessesManagement() {
   const applicationsQuery = useAdminApplications();
   const updateApproval = useUpdateBusinessApproval();
+  const closeBusiness = useCloseBusiness();
+  const isSaving = updateApproval.isPending || closeBusiness.isPending;
   const [searchQuery, setSearchQuery] = useState("");
   const [pendingAction, setPendingAction] = useState<{
     business: BusinessApplicationRecord;
@@ -53,18 +57,24 @@ export function BusinessesManagement() {
     );
   });
 
-  async function handleConfirmAction() {
-    if (!pendingAction || updateApproval.isPending) return;
+  async function handleConfirmAction(confirmName: string) {
+    if (!pendingAction || isSaving) return;
     const { business, action } = pendingAction;
     try {
-      await updateApproval.mutateAsync({ id: business.id, action });
+      if (action === "close") {
+        await closeBusiness.mutateAsync({ id: business.id, confirmName });
+      } else {
+        await updateApproval.mutateAsync({ id: business.id, action });
+      }
       setPendingAction(null);
       setFeedback({
         tone: "success",
         message:
-          action === "suspend"
-            ? `${business.legalCompanyName} has been suspended.`
-            : `${business.legalCompanyName} has been reactivated.`,
+          action === "close"
+            ? `The account of ${business.legalCompanyName} is closed.`
+            : action === "suspend"
+              ? `${business.legalCompanyName} has been suspended.`
+              : `${business.legalCompanyName} has been reactivated.`,
       });
     } catch (err) {
       setFeedback({
@@ -221,16 +231,25 @@ export function BusinessesManagement() {
                             : "bg-success-soft text-success",
                         )}
                       >
-                        {isSuspended ? "Suspended" : "Active"}
+                        {biz.deletionDate
+                          ? "Closed"
+                          : isSuspended
+                            ? "Suspended"
+                            : "Active"}
                       </span>
+                      {biz.deletionDate && (
+                        <p className="mt-1 text-[11px] text-danger">
+                          Data deleted from {formatDate(biz.deletionDate)}
+                        </p>
+                      )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="space-x-2 px-4 py-3 text-right whitespace-nowrap">
                       {isSuspended ? (
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={updateApproval.isPending}
+                          disabled={isSaving}
                           onClick={() =>
                             setPendingAction({
                               business: biz,
@@ -246,7 +265,7 @@ export function BusinessesManagement() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={updateApproval.isPending}
+                          disabled={isSaving}
                           onClick={() =>
                             setPendingAction({
                               business: biz,
@@ -256,6 +275,20 @@ export function BusinessesManagement() {
                           className="h-7 px-2.5 text-[11px] text-danger hover:bg-danger-soft"
                         >
                           Suspend
+                        </Button>
+                      )}
+                      {!biz.deletionDate && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isSaving}
+                          onClick={() =>
+                            setPendingAction({ business: biz, action: "close" })
+                          }
+                          className="h-7 px-2.5 text-[11px] text-danger hover:bg-danger-soft"
+                        >
+                          Close account
                         </Button>
                       )}
                     </td>
@@ -271,9 +304,9 @@ export function BusinessesManagement() {
         <BusinessActionModal
           business={pendingAction.business}
           action={pendingAction.action}
-          isPending={updateApproval.isPending}
+          isPending={isSaving}
           onCancel={() => setPendingAction(null)}
-          onConfirm={() => void handleConfirmAction()}
+          onConfirm={(name) => void handleConfirmAction(name)}
         />
       )}
     </div>

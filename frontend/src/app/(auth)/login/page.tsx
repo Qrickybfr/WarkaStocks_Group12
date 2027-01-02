@@ -12,11 +12,11 @@ export default function LoginPage() {
       <div className="w-full max-w-[420px]">
         <div className="mb-4 flex items-center justify-between gap-2">
           <Link
-            href="/"
+            href="/select-role"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#667085] hover:text-primary"
           >
             <ArrowLeft className="size-3.5" />
-            <span>Back to home</span>
+            <span>Choose another role</span>
           </Link>
         </div>
         <Suspense fallback={null}>

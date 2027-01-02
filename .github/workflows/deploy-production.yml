@@ -1,0 +1,79 @@
+name: Deploy production
+
+# Pushing a tag such as v1.0.0 starts a release. To roll back, run this workflow
+# by hand and choose the earlier tag.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag, its history, its CI result and the backups
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUPS_ENABLED: ${{ vars.BACKUPS_ENABLED }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || fail "Choose a version tag such as v1.0.0"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "The tag is not on main"
+          passed=$(gh run list --workflow backend-ci.yml --event push --commit "$GITHUB_SHA" \
+            --status success --json databaseId --jq length)
+          [ "$passed" -gt 0 ] || fail "CI has not passed for this commit on main"
+          [ "$BACKUPS_ENABLED" = "true" ] || fail "Turn on backups first; see docs/admin-guide.md"
+
+  # GitHub lets a job run after one of its reviewers agrees, so two approvals
+  # need two environments, with one reviewer in each. They come before the backup,
+  # so that the backup is fresh when the migration starts.
+  first-approval:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production-approval
+    steps:
+      - run: echo "First approval given"
+
+  second-approval:
+    needs: first-approval
+    runs-on: ubuntu-latest
+    environment: production-release
+    steps:
+      - run: echo "Second approval given"
+
+  backup:
+    needs: second-approval
+    uses: ./.github/workflows/backup.yml
+    secrets: inherit
+
+  production:
+    needs: backup
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+      sha: ${{ github.sha }}
+    secrets: inherit
+
+  release:
+    needs: production
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes

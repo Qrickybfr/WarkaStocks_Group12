@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   approvePasswordResetRequestApi,
+  closeAdminBusiness,
   fetchAdminChatThread,
   fetchAdminDashboard,
   fetchAllAdminBusinesses,
@@ -69,6 +70,21 @@ export function useUpdateBusinessApproval() {
             : "approve");
       return transitionAdminBusiness(id, resolvedAction);
     },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.adminApprovals }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.adminBusinesses }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.adminDashboard }),
+      ]);
+    },
+  });
+}
+
+export function useCloseBusiness() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, confirmName }: { id: string; confirmName: string }) =>
+      closeAdminBusiness(id, confirmName),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.adminApprovals }),

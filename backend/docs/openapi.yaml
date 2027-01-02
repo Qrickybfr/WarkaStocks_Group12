@@ -25,7 +25,8 @@ paths:
           description: Process is alive
   /health/ready:
     get:
-      summary: Readiness probe (runs SELECT 1 on PostgreSQL)
+      summary: Readiness probe (runs SELECT 1 on PostgreSQL); also returns the running
+        version
       tags:
       - Health
       responses:
@@ -53,6 +54,15 @@ paths:
                   format: email
                 password:
                   type: string
+                role:
+                  type: string
+                  enum:
+                  - SUPER_ADMIN
+                  - BUSINESS_ADMIN
+                  - STOREKEEPER
+                  - SALES_REP
+                  description: Refuse the sign-in (403 FORBIDDEN) unless the account
+                    may work in this role
       responses:
         '200':
           description: Authenticated; sets httpOnly ws_session cookie
@@ -513,6 +523,12 @@ paths:
         schema:
           type: string
       - in: query
+        name: search
+        description: Part of a product name, SKU or the name of the person
+        schema:
+          type: string
+          maxLength: 100
+      - in: query
         name: from
         schema:
           type: string
@@ -537,7 +553,8 @@ paths:
           description: Forbidden (not for SALES_REP)
   /stock/transfer:
     post:
-      summary: Transfer stock between two locations in one transaction
+      summary: Transfer stock between two locations in one transaction (BUSINESS_ADMIN
+        or STOREKEEPER)
       tags:
       - Stock
       security:
@@ -591,7 +608,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /stock/adjust:
     post:
-      summary: Adjust stock count, damage, or correction in one transaction
+      summary: Adjust stock count, damage, or correction in one transaction (BUSINESS_ADMIN
+        or STOREKEEPER)
       tags:
       - Stock
       security:
@@ -739,9 +757,47 @@ paths:
           description: Business not found
         '409':
           description: Invalid status transition (INVALID_STATUS_TRANSITION)
+  /admin/businesses/{id}/close:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+    post:
+      summary: Close an ACTIVE or SUSPENDED account. It becomes SUSPENDED and its
+        data is deleted from deletionDate on, unless it is reactivated before.
+      tags:
+      - AdminBusinesses
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - confirmName
+              properties:
+                confirmName:
+                  type: string
+                  description: The business name, typed again to confirm
+      responses:
+        '200':
+          description: Closed business with its deletionDate
+        '400':
+          description: The name does not match
+        '403':
+          description: Forbidden
+        '404':
+          description: Business not found
+        '409':
+          description: Already closed, or not active or suspended
   /admin/businesses/{id}/reactivate:
     post:
-      summary: Reactivate a SUSPENDED business (SUSPENDED -> ACTIVE)
+      summary: Reactivate a SUSPENDED or closed business (SUSPENDED -> ACTIVE) and
+        cancel a planned deletion
       tags:
       - AdminBusinesses
       security:
@@ -1097,6 +1153,12 @@ paths:
         '403':
           description: Forbidden
   /admin/password-reset-requests/{id}/approve:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
     post:
       summary: Approve reset request and issue one-time temporary password (SUPER_ADMIN
         only)
@@ -1112,6 +1174,12 @@ paths:
         '409':
           description: INVALID_STATE_TRANSITION
   /admin/password-reset-requests/{id}/reject:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
     post:
       summary: Reject pending password reset request (SUPER_ADMIN only)
       tags:
@@ -1810,7 +1878,83 @@ paths:
           description: Purchase order not found
         '409':
           description: Invalid status transition (INVALID_STATE_TRANSITION)
+  /purchase-orders/{id}/deliveries:
+    get:
+      summary: Deliveries of a purchase order, oldest first, with the person, note,
+        damaged and extra units (po:read)
+      tags:
+      - PurchaseOrders
+      security:
+      - cookieAuth: []
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Deliveries recorded for this purchase order
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - receivedAt
+                      - receivedByName
+                      - note
+                      - items
+                      properties:
+                        id:
+                          type: string
+                        receivedAt:
+                          type: string
+                          format: date-time
+                        receivedByName:
+                          type: string
+                        note:
+                          type: string
+                          nullable: true
+                        items:
+                          type: array
+                          items:
+                            type: object
+                            required:
+                            - itemId
+                            - productName
+                            - quantity
+                            - damagedQuantity
+                            - extraQuantity
+                            properties:
+                              itemId:
+                                type: string
+                              productName:
+                                type: string
+                              quantity:
+                                type: integer
+                              damagedQuantity:
+                                type: integer
+                              extraQuantity:
+                                type: integer
+        '403':
+          description: Forbidden for SALES_REP
+        '404':
+          description: Not found, or belongs to another business or branch
   /purchase-orders/{id}/receive:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
     post:
       summary: Receive items into PO destination branch (po:receive — STOREKEEPER
         gets 403 for other branches)
@@ -1849,7 +1993,19 @@ paths:
                         type: string
                       quantity:
                         type: integer
-                        minimum: 1
+                        minimum: 0
+                        description: Good units, added to stock
+                      damagedQuantity:
+                        type: integer
+                        minimum: 0
+                        description: Arrived damaged; not added to stock
+                      extraQuantity:
+                        type: integer
+                        minimum: 0
+                        description: More than ordered; not added to stock
+                note:
+                  type: string
+                  maxLength: 500
       responses:
         '200':
           description: Updated purchase order (PARTIALLY_RECEIVED or RECEIVED)
@@ -2133,6 +2289,12 @@ paths:
         '429':
           description: Rate limited (RATE_LIMITED)
   /public/chat/threads/{id}/messages:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
     post:
       summary: Post an owner message to a public chat thread (requires X-Chat-Token)
       tags:
@@ -2197,6 +2359,12 @@ paths:
         '403':
           description: Forbidden
   /admin/chat/threads/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
     get:
       summary: Get a contact chat thread with all messages (SUPER_ADMIN only)
       tags:
@@ -2209,6 +2377,12 @@ paths:
         '404':
           description: Not found
   /admin/chat/threads/{id}/messages:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
     post:
       summary: Reply to a contact chat thread (SUPER_ADMIN only)
       tags:

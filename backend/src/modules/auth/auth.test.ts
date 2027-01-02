@@ -1,6 +1,7 @@
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { SignJWT } from 'jose';
+import type { Role } from '@prisma/client';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -536,8 +537,8 @@ describe('auth module (warka_test)', () => {
         password: 'Password123!',
         role: 'BUSINESS_ADMIN',
       });
-    expect(adminAttempt.status).toBe(400);
-    expect(adminAttempt.body.error.code).toBe('VALIDATION_FAILED');
+    expect(adminAttempt.status).toBe(403);
+    expect(adminAttempt.body.error.code).toBe('FORBIDDEN');
     expect(adminAttempt.headers['set-cookie']).toBeUndefined();
 
     const repAttempt = await request(app)
@@ -667,6 +668,46 @@ describe('auth module (warka_test)', () => {
       .send({ email: 'forgot@resetshop.et', password: 'BrandNewPassword123!' });
     expect(expiredLogin.status).toBe(401);
     expect(expiredLogin.body.error.message).toBe('Temporary password expired, request a new one');
+  });
+
+  it('signs in only accounts that have the role chosen on the role page', async () => {
+    const biz = await createTestBusiness({ status: 'ACTIVE' });
+    await createTestLocation(biz.id);
+    const password = 'Password123!';
+    const add = (email: string, role: Role, roles: Role[], businessId: string | null = biz.id) =>
+      createTestUser({ businessId, email, password, role, roles });
+    await add('admin@box.et', 'SUPER_ADMIN', ['SUPER_ADMIN'], null);
+    await add('owner@box.et', 'BUSINESS_ADMIN', ['BUSINESS_ADMIN']);
+    await add('store@box.et', 'STOREKEEPER', ['STOREKEEPER']);
+    await add('sales@box.et', 'SALES_REP', ['SALES_REP']);
+    await add('both@box.et', 'STOREKEEPER', ['STOREKEEPER', 'SALES_REP']);
+
+    const allowed: Record<string, Role[]> = {
+      admin: ['SUPER_ADMIN'],
+      // An owner may also work as staff with the same account.
+      owner: ['BUSINESS_ADMIN', 'STOREKEEPER', 'SALES_REP'],
+      store: ['STOREKEEPER'],
+      sales: ['SALES_REP'],
+      both: ['STOREKEEPER', 'SALES_REP'],
+    };
+    const boxes: Role[] = ['SUPER_ADMIN', 'BUSINESS_ADMIN', 'STOREKEEPER', 'SALES_REP'];
+
+    for (const [name, roles] of Object.entries(allowed)) {
+      for (const role of boxes) {
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .send({ email: `${name}@box.et`, password, role });
+        const label = `${name} in the ${role} box`;
+        if (roles.includes(role)) {
+          expect(res.status, label).toBe(200);
+          expect(res.body.role, label).toBe(role);
+          expect(res.headers['set-cookie'][0], label).toContain('Max-Age=43200');
+        } else {
+          expect(res.status, label).toBe(403);
+          expect(res.headers['set-cookie'], label).toBeUndefined();
+        }
+      }
+    }
   });
 
   it('B13 role switching: single-role staff blocked, dual-role staff allowed, owner acting as staff scoped by activeRole, role removal invalidates token, all switches audited', async () => {

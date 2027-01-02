@@ -6,13 +6,30 @@ import { normalizeProductName } from "@/components/products/ProductFormFields";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { formatQuantity } from "@/lib/formatters";
 import type { PurchaseOrder } from "@/types/commerce";
 import type { Product } from "@/types/inventory";
 
 export interface ReceiveLineSelection {
   itemId: string;
+  /** Good units, added to stock. */
   quantity: number;
+  damagedQuantity: number;
+  extraQuantity: number;
+}
+
+const PROBLEM_FIELDS = [
+  { key: "damaged", label: "Damaged" },
+  { key: "extra", label: "Extra" },
+] as const;
+
+/** An empty box counts as 0; anything but a whole number gives null. */
+function toWholeNumber(raw: string | undefined): number | null {
+  const text = (raw ?? "").trim();
+  if (text === "") return 0;
+  const value = Number(text);
+  return Number.isInteger(value) && value >= 0 ? value : null;
 }
 
 interface ReceiveConfirmDialogProps {
@@ -23,10 +40,10 @@ interface ReceiveConfirmDialogProps {
   saving?: boolean;
   error?: string | null;
   onClose: () => void;
-  onConfirm: (items: ReceiveLineSelection[]) => void;
+  onConfirm: (items: ReceiveLineSelection[], note: string) => void;
 }
 
-function getLineRemaining(item: PurchaseOrder["items"][number]): number {
+export function getLineRemaining(item: PurchaseOrder["items"][number]): number {
   return Math.max(0, item.quantityOrdered - (item.quantityReceived ?? 0));
 }
 
@@ -52,6 +69,8 @@ function ReceiveConfirmDialogBody({
     });
     return initial;
   });
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [note, setNote] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const branchText = isMultiBranch && branchName ? ` (${branchName})` : "";
@@ -64,22 +83,30 @@ function ReceiveConfirmDialogBody({
     for (let idx = 0; idx < order.items.length; idx++) {
       const item = order.items[idx];
       const remaining = getLineRemaining(item);
-      if (remaining === 0) continue;
+      const parsed = toWholeNumber(quantities[idx]);
+      const damaged = toWholeNumber(problems[`${idx}-damaged`]);
+      const extra = toWholeNumber(problems[`${idx}-extra`]);
 
-      const raw = (quantities[idx] ?? "").trim();
-      const parsed = raw === "" ? 0 : Number(raw);
-
-      if (!Number.isInteger(parsed) || parsed < 0 || parsed > remaining) {
+      if (parsed === null || parsed > remaining) {
         setValidationError(
           `Quantity for ${item.name} must be a whole number from 0 to ${remaining}.`,
         );
         return;
       }
 
-      if (parsed > 0) {
+      if (damaged === null || extra === null) {
+        setValidationError(
+          `Damaged and extra for ${item.name} must be whole numbers, 0 or more.`,
+        );
+        return;
+      }
+
+      if (parsed + damaged + extra > 0) {
         selected.push({
           itemId: item.id ?? item.productId ?? String(idx),
           quantity: parsed,
+          damagedQuantity: damaged,
+          extraQuantity: extra,
         });
       }
     }
@@ -89,7 +116,7 @@ function ReceiveConfirmDialogBody({
       return;
     }
 
-    onConfirm(selected);
+    onConfirm(selected, note.trim());
   }
 
   const displayedError = validationError ?? error;
@@ -98,19 +125,20 @@ function ReceiveConfirmDialogBody({
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
         Enter received quantities for {count} {count === 1 ? "item" : "items"}
-        {branchText}. Leave 0 for items not yet delivered.
+        {branchText}. Leave 0 for items not yet delivered. Only good units are
+        added to stock; damaged and extra units are recorded for the owner.
       </p>
 
       {displayedError && <ErrorMessage message={displayedError} />}
 
-      <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-muted/20">
+      <ul className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-muted/20">
         {order.items.map((item, idx) => {
           const isExisting = existingNames.has(normalizeProductName(item.name));
           const remaining = getLineRemaining(item);
           return (
             <li
               key={item.id ?? `${item.name}-${idx}`}
-              className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
+              className="space-y-2 px-3 py-3 text-sm"
             >
               <div className="min-w-0">
                 <p className="truncate font-medium text-foreground">
@@ -132,6 +160,9 @@ function ReceiveConfirmDialogBody({
                   </span>
                 </div>
               </div>
+              <div className="grid grid-cols-3 gap-2">
+              <label className="space-y-1 text-xs text-muted-foreground">
+              <span>Good</span>
               <Input
                 type="number"
                 min={0}
@@ -148,12 +179,54 @@ function ReceiveConfirmDialogBody({
                   }));
                 }}
                 onWheel={(e) => e.currentTarget.blur()}
-                className="h-9 w-24 shrink-0 text-right tabular-nums"
+                className="h-10 text-right tabular-nums"
               />
+              </label>
+              {PROBLEM_FIELDS.map(({ key, label }) => (
+                <label
+                  key={key}
+                  className="space-y-1 text-xs text-muted-foreground"
+                >
+                  <span>{label}</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    step={1}
+                    disabled={saving}
+                    placeholder="0"
+                    aria-label={`${label} quantity for ${item.name}`}
+                    value={problems[`${idx}-${key}`] ?? ""}
+                    onChange={(e) => {
+                      setValidationError(null);
+                      setProblems((prev) => ({
+                        ...prev,
+                        [`${idx}-${key}`]: e.target.value,
+                      }));
+                    }}
+                    onWheel={(e) => e.currentTarget.blur()}
+                    className="h-10 text-right tabular-nums"
+                  />
+                </label>
+              ))}
+              </div>
             </li>
           );
         })}
       </ul>
+
+      <div>
+        <Label htmlFor="delivery-note">Delivery note (optional)</Label>
+        <textarea
+          id="delivery-note"
+          rows={2}
+          maxLength={500}
+          disabled={saving}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Why goods are missing, damaged or extra"
+          className="mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      </div>
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button
@@ -192,7 +265,7 @@ export function ReceiveConfirmDialog({
         if (!open && !saving) onClose();
       }}
       title="Confirm received"
-      description={`Mark this order as received? ${count} ${count === 1 ? "product" : "products"} will be added to stock${branchText}.`}
+      description={`Check what arrived against the order: ${count} ${count === 1 ? "product" : "products"}${branchText}.`}
     >
       {order && (
         <ReceiveConfirmDialogBody

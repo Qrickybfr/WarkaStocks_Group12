@@ -24,7 +24,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
-import { ROLE_HOME, hasBothStaffRoles } from "@/lib/permissions";
+import {
+  ROLE_HOME,
+  ROLE_LABEL,
+  hasBothStaffRoles,
+  isRole,
+} from "@/lib/permissions";
 import { readRememberedEmail, writeRememberedEmail } from "@/lib/session-storage";
 import { loginSchema, type LoginFormValues } from "@/lib/validations/auth";
 import { cn } from "@/lib/utils";
@@ -33,6 +38,9 @@ export function LoginForm() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
+  // The role picked on the page before. The server refuses other accounts.
+  const roleParam = searchParams.get("role");
+  const wantedRole = isRole(roleParam) ? roleParam : null;
   const [showPassword, setShowPassword] = useState(false);
 
   const initialBanner = (() => {
@@ -111,6 +119,7 @@ export function LoginForm() {
         email,
         password: values.password,
         rememberDevice: values.rememberDevice,
+        ...(wantedRole ? { role: wantedRole } : {}),
       });
       writeRememberedEmail(values.rememberDevice ? email : null);
       queryClient.clear();
@@ -139,7 +148,7 @@ export function LoginForm() {
       const businessStatus = session.business?.status;
       if (businessStatus === "ACTIVE") {
         router.push(
-          hasBothStaffRoles(session.realRole, session.realRoles)
+          !wantedRole && hasBothStaffRoles(session.realRole, session.realRoles)
             ? "/select-role"
             : ROLE_HOME[session.role],
         );
@@ -191,7 +200,9 @@ export function LoginForm() {
           Warka Stocks
         </h1>
         <p className="mt-1 text-[13px] text-[#667085]">
-          Sign in to your account
+          {wantedRole
+            ? `Sign in as ${ROLE_LABEL[wantedRole]}`
+            : "Sign in to your account"}
         </p>
       </div>
 

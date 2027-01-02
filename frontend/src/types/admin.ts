@@ -30,6 +30,10 @@ export interface BusinessApplicationRecord {
   tradeLicenseFile?: TradeLicenseFileMeta | null;
   tradeLicenseUrl?: string | null;
   digitalSignature: string;
+  /** Set only on records from the Businesses list. */
+  businessName?: string;
+  /** When the data of a closed account will be deleted. */
+  deletionDate?: string | null;
 }
 
 export function isPendingStatus(status: ApprovalQueueStatus): boolean {

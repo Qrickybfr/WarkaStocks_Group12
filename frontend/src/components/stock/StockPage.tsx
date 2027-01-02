@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeftRight,
+  History,
   Package,
   RefreshCw,
   Search,
@@ -19,7 +20,7 @@ import { useStock } from "@/lib/hooks/inventory/use-stocks";
 import { useBranches } from "@/lib/hooks/platform/use-branches";
 import { canAccess } from "@/lib/permissions";
 import { formatQuantity } from "@/lib/formatters";
-import type { Role } from "@/types/platform";
+import type { Location, Role } from "@/types/platform";
 
 type StockPageProps = {
   role: Role | null;
@@ -28,10 +29,17 @@ type StockPageProps = {
 type Tab = "levels" | "history";
 type StockStatus = "OK" | "Low" | "Out";
 
-export function getStockStatus(quantity: number, reorderPoint: number): StockStatus {
+export function getStockStatus(
+  quantity: number,
+  reorderPoint: number,
+): StockStatus {
   if (quantity <= 0) return "Out";
   if (quantity <= reorderPoint) return "Low";
   return "OK";
+}
+
+function locationTypeLabel(location: Location): string {
+  return location.type === "DEPOT" ? "Depot" : "Showroom";
 }
 
 function StatusBadge({ status }: { status: StockStatus }) {
@@ -59,7 +67,7 @@ export function StockPage({ role }: StockPageProps) {
     error: movementsError,
     retry: retryMovements,
   } = useStock();
-  const { branches, mode } = useBranches();
+  const { branches, allLocations, mode } = useBranches();
   const isMultiBranch = mode === "multi";
 
   const [activeTab, setActiveTab] = useState<Tab>("levels");
@@ -68,16 +76,33 @@ export function StockPage({ role }: StockPageProps) {
   const [selectedLocation, setSelectedLocation] = useState<string>("all");
 
   const effectiveLocation = isMultiBranch ? selectedLocation : "all";
-  const selectedBranchName = isMultiBranch && effectiveLocation !== "all"
-    ? (branches.find((b) => b.id === effectiveLocation)?.name ?? null)
-    : null;
+  const selectedBranchName =
+    isMultiBranch && effectiveLocation !== "all"
+      ? (branches.find((b) => b.id === effectiveLocation)?.name ?? null)
+      : null;
 
-  const canManageStock = role === "STOREKEEPER";
+  const canManageStock = role === "BUSINESS_ADMIN" || role === "STOREKEEPER";
+  const showByBranch = isMultiBranch && effectiveLocation === "all";
   const canOpenProducts = role ? canAccess(role, "/products") : false;
 
   const activeProducts = useMemo(
     () => products.filter((p) => p.isActive !== false),
     [products],
+  );
+
+  const quantityAt = useMemo(() => {
+    const byKey = new Map(
+      stockLevels.map((s) => [`${s.productId}:${s.locationId}`, s.quantity]),
+    );
+    return (productId: string, locationId: string) =>
+      byKey.get(`${productId}:${locationId}`) ?? 0;
+  }, [stockLevels]);
+
+  // A closed branch that still holds stock is shown, so the total adds up.
+  const columns = allLocations.filter(
+    (location) =>
+      location.isActive !== false ||
+      stockLevels.some((s) => s.locationId === location.id && s.quantity !== 0),
   );
 
   const stockRows = useMemo(() => {
@@ -155,6 +180,13 @@ export function StockPage({ role }: StockPageProps) {
 
         {canManageStock && (
           <div className="flex flex-wrap gap-2">
+            <Link
+              href="/stock/movements"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              <History className="h-4 w-4" />
+              Movements
+            </Link>
             {isMultiBranch && (
               <Link
                 href="/stock/transfer"
@@ -287,64 +319,109 @@ export function StockPage({ role }: StockPageProps) {
           ) : (
             <>
               <div className="hidden overflow-hidden rounded-xl border border-border bg-card sm:block">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-muted/50 text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Product</th>
-                      <th className="px-4 py-3 text-right font-medium">
-                        Stock
-                      </th>
-                      <th className="px-4 py-3 text-right font-medium">
-                        Status
-                      </th>
-                    </tr>
-                  </thead>
-
-                  <tbody className="divide-y divide-border">
-                    {stockRows.map(({ product, quantity, status }) => (
-                      <tr key={product.id}>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-foreground">
-                            {product.name}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {product.sku}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right font-medium tabular-nums">
-                          {formatQuantity(quantity)} {product.unit}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <StatusBadge status={status} />
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-muted/50 text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Product</th>
+                        {showByBranch &&
+                          columns.map((branch) => (
+                            <th
+                              key={branch.id}
+                              className="px-4 py-3 text-right font-medium"
+                            >
+                              <span className="block text-foreground">
+                                {branch.name}
+                              </span>
+                              <span className="block text-xs font-normal">
+                                {locationTypeLabel(branch)}
+                              </span>
+                            </th>
+                          ))}
+                        <th className="px-4 py-3 text-right font-medium">
+                          {showByBranch ? "Total" : "Stock"}
+                        </th>
+                        <th className="px-4 py-3 text-right font-medium">
+                          Status
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+
+                    <tbody className="divide-y divide-border">
+                      {stockRows.map(({ product, quantity, status }) => (
+                        <tr key={product.id}>
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-foreground">
+                              {product.name}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {product.sku}
+                            </div>
+                          </td>
+                          {showByBranch &&
+                            columns.map((branch) => (
+                              <td
+                                key={branch.id}
+                                className="px-4 py-3 text-right tabular-nums"
+                              >
+                                {formatQuantity(
+                                  quantityAt(product.id, branch.id),
+                                )}
+                              </td>
+                            ))}
+                          <td className="px-4 py-3 text-right font-medium tabular-nums">
+                            {formatQuantity(quantity)} {product.unit}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <StatusBadge status={status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               <div className="space-y-3 sm:hidden">
                 {stockRows.map(({ product, quantity, status }) => (
                   <div
                     key={product.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
+                    className="rounded-xl border border-border bg-card p-4"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground">
-                        {product.name}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {product.sku}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="text-sm font-semibold tabular-nums">
-                        {formatQuantity(quantity)} {product.unit}
-                      </p>
-                      <div className="mt-1">
-                        <StatusBadge status={status} />
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-foreground">
+                          {product.name}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {product.sku}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-semibold tabular-nums">
+                          {formatQuantity(quantity)} {product.unit}
+                        </p>
+                        <div className="mt-1">
+                          <StatusBadge status={status} />
+                        </div>
                       </div>
                     </div>
+                    {showByBranch && (
+                      <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
+                        {columns.map((branch) => (
+                          <div key={branch.id}>
+                            <dt className="text-muted-foreground">
+                              {branch.name} ({locationTypeLabel(branch)})
+                            </dt>
+                            <dd className="font-semibold tabular-nums">
+                              {formatQuantity(
+                                quantityAt(product.id, branch.id),
+                              )}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
                   </div>
                 ))}
               </div>

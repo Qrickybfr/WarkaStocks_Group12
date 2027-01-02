@@ -79,7 +79,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Readiness probe (runs SELECT 1 on PostgreSQL) */
+        /** Readiness probe (runs SELECT 1 on PostgreSQL); also returns the running version */
         get: {
             parameters: {
                 query?: never;
@@ -136,6 +136,11 @@ export interface paths {
                         /** Format: email */
                         email: string;
                         password: string;
+                        /**
+                         * @description Refuse the sign-in (403 FORBIDDEN) unless the account may work in this role
+                         * @enum {string}
+                         */
+                        role?: "SUPER_ADMIN" | "BUSINESS_ADMIN" | "STOREKEEPER" | "SALES_REP";
                     };
                 };
             };
@@ -742,6 +747,8 @@ export interface paths {
                     productId?: string;
                     locationId?: string;
                     type?: string;
+                    /** @description Part of a product name, SKU or the name of the person */
+                    search?: string;
                     from?: string;
                     to?: string;
                     page?: number;
@@ -786,7 +793,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Transfer stock between two locations in one transaction */
+        /** Transfer stock between two locations in one transaction (BUSINESS_ADMIN or STOREKEEPER) */
         post: {
             parameters: {
                 query?: never;
@@ -869,7 +876,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Adjust stock count, damage, or correction in one transaction */
+        /** Adjust stock count, damage, or correction in one transaction (BUSINESS_ADMIN or STOREKEEPER) */
         post: {
             parameters: {
                 query?: never;
@@ -1160,6 +1167,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/businesses/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close an ACTIVE or SUSPENDED account. It becomes SUSPENDED and its data is deleted from deletionDate on, unless it is reactivated before. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The business name, typed again to confirm */
+                        confirmName: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Closed business with its deletionDate */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The name does not match */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Business not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Already closed, or not active or suspended */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/businesses/{id}/reactivate": {
         parameters: {
             query?: never;
@@ -1169,7 +1249,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate a SUSPENDED business (SUSPENDED -> ACTIVE) */
+        /** Reactivate a SUSPENDED or closed business (SUSPENDED -> ACTIVE) and cancel a planned deletion */
         post: {
             parameters: {
                 query?: never;
@@ -1826,7 +1906,9 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
@@ -1836,7 +1918,9 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    id: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;
@@ -1874,7 +1958,9 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
@@ -1884,7 +1970,9 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    id: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;
@@ -3005,11 +3093,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/purchase-orders/{id}/receive": {
+    "/purchase-orders/{id}/deliveries": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        /** Deliveries of a purchase order, oldest first, with the person, note, damaged and extra units (po:read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deliveries recorded for this purchase order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                id: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                receivedByName: string;
+                                note: string | null;
+                                items: {
+                                    itemId: string;
+                                    productName: string;
+                                    quantity: number;
+                                    damagedQuantity: number;
+                                    extraQuantity: number;
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+                /** @description Forbidden for SALES_REP */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found, or belongs to another business or branch */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/purchase-orders/{id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
@@ -3021,7 +3178,9 @@ export interface paths {
                 header: {
                     "Idempotency-Key": string;
                 };
-                path?: never;
+                path: {
+                    id: string;
+                };
                 cookie?: never;
             };
             requestBody: {
@@ -3030,8 +3189,14 @@ export interface paths {
                         locationId: string;
                         items: {
                             itemId: string;
+                            /** @description Good units, added to stock */
                             quantity: number;
+                            /** @description Arrived damaged; not added to stock */
+                            damagedQuantity?: number;
+                            /** @description More than ordered; not added to stock */
+                            extraQuantity?: number;
                         }[];
+                        note?: string;
                     };
                 };
             };
@@ -3532,7 +3697,9 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         /** Poll messages in a public chat thread (requires X-Chat-Token, 60/min) */
@@ -3544,7 +3711,9 @@ export interface paths {
                 header: {
                     "X-Chat-Token": string;
                 };
-                path?: never;
+                path: {
+                    id: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;
@@ -3580,7 +3749,9 @@ export interface paths {
                 header: {
                     "X-Chat-Token": string;
                 };
-                path?: never;
+                path: {
+                    id: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;
@@ -3671,7 +3842,9 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         /** Get a contact chat thread with all messages (SUPER_ADMIN only) */
@@ -3679,7 +3852,9 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    id: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;
@@ -3712,7 +3887,9 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
@@ -3722,7 +3899,9 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    id: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;

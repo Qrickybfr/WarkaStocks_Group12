@@ -91,12 +91,26 @@ export const receivePurchaseOrderSchema = z
       .array(
         z.object({
           itemId: z.string().min(1, 'Item ID is required'),
-          quantity: z.coerce.number().int().positive('Quantity must be a positive integer'),
+          /** Good units, added to stock. */
+          quantity: z.coerce.number().int().min(0, 'Quantity must be 0 or more'),
+          /** Arrived but not accepted; never added to stock. */
+          damagedQuantity: z.coerce.number().int().min(0).max(1_000_000).default(0),
+          extraQuantity: z.coerce.number().int().min(0).max(1_000_000).default(0),
         })
       )
       .min(1, 'At least one item to receive is required'),
+    note: z.string().trim().max(500, 'Note must be 500 characters or fewer').optional(),
   })
   .superRefine((data, ctx) => {
+    data.items.forEach((item, index) => {
+      if (item.quantity + item.damagedQuantity + item.extraQuantity === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['items', index, 'quantity'],
+          message: 'Enter a received, damaged or extra quantity above 0',
+        });
+      }
+    });
     const dupIdx = hasDuplicateKey(data.items, 'itemId');
     if (dupIdx !== -1) {
       ctx.addIssue({
@@ -106,6 +120,21 @@ export const receivePurchaseOrderSchema = z
       });
     }
   });
+
+/** What the RECEIVE_PO audit entry keeps. Entries written before damaged and extra existed lack those. */
+export const deliveryRecordSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        itemId: z.string(),
+        quantity: z.number(),
+        damagedQuantity: z.number().default(0),
+        extraQuantity: z.number().default(0),
+      })
+    )
+    .default([]),
+  note: z.string().optional(),
+});
 
 export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
 export type UpdatePurchaseOrderInput = z.infer<typeof updatePurchaseOrderSchema>;
@@ -120,6 +149,20 @@ export interface PurchaseOrderItemDTO {
   quantityReceived: number;
   unitCost: string;
   lineTotal: string;
+}
+
+export interface PurchaseDeliveryDTO {
+  id: string;
+  receivedAt: string;
+  receivedByName: string;
+  note: string | null;
+  items: {
+    itemId: string;
+    productName: string;
+    quantity: number;
+    damagedQuantity: number;
+    extraQuantity: number;
+  }[];
 }
 
 export interface PurchaseOrderDTO {

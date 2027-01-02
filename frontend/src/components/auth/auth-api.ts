@@ -75,6 +75,8 @@ export async function loginWithCredentials(input: {
   email: string;
   password: string;
   rememberDevice?: boolean;
+  /** Only sign in if the account has this role. */
+  role?: Role;
 }): Promise<void> {
   try {
     await apiClient.post("/auth/login", input, {

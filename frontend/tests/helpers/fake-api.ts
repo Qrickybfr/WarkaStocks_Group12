@@ -1,5 +1,7 @@
+import type { PurchaseDelivery } from "@/lib/hooks/commerce/use-purchases";
 import type { StockImport } from "@/lib/hooks/inventory/use-import";
 import { vi } from "vitest";
+import { ROLE_LABEL, getAllowedActiveRoles } from "@/lib/permissions";
 import type { Role } from "@/types/platform";
 
 export interface FakeApiUser {
@@ -25,6 +27,7 @@ export interface FakeApiBusiness {
   ownerName: string;
   ownerEmail: string;
   createdAt: string;
+  deletionDate?: string | null;
 }
 
 export interface FakeApiLocation {
@@ -65,6 +68,7 @@ export interface FakeApiMovement {
   type: string;
   quantity: number;
   note: string | null;
+  userName?: string;
   createdAt: string;
 }
 
@@ -144,6 +148,7 @@ export interface FakeApiState {
   suppliers: FakeApiSupplier[];
   orders: FakeApiOrder[];
   purchaseOrders: FakeApiPO[];
+  deliveries: Record<string, PurchaseDelivery[]>;
   restockDismissals: string[];
   restockDismissalDetails: Record<
     string,
@@ -238,6 +243,7 @@ export function createFakeApiState(overrides?: Partial<FakeApiState>): FakeApiSt
     suppliers: [],
     orders: [],
     purchaseOrders: [],
+    deliveries: {},
     restockDismissals: [],
     stockImport: null,
     restockDismissalDetails: {},
@@ -277,7 +283,7 @@ export function installFakeApi(state: FakeApiState) {
     const { password: _pw, ...safeUser } = state.session.user;
     void _pw;
     return {
-      user: safeUser,
+      user: { ...safeUser, role: state.session.role },
       role: state.session.role,
       roles: safeUser.roles,
       business: state.session.business,
@@ -425,10 +431,14 @@ export function installFakeApi(state: FakeApiState) {
       if (!user || (user.password !== undefined && user.password !== pw)) {
         return apiErr(401, "INVALID_CREDENTIALS", "Invalid email or password");
       }
+      const wanted = body.role as Role | undefined;
+      if (wanted && !getAllowedActiveRoles(user.role, user.roles).includes(wanted)) {
+        return apiErr(403, "FORBIDDEN", `This is not a ${ROLE_LABEL[wanted]} account.`);
+      }
       const biz = state.businesses.find((b) => b.id === user.businessId) ?? null;
       state.session = {
         user,
-        role: user.role,
+        role: wanted ?? user.role,
         business: biz ? { id: biz.id, name: biz.name, status: biz.status } : null,
       };
       return json(sessionBody());
@@ -609,7 +619,23 @@ export function installFakeApi(state: FakeApiState) {
       );
     }
     if (pathname === "/stock/movements" && method === "GET") {
-      return json(paginate(state.movements));
+      const search = (url.searchParams.get("search") ?? "").toLowerCase();
+      const locationId = url.searchParams.get("locationId");
+      return json(
+        paginate(
+          state.movements
+            .map((m) => ({
+              ...m,
+              productName: state.products.find((p) => p.id === m.productId)?.name,
+              locationName: state.locations.find((l) => l.id === m.locationId)?.name,
+            }))
+            .filter(
+              (m) =>
+                (!locationId || m.locationId === locationId) &&
+                `${m.productName} ${m.userName}`.toLowerCase().includes(search),
+            ),
+        ),
+      );
     }
     if (pathname === "/stock/adjust" && method === "POST") {
       const productId = String(body.productId);
@@ -874,11 +900,34 @@ export function installFakeApi(state: FakeApiState) {
       po.status = "CANCELLED";
       return json(po);
     }
+    const poDeliveriesMatch = /^\/purchase-orders\/([^/]+)\/deliveries$/.exec(pathname);
+    if (poDeliveriesMatch && method === "GET") {
+      return json({ items: state.deliveries[poDeliveriesMatch[1]] ?? [] });
+    }
     const poReceiveMatch = /^\/purchase-orders\/([^/]+)\/receive$/.exec(pathname);
     if (poReceiveMatch && method === "POST") {
       const po = state.purchaseOrders.find((p) => p.id === poReceiveMatch[1]);
       if (!po) return apiErr(404, "NOT_FOUND", "Purchase order not found");
-      const recvItems = (body.items as { itemId: string; quantity: number }[]) ?? [];
+      const recvItems =
+        (body.items as {
+          itemId: string;
+          quantity: number;
+          damagedQuantity?: number;
+          extraQuantity?: number;
+        }[]) ?? [];
+      (state.deliveries[po.id] ??= []).push({
+        id: nextId("delivery"),
+        receivedAt: new Date().toISOString(),
+        receivedByName: state.session?.user.name ?? "",
+        note: (body.note as string) ?? null,
+        items: recvItems.map((ri) => ({
+          itemId: ri.itemId,
+          productName: po.items.find((x) => x.id === ri.itemId)?.productName ?? "",
+          quantity: ri.quantity,
+          damagedQuantity: ri.damagedQuantity ?? 0,
+          extraQuantity: ri.extraQuantity ?? 0,
+        })),
+      });
       for (const ri of recvItems) {
         const line = po.items.find((x) => x.id === ri.itemId);
         if (line) {
@@ -1322,6 +1371,7 @@ export function installFakeApi(state: FakeApiState) {
             phone: b.phone,
             address: b.address,
             createdAt: b.createdAt,
+            deletionDate: b.deletionDate ?? null,
             ownerName: b.ownerName,
             ownerEmail: b.ownerEmail,
             application: {
@@ -1355,6 +1405,16 @@ export function installFakeApi(state: FakeApiState) {
           })),
         ),
       );
+    }
+    const adminBizClose = /^\/admin\/businesses\/([^/]+)\/close$/.exec(pathname);
+    if (adminBizClose && method === "POST") {
+      const biz = state.businesses.find((b) => b.id === adminBizClose[1]);
+      if (!biz) return apiErr(404, "NOT_FOUND", "Business not found");
+      const { confirmName } = body as { confirmName: string };
+      if (confirmName !== biz.name) return apiErr(400, "VALIDATION_FAILED", "The name does not match.");
+      biz.status = "SUSPENDED";
+      biz.deletionDate = "2027-03-03T09:00:00.000Z";
+      return json(biz);
     }
     const adminBizAction = /^\/admin\/businesses\/([^/]+)\/(approve|reject|suspend|reactivate)$/.exec(pathname);
     if (adminBizAction && method === "POST") {

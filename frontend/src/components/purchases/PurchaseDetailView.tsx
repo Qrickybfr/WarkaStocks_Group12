@@ -12,8 +12,10 @@ import { normalizeProductName } from "@/components/products/ProductFormFields";
 import {
   CancelOrderDialog,
   ReceiveConfirmDialog,
+  getLineRemaining,
   type ReceiveLineSelection,
 } from "@/components/purchases/PurchaseActionDialogs";
+import { PurchaseDeliveries } from "@/components/purchases/PurchaseDeliveries";
 import { PurchaseStatusBadge } from "@/components/purchases/PurchaseStatusBadge";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/errors";
@@ -41,6 +43,7 @@ export interface PurchaseDetailViewProps {
   onReceive?: (
     idempotencyKey: string,
     items: ReceiveLineSelection[],
+    note: string,
   ) => Promise<void> | void;
 }
 
@@ -151,13 +154,16 @@ export function PurchaseDetailView({
     purchaseOrder.items.every((item) => (item.quantityReceived ?? 0) === 0);
   const isDraft = purchaseOrder.status === "DRAFT";
 
-  async function handleConfirmReceive(items: ReceiveLineSelection[]) {
+  async function handleConfirmReceive(
+    items: ReceiveLineSelection[],
+    note: string,
+  ) {
     if (actionLockRef.current || isBusy) return;
     actionLockRef.current = true;
     setActionError(null);
     setLocalActing("receive");
     try {
-      await onReceive?.(receiveIdemKey, items);
+      await onReceive?.(receiveIdemKey, items, note);
       setReceiveOpen(false);
       setStockUpdated(true);
     } catch (error) {
@@ -271,12 +277,15 @@ export function PurchaseDetailView({
 
       <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[600px] text-left text-sm">
+          <table className="w-full min-w-[680px] text-left text-sm">
             <thead className="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>
                 <th className="px-4 py-3 text-right font-medium">Ordered</th>
                 <th className="px-4 py-3 text-right font-medium">Received</th>
+                <th className="px-4 py-3 text-right font-medium">
+                  Outstanding
+                </th>
                 <th className="px-4 py-3 text-right font-medium">Unit cost</th>
                 <th className="px-4 py-3 text-right font-medium">
                   Line total
@@ -337,6 +346,16 @@ export function PurchaseDetailView({
                     <td className="px-4 py-3 text-right tabular-nums">
                       {formatQuantity(item.quantityReceived ?? 0)}
                     </td>
+                    <td
+                      className={
+                        getLineRemaining(item) > 0 &&
+                        purchaseOrder.status === "PARTIALLY_RECEIVED"
+                          ? "px-4 py-3 text-right font-semibold tabular-nums text-warning"
+                          : "px-4 py-3 text-right tabular-nums"
+                      }
+                    >
+                      {formatQuantity(getLineRemaining(item))}
+                    </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {formatMoney(item.unitCost)}
                     </td>
@@ -350,7 +369,7 @@ export function PurchaseDetailView({
             <tfoot className="border-t border-border bg-muted/30">
               <tr>
                 <td
-                  colSpan={4}
+                  colSpan={5}
                   className="px-4 py-3 text-right text-sm font-medium text-muted-foreground"
                 >
                   Order total
@@ -363,6 +382,8 @@ export function PurchaseDetailView({
           </table>
         </div>
       </section>
+
+      <PurchaseDeliveries orderId={purchaseOrder.id} />
 
       {((canCancel && (isCancellable || isDraft)) || (canReceive && isReceivable)) && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card p-4 shadow-lg md:static md:border-t-0 md:bg-transparent md:p-0 md:shadow-none">
@@ -421,7 +442,7 @@ export function PurchaseDetailView({
         saving={isBusy}
         error={receiveOpen ? actionError : null}
         onClose={() => setReceiveOpen(false)}
-        onConfirm={(items) => void handleConfirmReceive(items)}
+        onConfirm={(items, note) => void handleConfirmReceive(items, note)}
       />
 
       <CancelOrderDialog

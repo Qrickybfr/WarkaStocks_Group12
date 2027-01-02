@@ -6,7 +6,7 @@ import { AdjustmentPageClient } from "@/components/stock/AdjustmentPageClient";
 export default async function Page() {
   const role = await getRole();
 
-  if (role !== "STOREKEEPER") {
+  if (role !== "BUSINESS_ADMIN" && role !== "STOREKEEPER") {
     redirect("/forbidden");
   }
 

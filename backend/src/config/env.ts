@@ -28,6 +28,15 @@ const envSchema = z
       .default('true')
       .transform((value) => value === 'true'),
     RESTOCK_NIGHTLY_HOUR: z.coerce.number().int().min(0).max(23).default(2),
+    /** Under 90, the legal limit; 60 also lets the 30 days of backups run out in time. */
+    CLOSED_BUSINESS_RETENTION_DAYS: z.coerce.number().int().min(1).max(89).default(60),
+    APP_ENV: z.enum(['local', 'staging', 'production']).default('local'),
+    /** Git commit of the running build. Render sets RENDER_GIT_COMMIT by itself. */
+    APP_VERSION: z
+      .string()
+      .trim()
+      .default(process.env.RENDER_GIT_COMMIT || 'dev'),
+    SENTRY_DSN: z.union([z.literal(''), z.string().url()]).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

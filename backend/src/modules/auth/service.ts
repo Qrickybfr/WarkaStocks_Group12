@@ -54,6 +54,13 @@ export function getPermissionsForRole(role: Role): Permission[] {
     .map(([permission]) => permission);
 }
 
+const ROLE_NAMES: Record<Role, string> = {
+  SUPER_ADMIN: 'Super Admin',
+  BUSINESS_ADMIN: 'Business Owner',
+  STOREKEEPER: 'Storekeeper',
+  SALES_REP: 'Sales Representative',
+};
+
 export async function login(_ctx: Ctx | null, input: LoginInput) {
   const email = input.email.toLowerCase().trim();
 
@@ -118,7 +125,12 @@ export async function login(_ctx: Ctx | null, input: LoginInput) {
   let effectiveRole: Role = user.role;
   if (input.role) {
     if (!isRoleAllowedForUser(user, input.role)) {
-      throw new AppError(ERROR_CODES.FORBIDDEN, 403, 'Cannot switch to requested role');
+      await auditFailure('ROLE_NOT_ALLOWED');
+      throw new AppError(
+        ERROR_CODES.FORBIDDEN,
+        403,
+        `This is not a ${ROLE_NAMES[input.role]} account. Go back and choose your own role.`
+      );
     }
     effectiveRole = input.role;
   }

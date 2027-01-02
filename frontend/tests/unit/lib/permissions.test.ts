@@ -26,7 +26,9 @@ describe("permissions and ROLE_HOME", () => {
     expect(canAccess("BUSINESS_ADMIN", "/products")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/orders")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/orders/new")).toBe(false);
-    expect(canAccess("BUSINESS_ADMIN", "/stock")).toBe(false);
+    expect(canAccess("BUSINESS_ADMIN", "/stock")).toBe(true);
+    expect(canAccess("BUSINESS_ADMIN", "/stock/adjust")).toBe(true);
+    expect(canAccess("BUSINESS_ADMIN", "/stock/transfer")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/reports")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/reports/overview")).toBe(true);
     expect(canAccess("BUSINESS_ADMIN", "/ai/restock")).toBe(true);
@@ -62,6 +64,7 @@ describe("permissions and ROLE_HOME", () => {
     expect(ownerNav.map((i) => i.label)).toEqual([
       "Dashboard",
       "Products",
+      "Stock",
       "Customers",
       "Orders",
       "Purchasing",

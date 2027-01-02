@@ -95,6 +95,19 @@ purchaseOrdersRouter.post(
   }
 );
 
+purchaseOrdersRouter.get(
+  '/:id/deliveries',
+  requirePermission('po:read'),
+  validate({ params: poIdParamsSchema }),
+  async (req, res, next) => {
+    try {
+      res.status(200).json(await purchasesService.listDeliveries(tenantCtx(req), req.params.id));
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 purchaseOrdersRouter.post(
   '/:id/receive',
   requirePermission('po:receive'),

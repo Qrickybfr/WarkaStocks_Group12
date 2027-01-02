@@ -211,7 +211,7 @@ describe('stock module (warka_test)', () => {
     await assertMovementsEqualStock(biz.id, prod.id, showroom.id);
   }, 15_000);
 
-  it('adjust below zero fails, DAMAGE keeps sum of movements equal to stock, and enforces STOREKEEPER & branch rules', async () => {
+  it('adjust below zero fails, DAMAGE keeps sum of movements equal to stock, and enforces branch rules for staff only', async () => {
     const biz = await createTestBusiness({ status: 'ACTIVE' });
     const owner = await createTestUser({ businessId: biz.id, role: 'BUSINESS_ADMIN' });
     const depot = await createTestLocation(biz.id, { name: 'Depot', type: 'DEPOT' });
@@ -230,7 +230,7 @@ describe('stock module (warka_test)', () => {
       userId: sk.id,
     });
 
-    // BUSINESS_ADMIN without activeRole cannot adjust or transfer stock
+    // The owner is not tied to a branch and need not switch role first
     const ownerAdjRes = await request(app)
       .post('/api/v1/stock/adjust')
       .set('Cookie', ownerAuth.cookieHeader)
@@ -241,8 +241,7 @@ describe('stock module (warka_test)', () => {
         quantity: 3,
         reason: 'Owner direct',
       });
-    expect(ownerAdjRes.status).toBe(403);
-    expect(ownerAdjRes.body.error.code).toBe('FORBIDDEN');
+    expect(ownerAdjRes.status).toBe(200);
 
     await request(app)
       .post('/api/v1/stock/adjust')

@@ -1,0 +1,87 @@
+name: Deploy one environment
+
+# Called by deploy-staging.yml and deploy-production.yml. Both environments have
+# the same secrets and variables with their own values; see docs/runbook.md.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      sha:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      SHA: ${{ inputs.sha }}
+      # The public addresses, without a slash at the end.
+      APP_URL: ${{ vars.APP_URL }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - name: Checkout the exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install migration tools
+        working-directory: backend
+        run: npm ci
+
+      - name: Migrate the database
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Deploy the API to Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}&ref=${SHA}" > /dev/null
+
+      - name: Wait until the new API is running
+        run: |
+          for _ in $(seq 120); do
+            version=$(curl -fsS -m 20 "$API_URL/api/v1/health/ready" | jq -r .version) || version=
+            [ "$version" = "$SHA" ] && exit 0
+            sleep 10
+          done
+          echo "The API did not start version $SHA within 20 minutes" >&2
+          exit 1
+
+      - name: Deploy the frontend to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          APP_VERSION: ${{ inputs.sha }}
+          NEXT_PUBLIC_APP_ENV: ${{ inputs.environment }}
+        run: |
+          npm install --global vercel@69
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Smoke test through the public address
+        run: |
+          check() { curl -fsS -m 30 --retry 10 --retry-delay 6 --retry-all-errors "$APP_URL$1"; }
+          [ "$(check /version.json | jq -r .version)" = "$SHA" ]
+          [ "$(check /api/v1/health/ready | jq -r .version)" = "$SHA" ]
+          check /login > /dev/null

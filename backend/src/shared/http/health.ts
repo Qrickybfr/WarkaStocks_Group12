@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { env } from '../../config/env';
 import { prisma, withDbReadRetry } from '../db';
 
 export function createHealthRouter(
@@ -9,6 +10,7 @@ export function createHealthRouter(
   router.get('/', (_req, res) => {
     res.status(200).json({
       status: 'ok',
+      version: env.APP_VERSION,
       timestamp: new Date().toISOString(),
     });
   });
@@ -16,6 +18,7 @@ export function createHealthRouter(
   router.get('/live', (_req, res) => {
     res.status(200).json({
       status: 'ok',
+      version: env.APP_VERSION,
       timestamp: new Date().toISOString(),
     });
   });
@@ -25,11 +28,13 @@ export function createHealthRouter(
       await checkDb();
       res.status(200).json({
         status: 'ok',
+        version: env.APP_VERSION,
         timestamp: new Date().toISOString(),
       });
     } catch {
       res.status(503).json({
         status: 'error',
+        version: env.APP_VERSION,
         timestamp: new Date().toISOString(),
       });
     }

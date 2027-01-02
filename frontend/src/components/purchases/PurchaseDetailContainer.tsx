@@ -95,13 +95,14 @@ export function PurchaseDetailContainer({
         if (!purchaseOrder) return;
         await cancelPo.mutateAsync(purchaseOrder.id);
       }}
-      onReceive={async (idempotencyKey, items) => {
+      onReceive={async (idempotencyKey, items, note) => {
         if (!purchaseOrder) return;
         await receivePo.mutateAsync({
           id: purchaseOrder.id,
           idempotencyKey,
           locationId: purchaseOrder.locationId || currentBranchId || undefined,
           items,
+          note,
         });
       }}
     />

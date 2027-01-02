@@ -13,6 +13,8 @@ export const listMovementsQuerySchema = z.object({
   productId: z.string().trim().min(1).optional(),
   locationId: z.string().trim().min(1).optional(),
   type: z.nativeEnum(MovementType).optional(),
+  /** Part of a product name, SKU or the name of the person. */
+  search: z.string().trim().max(100).optional(),
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   page: z.coerce.number().int().positive().optional(),

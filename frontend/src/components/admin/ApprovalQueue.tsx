@@ -82,7 +82,7 @@ export function ApprovalQueue() {
     useState<BusinessApplicationRecord | null>(null);
   const [pendingAction, setPendingAction] = useState<{
     app: BusinessApplicationRecord;
-    action: BusinessActionType;
+    action: Exclude<BusinessActionType, "close">;
   } | null>(null);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";

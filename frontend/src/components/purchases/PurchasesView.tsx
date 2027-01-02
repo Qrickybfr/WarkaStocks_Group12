@@ -59,6 +59,7 @@ export interface PurchasesViewProps {
     id: string,
     idempotencyKey: string,
     items: ReceiveLineSelection[],
+    note: string,
     locationId?: string,
   ) => Promise<void> | void;
   onIssueOrder?: (id: string) => Promise<void> | void;
@@ -245,7 +246,10 @@ export function PurchasesView({
   );
   const isBusy = savingAction || localSaving;
 
-  async function handleConfirmReceive(items: ReceiveLineSelection[]) {
+  async function handleConfirmReceive(
+    items: ReceiveLineSelection[],
+    note: string,
+  ) {
     if (!receiveTarget || localSaving || savingAction) return;
     setDialogError(null);
     setLocalSaving(true);
@@ -254,6 +258,7 @@ export function PurchasesView({
         receiveTarget.id,
         receiveIdemKey,
         items,
+        note,
         receiveTarget.locationId || undefined,
       );
       setReceiveTarget(null);
@@ -638,7 +643,7 @@ export function PurchasesView({
         saving={isBusy}
         error={dialogError}
         onClose={() => setReceiveTarget(null)}
-        onConfirm={(items) => void handleConfirmReceive(items)}
+        onConfirm={(items, note) => void handleConfirmReceive(items, note)}
       />
 
       <CancelOrderDialog

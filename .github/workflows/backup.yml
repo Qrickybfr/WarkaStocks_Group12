@@ -1,8 +1,10 @@
 name: Daily database backup
 
-# Runs only from the default branch, and only once the repository variable
-# BACKUPS_ENABLED is "true". See "Backups" in docs/admin-guide.md.
+# The schedule runs only from the default branch, and only once the repository
+# variable BACKUPS_ENABLED is "true". See "Backups" in docs/admin-guide.md. Every
+# production release also calls this first.
 on:
+  workflow_call:
   schedule:
     - cron: "0 22 * * *" # 01:00 in Addis Ababa
   workflow_dispatch:

@@ -140,14 +140,14 @@ export function PublicNavbar({
           ) : (
             <>
               <Link
-                href="/login"
+                href="/select-role"
                 className="inline-flex h-10 items-center rounded-full px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 hover:text-primary"
               >
                 Log In
               </Link>
 
               <Link
-                href="/register-business"
+                href="/select-role"
                 className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
               >
                 <span>Get Started</span>
@@ -215,7 +215,7 @@ export function PublicNavbar({
             ) : (
               <>
                 <Link
-                  href="/login"
+                  href="/select-role"
                   onClick={() => setMobileOpen(false)}
                   className="flex h-11 items-center justify-center rounded-full border border-input bg-card text-sm font-medium text-foreground hover:bg-muted"
                 >
@@ -223,7 +223,7 @@ export function PublicNavbar({
                 </Link>
 
                 <Link
-                  href="/register-business"
+                  href="/select-role"
                   onClick={() => setMobileOpen(false)}
                   className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90"
                 >

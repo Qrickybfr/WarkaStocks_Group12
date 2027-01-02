@@ -35,6 +35,7 @@ export interface BackendAdminBusinessListItemDTO {
   phone: string | null;
   address: string | null;
   createdAt: string;
+  deletionDate?: string | null;
   ownerName: string | null;
   ownerEmail: string | null;
   application: BackendBusinessApplicationDTO | null;
@@ -215,11 +216,19 @@ export function mapAdminBusinessToRecord(
   dto: BackendAdminBusinessListItemDTO,
 ): BusinessApplicationRecord {
   const mappedStatus = mapBusinessStatusToQueueStatus(dto.status);
+  const account = {
+    businessName: dto.name,
+    deletionDate: dto.deletionDate ?? null,
+  };
   if (dto.application) {
-    return mapApplicationDtoToRecord(dto.application, mappedStatus);
+    return {
+      ...mapApplicationDtoToRecord(dto.application, mappedStatus),
+      ...account,
+    };
   }
   const { first, last } = splitName(dto.ownerName);
   return {
+    ...account,
     id: dto.id,
     applicationCode: `BIZ-${dto.id.slice(0, 6).toUpperCase()}`,
     submittedAt: dto.createdAt,

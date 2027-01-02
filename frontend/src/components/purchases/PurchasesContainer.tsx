@@ -65,8 +65,14 @@ export function PurchasesContainer({ role = "BUSINESS_ADMIN" }: { role?: Role })
         receivePo.isPending || cancelPo.isPending || issuePo.isPending
       }
       savingSupplier={createSupplier.isPending}
-      onReceiveOrder={async (id, idempotencyKey, items, locationId) => {
-        await receivePo.mutateAsync({ id, idempotencyKey, items, locationId });
+      onReceiveOrder={async (id, idempotencyKey, items, note, locationId) => {
+        await receivePo.mutateAsync({
+          id,
+          idempotencyKey,
+          items,
+          note,
+          locationId,
+        });
       }}
       onIssueOrder={async (id) => {
         await issuePo.mutateAsync(id);

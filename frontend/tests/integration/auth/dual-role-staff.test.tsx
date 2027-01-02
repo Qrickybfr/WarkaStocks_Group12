@@ -88,7 +88,7 @@ describe("Dual-role staff integration flow", () => {
     installFakeApi(state);
     const user = userEvent.setup();
 
-    setMockSearchParams({ role: "STOREKEEPER" });
+    setMockSearchParams({});
     const loginView = renderWithProviders(<LoginForm />);
     await user.type(screen.getByLabelText(/email address/i), "beka@warka.test");
     await user.type(screen.getByLabelText(/^password/i), "Password123!");

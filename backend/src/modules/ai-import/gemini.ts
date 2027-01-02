@@ -155,7 +155,9 @@ async function askModel(
       return null;
     }
     const payload: unknown = await response.json();
-    logger.info(log(), 'Gemini call finished');
+    const tokens = (payload as { usageMetadata?: { totalTokenCount?: number } } | null)
+      ?.usageMetadata?.totalTokenCount;
+    logger.info({ ...log(), tokens }, 'Gemini call finished');
     return payload;
   } catch (err) {
     logger.error({ ...log(), err }, 'Gemini could not be reached');
